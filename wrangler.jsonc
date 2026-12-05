@@ -8,6 +8,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "whereabouts.mxdvl.com", "custom_domain": true }],
+  // Worker Previews (per branch / PR). Shared settings live in the dashboard (Settings > Build > Previews Base).
+  "previews": {},
   "build": { "command": "node worker/generate.ts" },
   "rules": [
     { "type": "Text", "globs": ["**/*.topojson"], "fallthrough": false },
