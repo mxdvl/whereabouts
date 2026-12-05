@@ -1,0 +1,81 @@
+import { deepEqual, equal, ok } from "node:assert/strict";
+import { test } from "node:test";
+import { loadWards, openPostcodes } from "./node.ts";
+import { ancestors, areas, findTyped, linksFor, nations, parseTyped, pathFor, placeAt, postcodesIn, type Place } from "./places.ts";
+
+const geo = { wards: loadWards(), postcodes: openPostcodes() };
+const at = (level: Place["level"], code: string) => placeAt(geo, level, code)!;
+
+test("typed codes are told apart whatever the case or spacing", () => {
+  deepEqual(parseTyped("e"), { level: "area", code: "E" });
+  deepEqual(parseTyped("e9"), { level: "district", code: "E9" });
+  deepEqual(parseTyped("e9 5"), { level: "sector", code: "E9 5" });
+  deepEqual(parseTyped("E9-5"), { level: "sector", code: "E9 5" });
+  deepEqual(parseTyped("e95"), { level: "district", code: "E95" });
+  deepEqual(parseTyped("E15 2GW"), { level: "postcode", code: "E15 2GW" });
+  equal(parseTyped("hello!"), undefined);
+  equal(findTyped(geo, "e95")?.code, "E9 5", "E95 is no district, so it is the sector E9 5");
+  equal(findTyped(geo, "n19")?.level, "district");
+});
+
+test("paths use plural nouns and hyphenated codes", () => {
+  equal(pathFor("sector", "E9 5"), "/sectors/E9-5");
+  equal(placeAt(geo, "sector", "e9-5")?.path, "/sectors/E9-5");
+  equal(placeAt(geo, "postcode", "e15-2gw")?.path, "/postcodes/E15-2GW");
+  equal(placeAt(geo, "district", "ZZ99"), undefined);
+});
+
+test("Hackney Wick sits in Hackney, London, England, and its postcodes in E9 and E15", () => {
+  const ward = at("ward", "E05009374");
+  deepEqual(ancestors(geo, ward).map((p) => p.name), ["England", "London", "Hackney"]);
+  const { also } = linksFor(geo, ward).links;
+  ok(also.some((l) => l.path === "/districts/E9" && (l.count ?? 0) > 0));
+  ok(also.some((l) => l.path === "/sectors/E9-5"));
+});
+
+test("Wales is its own nation, with authorities directly below", () => {
+  const wales = nations(geo).find((n) => n.name === "Wales")!;
+  const { down } = linksFor(geo, wales).links;
+  equal(down.length, 22);
+  ok(down.every((l) => l.level === "authority"));
+  deepEqual(ancestors(geo, down[0]!).map((p) => p.name), ["Wales"]);
+});
+
+test("every ward resolves to an authority, a region or nation, and a nation", () => {
+  for (const ward of geo.wards.wards) {
+    const chain = ancestors(geo, at("ward", ward.code));
+    ok(chain.length >= 2 && chain[0]!.level === "nation", `${ward.code} ${chain.map((p) => p.code)}`);
+  }
+});
+
+test("up and down agree, and neighbours are mutual, at every level that has them", () => {
+  const places: Place[] = [...nations(geo), ...areas(geo)];
+  const seen = new Set<string>();
+  const queue = [...places];
+  while (queue.length > 0 && seen.size < 4000) {
+    const current = queue.shift()!;
+    if (seen.has(current.path)) continue;
+    seen.add(current.path);
+    const { links } = linksFor(geo, current);
+    for (const child of links.down) {
+      ok(linksFor(geo, child).links.up.some((l) => l.path === current.path), `${child.path} has no up to ${current.path}`);
+      if (child.level !== "postcode" && child.level !== "ward") queue.push(child);
+    }
+    for (const next of links.across) {
+      ok(linksFor(geo, next).links.across.some((l) => l.path === current.path), `${next.path} is not mutual with ${current.path}`);
+    }
+  }
+  ok(seen.size > 1000);
+});
+
+test("authority neighbours cross a boundary and are mutual", () => {
+  const hackney = linksFor(geo, at("authority", "E09000012")).links.across.map((l) => l.name);
+  ok(hackney.includes("Tower Hamlets") && hackney.includes("Haringey"));
+});
+
+test("a sector lists its postcodes, capped", () => {
+  const sector = at("sector", "E9 5");
+  const set = linksFor(geo, sector);
+  equal(set.downTotal, postcodesIn(geo, sector).length);
+  ok(set.links.down.length <= set.downTotal);
+});
