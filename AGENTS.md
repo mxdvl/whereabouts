@@ -59,7 +59,7 @@ and subagents can run at once.
 
 ## Talking to the user
 
-Write issue and PR references as full URLs (`https://github.com/mxdvl/whereabouts/pull/23`), never bare `#23`: the terminal does not make them clickable. This applies to subagent reports too.
+Write issue and PR references in messages as Markdown links, `[#23](https://github.com/mxdvl/whereabouts/pull/23)`, never a bare `#23`: bare numbers are not clickable in the terminal. Programs that print to a terminal (like `mise run status`) print full URLs. This applies to subagent reports too.
 
 ## Command centre
 

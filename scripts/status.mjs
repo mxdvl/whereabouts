@@ -40,6 +40,8 @@ if (road) {
   const items = [...road.body.matchAll(/^- \[( |x)\] (#\d+ .*)$/gm)];
   const next = road.body.split("## Next, in order")[1]?.split("\n## ")[0] ?? "";
   console.log(`  ${items.filter((m) => m[1] === "x").length}/${items.length} done | ${road.url}`);
+  const doing = road.body.split("## In progress")[1]?.split("\n## ")[0] ?? "";
+  for (const line of doing.split("\n").filter((l) => /^- \[ \] #\d+/.test(l))) console.log(`  doing: ${linkIssues(line.replace(/^- \[ \] /, "")).slice(0, 140)}`);
   for (const line of next.split("\n").filter((l) => /^\d+\. \[ \]/.test(l)).slice(0, 4)) console.log(`  next: ${linkIssues(line.replace(/^\d+\. \[ \] /, "")).slice(0, 140)}`);
 }
 
