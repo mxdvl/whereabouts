@@ -107,8 +107,27 @@ test("context areas are thin, skies-coloured and unlinked; their names show only
     ],
   });
   assert.doesNotMatch(svg, /stroke-dasharray/);
-  assert.match(svg, new RegExp(`<g fill="none" stroke="${PALETTE.skies.hex}"`));
+  assert.match(svg, new RegExp(`<g class="ol" fill="none" stroke="${PALETTE.skies.hex}"`));
   assert.match(svg, />Near</);
   assert.doesNotMatch(svg, /Far away/);
   assert.doesNotMatch(svg, /ignored/);
+});
+
+test("the SVG carries a dark scheme for browsers; the PNG is unaffected by it", async () => {
+  const { renderNeighbourMap } = await import("./render.ts");
+  const { toPng } = await import("./png.ts");
+  const svg = renderNeighbourMap({
+    title: "T",
+    subtitle: "S",
+    focus: { name: "Focus", outline: poly([0, 0], [100, 0], [100, 100], [0, 100]) },
+    neighbours: [{ name: "A", outline: poly([100, 0], [200, 0], [200, 100], [100, 100]) }],
+    attribution: ["Source"],
+    marker: { label: "X", position: [50, 50] },
+  });
+  assert.match(svg, /<style>@media \(prefers-color-scheme: dark\)\{/);
+  assert.ok(svg.includes(`.bg{fill:${PALETTE.darkClouds.hex}}`));
+  // Every class used in the markup has a dark rule, and light colours stay as attributes for resvg.
+  for (const name of new Set([...svg.matchAll(/class="([a-z]+)"/g)].map((m) => m[1]!))) assert.ok(svg.includes(`.${name}{`), name);
+  assert.ok(svg.includes(`<rect class="bg" width="800" height="800" fill="${PALETTE.clouds.hex}"`));
+  assert.ok(toPng(svg).length > 1000);
 });

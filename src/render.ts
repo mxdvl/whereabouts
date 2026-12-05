@@ -47,6 +47,22 @@ const STYLE = {
 
 
 
+/**
+ * The dark scheme, for browsers: the colours above are attributes (so resvg draws the
+ * light map), and these rules override them when the page prefers dark. resvg ignores
+ * media queries, so PNGs are always light.
+ */
+const DARK_STYLE = `@media (prefers-color-scheme: dark){${[
+  [".bg", `fill:${PALETTE.darkClouds.hex}`],
+  [".t", `fill:${PALETTE.clouds.hex}`],
+  [".m", `fill:${PALETTE.mutedDark.hex}`],
+  [".nb", `fill:${PALETTE.darkSkies.hex};stroke:${PALETTE.darkClouds.hex}`],
+  [".fc", `stroke:${PALETTE.darkClouds.hex}`],
+  [".ol", `stroke:${PALETTE.darkSkies.hex}`],
+  [".dot", `fill:${PALETTE.clouds.hex};stroke:${PALETTE.darkClouds.hex}`],
+  [".rule", `stroke:${PALETTE.clouds.hex}`],
+].map(([selector, declarations]) => `${selector}{${declarations}}`).join("")}}`;
+
 const LABEL_SIZE = 13;
 const LINE_HEIGHT = 1.2 * LABEL_SIZE;
 /** How strongly labels are pulled to the centroid: 1 m of room is worth 1/0.6 m away from it. */
@@ -92,7 +108,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
   const shapes = areas.map((area, i) => {
     const style = i === areas.length - 1 ? STYLE.focus : STYLE.neighbour;
     const width = i === areas.length - 1 ? 3 : 1.2;
-    const shape = `<path d="${path(area.outline)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${width}" stroke-linejoin="round" fill-rule="evenodd"/>`;
+    const shape = `<path class="${i === areas.length - 1 ? "fc" : "nb"}" d="${path(area.outline)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${width}" stroke-linejoin="round" fill-rule="evenodd"/>`;
     return area.href === undefined ? shape : `<a href="${escape(area.href)}" aria-label="${escape(area.name)}">${shape}</a>`;
   });
 
@@ -106,7 +122,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     if (faded && !fits) return undefined;
     const top = cy - ((lines.length - 1) * LINE_HEIGHT) / 2;
     const tspans = lines.map((line, k) => `<tspan x="${n(cx)}" dy="${k === 0 ? 0 : n(LINE_HEIGHT)}">${escape(line)}</tspan>`).join("");
-    const look = faded ? `fill="${STYLE.muted}" fill-opacity="0.7"` : `fill="${STYLE.text}"`;
+    const look = faded ? `class="m" fill="${STYLE.muted}" fill-opacity="0.7"` : `class="t" fill="${STYLE.text}"`;
     return `<text x="${n(cx)}" y="${n(top)}" text-anchor="middle" pointer-events="none" font-size="${LABEL_SIZE}" font-weight="${bold ? 700 : 400}" ${look}>${tspans}</text>`;
   }
 
@@ -115,8 +131,8 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
 
   const dot = marker
     ? [
-        `<circle cx="${n(x(marker.position[0]))}" cy="${n(y(marker.position[1]))}" r="6" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="2"/>`,
-        `<text x="${n(x(marker.position[0]))}" y="${n(y(marker.position[1]) - 12)}" text-anchor="middle" font-size="13" font-weight="700" fill="${STYLE.text}">${escape(marker.label)}</text>`,
+        `<circle class="dot" cx="${n(x(marker.position[0]))}" cy="${n(y(marker.position[1]))}" r="6" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="2"/>`,
+        `<text class="t" x="${n(x(marker.position[0]))}" y="${n(y(marker.position[1]) - 12)}" text-anchor="middle" font-size="13" font-weight="700" fill="${STYLE.text}">${escape(marker.label)}</text>`,
       ]
     : [];
 
@@ -124,25 +140,26 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
   const barX = MAP.left, barY = MAP.bottom + 22;
   const barLabel = bar >= 1000 ? `${bar / 1000} km` : `${bar} m`;
   const footer = attribution.map(
-    (line, i) => `<text x="${SIZE - 24}" y="${barY + 14 + i * 13}" text-anchor="end" font-size="10" fill="${STYLE.muted}">${escape(line)}</text>`,
+    (line, i) => `<text class="m" x="${SIZE - 24}" y="${barY + 14 + i * 13}" text-anchor="end" font-size="10" fill="${STYLE.muted}">${escape(line)}</text>`,
   );
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" font-family="${STYLE.font}">`,
-    `<rect width="${SIZE}" height="${SIZE}" fill="${STYLE.background}"/>`,
+    `<style>${DARK_STYLE}</style>`,
+    `<rect class="bg" width="${SIZE}" height="${SIZE}" fill="${STYLE.background}"/>`,
     ...(surroundings.length === 0
       ? []
       : [
-          `<g fill="none" stroke="${STYLE.neighbour.fill}" stroke-width="1" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
+          `<g class="ol" fill="none" stroke="${STYLE.neighbour.fill}" stroke-width="1" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
         ]),
-    `<text x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
-    `<text x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
+    `<text class="t" x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
+    `<text class="m" x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
     ...surroundingLabels,
     ...shapes,
     ...labels,
     ...dot,
-    `<path d="M${n(barX)} ${n(barY)}h${n(bar * scale)}" stroke="${STYLE.text}" stroke-width="2"/>`,
-    `<text x="${n(barX)}" y="${n(barY + 16)}" font-size="11" fill="${STYLE.text}">${barLabel}</text>`,
+    `<path class="rule" d="M${n(barX)} ${n(barY)}h${n(bar * scale)}" stroke="${STYLE.text}" stroke-width="2"/>`,
+    `<text class="t" x="${n(barX)}" y="${n(barY + 16)}" font-size="11" fill="${STYLE.text}">${barLabel}</text>`,
     ...footer,
     `</svg>`,
     "",
