@@ -1,0 +1,10 @@
+node_modules
+.DS_Store
+
+# Fetched and intermediate data never goes to git; only built outputs in data/*.json do.
+data/cache
+*.csv
+*.ndjson
+*.partial
+*.duckdb
+*.duckdb.wal

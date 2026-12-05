@@ -1,0 +1,15 @@
+[tools]
+node = "26"
+pnpm = "latest"
+
+[tasks.dev]
+run = "node --watch src/index.ts"
+
+[tasks.start]
+run = "node src/index.ts"
+
+[tasks.check]
+run = "pnpm exec tsc --noEmit"
+
+[tasks.test]
+run = "node --test"

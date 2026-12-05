@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "whereabouts": {
+      "command": "node",
+      "args": ["src/index.ts"],
+      "description": "UK geography: wards, local authorities, regions, neighbours and SVG maps",
+      "exposure": "direct"
+    }
+  }
+}
