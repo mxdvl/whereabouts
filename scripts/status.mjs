@@ -5,11 +5,14 @@ import { execSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const SITE = "https://whereabouts.mxdvl.com";
-const ROADMAP = 26;
 const sh = (command) => {
   try { return execSync(command, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 40_000 }).trim(); } catch { return ""; }
 };
+const SITE = "https://whereabouts.mxdvl.com";
+const ROADMAP = 26;
+const REPO = sh("gh repo view --json url --jq .url") || "https://github.com/mxdvl/whereabouts";
+// The terminal does not make "#23" clickable, so always print full URLs.
+const linkIssues = (text) => text.replace(/#(\d+)/g, (_, n) => `${REPO}/issues/${n}`);
 const json = (command) => { try { return JSON.parse(sh(command)); } catch { return undefined; } };
 const title = (text) => console.log(`\n== ${text}`);
 const mark = (conclusion) => ({ SUCCESS: "ok", FAILURE: "FAIL", NEUTRAL: "ok", SKIPPED: "-", CANCELLED: "cancelled" })[conclusion] ?? (conclusion ? conclusion.toLowerCase() : "running");
@@ -22,21 +25,22 @@ console.log(`  pages: ${html ? "HTML pages live" : "no HTML pages (older Worker)
 console.log(`  mcp:   ${tools ? `${tools.length} tools: ${tools.join(", ")}` : "NOT RESPONDING"}`);
 
 title("Pull requests");
-const prs = json("gh pr list --json number,title,headRefName,baseRefName,isDraft,mergeable,statusCheckRollup") ?? [];
+const prs = json("gh pr list --json number,title,url,headRefName,baseRefName,isDraft,mergeable,statusCheckRollup") ?? [];
 if (prs.length === 0) console.log("  none open");
 for (const pr of prs.sort((a, b) => a.number - b.number)) {
   const checks = (pr.statusCheckRollup ?? []).map((c) => `${(c.name ?? c.context ?? "?").replace(/^Workers Builds: .*/, "Cloudflare build")} ${mark(c.conclusion ?? c.state)}`);
-  console.log(`  #${pr.number} ${pr.isDraft ? "[draft] " : ""}${pr.title.slice(0, 62)}`);
+  console.log(`  ${pr.url}`);
+  console.log(`      ${pr.isDraft ? "[draft] " : ""}${pr.title.slice(0, 70)}`);
   console.log(`      ${pr.headRefName} -> ${pr.baseRefName} | ${pr.mergeable.toLowerCase()} | ${checks.join(", ") || "no checks yet"}`);
 }
 
-title(`Roadmap (#${ROADMAP})`);
+title("Roadmap");
 const road = json(`gh issue view ${ROADMAP} --json body,url`);
 if (road) {
   const items = [...road.body.matchAll(/^- \[( |x)\] (#\d+ .*)$/gm)];
   const next = road.body.split("## Next, in order")[1]?.split("\n## ")[0] ?? "";
   console.log(`  ${items.filter((m) => m[1] === "x").length}/${items.length} done | ${road.url}`);
-  for (const line of next.split("\n").filter((l) => /^\d+\. \[ \]/.test(l)).slice(0, 4)) console.log(`  next: ${line.replace(/^\d+\. \[ \] /, "").slice(0, 90)}`);
+  for (const line of next.split("\n").filter((l) => /^\d+\. \[ \]/.test(l)).slice(0, 4)) console.log(`  next: ${linkIssues(line.replace(/^\d+\. \[ \] /, "")).slice(0, 140)}`);
 }
 
 title("Background agents");

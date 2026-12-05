@@ -57,6 +57,10 @@ and subagents can run at once.
 - Work on a branch and open a PR that references its issue. Issues are numbered on GitHub (`gh issue list`).
 - Do not publish to npm, deploy, merge or push to `main` unless asked.
 
+## Talking to the user
+
+Write issue and PR references as full URLs (`https://github.com/mxdvl/whereabouts/pull/23`), never bare `#23`: the terminal does not make them clickable. This applies to subagent reports too.
+
 ## Command centre
 
 `mise run status` is the one view of where everything stands: production, open PRs and their
