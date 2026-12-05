@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "description": "An MCP server for consistent, structured information and maps about UK geography.",
   "type": "module",
-  "license": "MIT",
+  "license": "MIT AND OGL-UK-3.0",
   "bin": {
     "whereabouts": "./src/index.ts"
   },
@@ -19,7 +19,7 @@
   "scripts": {
     "start": "node src/index.ts",
     "check": "tsc --noEmit",
-    "test": "node --test",
+    "test": "node --import ./pipeline/no-network.ts --test",
     "lint": "oxlint .",
     "fmt": "oxfmt .",
     "typecheck": "tsc --noEmit"
