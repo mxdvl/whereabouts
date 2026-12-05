@@ -1,0 +1,52 @@
+#!/usr/bin/env node
+import { parseArgs } from "node:util";
+import { type Cached, fetchPolicy } from "./cache.ts";
+import { fetchWards } from "./wards.ts";
+
+const USAGE = `Usage: node pipeline/cli.ts <step...> [--fetch] [--refetch]
+
+Steps:
+  wards   fetch ward boundaries (England and Wales, latest vintage)
+
+Offline by default. A step whose input is not cached fails and says so.
+  --fetch     download what is missing (never touches existing files)
+  --refetch   replace files that already exist (implies --fetch)`;
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    fetch: { type: "boolean", default: false },
+    refetch: { type: "boolean", default: false },
+    help: { type: "boolean", short: "h", default: false },
+  },
+});
+
+const policy = fetchPolicy(values);
+
+const STEPS = {
+  wards: () => fetchWards(policy),
+} as const satisfies Record<string, () => Promise<Cached>>;
+
+function report(name: string, { path, meta, fetched }: Cached) {
+  const mb = (meta.bytes / 1e6).toFixed(1);
+  console.log(`${name}: ${fetched ? "fetched" : "cached"} ${path} (${mb} MB, ${meta.service}, ${meta.fetchedAt})`);
+}
+
+const isStep = (name: string): name is keyof typeof STEPS => name in STEPS;
+
+if (values.help || positionals.length === 0) {
+  console.log(USAGE);
+} else {
+  for (const name of positionals) {
+    if (!isStep(name)) {
+      console.error(`Unknown step "${name}"\n\n${USAGE}`);
+      process.exit(2);
+    }
+    try {
+      report(name, await STEPS[name]());
+    } catch (error) {
+      console.error(`${name}: ${error instanceof Error ? error.message : error}`);
+      process.exit(1);
+    }
+  }
+}

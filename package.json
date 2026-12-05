@@ -22,7 +22,8 @@
     "test": "node --import ./pipeline/no-network.ts --test",
     "lint": "oxlint .",
     "fmt": "oxfmt .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "data": "node pipeline/cli.ts"
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.1",
