@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bestPlace, labelSpot } from "./render.ts";
+import { PALETTE } from "./theme.ts";
 
 function poly(...ring: [number, number][]): GeoJSON.Polygon {
   return { type: "Polygon", coordinates: [[...ring, ring[0]!]] };
@@ -92,7 +93,7 @@ test("a name that fits stays on one line; one that crowds its area splits at the
   assert.deepEqual(splitLabel("Cwmbrân", 10, false), ["Cwmbrân"]); // nowhere to break
 });
 
-test("context areas are dashed, faded and unlinked; their names show only where they fit on the map, not in the footer", async () => {
+test("context areas are thin, faint and unlinked; their names show only where they fit on the map, not in the footer", async () => {
   const { renderNeighbourMap } = await import("./render.ts");
   const svg = renderNeighbourMap({
     title: "T",
@@ -105,7 +106,8 @@ test("context areas are dashed, faded and unlinked; their names show only where 
       { name: "Far away", outline: poly([100_000, 0], [101_000, 0], [101_000, 1000], [100_000, 1000]) },
     ],
   });
-  assert.match(svg, /stroke-dasharray="4 3"/);
+  assert.doesNotMatch(svg, /stroke-dasharray/);
+  assert.match(svg, new RegExp(`<g fill="none" stroke="${PALETTE.faint.hex}"`));
   assert.match(svg, />Near</);
   assert.doesNotMatch(svg, /Far away/);
   assert.doesNotMatch(svg, /ignored/);
