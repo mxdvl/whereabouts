@@ -46,7 +46,8 @@ export type PostcodeLookup = Readonly<{
 }>;
 
 /** Files sit beside the ward data, one level above both `src/` and `dist/`. */
-const DEFAULT_DIR = new URL("../data/postcodes/", import.meta.url);
+/** A function: `import.meta.url` is not a valid URL on Workers, which never call it. */
+const defaultDir = () => new URL("../data/postcodes/", import.meta.url);
 
 /** Binary search a sorted list of `postcode,...` lines. */
 function search(lines: readonly string[], key: string): string | undefined {
@@ -63,24 +64,22 @@ function search(lines: readonly string[], key: string): string | undefined {
   return undefined;
 }
 
+/** Raw bytes of one area's brotli file, or `undefined` if England and Wales have no such area. */
+export type ReadArea = (area: string) => Uint8Array | undefined;
+
 /**
- * Open the postcode data. Each postcode area (`E`, `EC`, `SW`...) is its own
- * brotli file, read and decompressed on first use, so a lookup costs one small
- * file, not 1.6 million rows.
+ * Build a lookup from the manifest and a way to read area files. Each postcode
+ * area (`E`, `EC`, `SW`...) is its own brotli file, decompressed on first use,
+ * so a lookup costs one small file, not 1.6 million rows.
  */
-export function openPostcodes(dir: URL = DEFAULT_DIR): PostcodeLookup {
-  const manifest = Manifest.parse(JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8")));
+export function postcodesFrom(manifestJson: unknown, read: ReadArea): PostcodeLookup {
+  const manifest = Manifest.parse(manifestJson);
   const areas = new Map<string, readonly string[] | undefined>();
 
   const load = (area: string): readonly string[] | undefined => {
     if (!areas.has(area)) {
-      try {
-        const text = brotliDecompressSync(readFileSync(new URL(`${area}.csv.br`, dir))).toString();
-        areas.set(area, text.trimEnd().split("\n"));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        areas.set(area, undefined); // no such area in England and Wales
-      }
+      const bytes = read(area);
+      areas.set(area, bytes && brotliDecompressSync(bytes).toString().trimEnd().split("\n"));
     }
     return areas.get(area);
   };
@@ -94,4 +93,17 @@ export function openPostcodes(dir: URL = DEFAULT_DIR): PostcodeLookup {
       return line === undefined ? undefined : PostcodeRecord.parse(line.split(","));
     },
   };
+}
+
+/** Open the postcode files on disk (Node). */
+export function openPostcodes(dir: URL = defaultDir()): PostcodeLookup {
+  const read: ReadArea = (area) => {
+    try {
+      return readFileSync(new URL(`${area}.csv.br`, dir));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    }
+  };
+  return postcodesFrom(JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8")), read);
 }

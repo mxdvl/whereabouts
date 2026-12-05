@@ -11,3 +11,7 @@ data/cache
 
 # Build output
 dist
+
+# Generated for the Worker, and wrangler state
+worker/postcode-files.ts
+.wrangler

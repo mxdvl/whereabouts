@@ -2,11 +2,14 @@ import { equal, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { toPng } from "./png.ts";
+import { openPostcodes } from "./postcodes.ts";
 import { createServer } from "./server.ts";
+import { loadWards } from "./wards.ts";
 
 async function connect() {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await createServer().connect(serverSide);
+  await createServer({ wards: loadWards(), postcodes: openPostcodes(), rasterise: toPng }).connect(serverSide);
   const client = new Client({ name: "test", version: "0.0.0" });
   await client.connect(clientSide);
   return client;

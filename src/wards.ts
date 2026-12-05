@@ -23,7 +23,7 @@ const File = z.object({
 });
 
 /** `data/wards.topojson` sits one level above both `src/` and `dist/`. */
-const FILE = new URL("../data/wards.topojson", import.meta.url);
+const file = () => new URL("../data/wards.topojson", import.meta.url);
 
 export type WardIndex = Readonly<{
   vintage: Temporal.PlainYearMonth;
@@ -84,5 +84,5 @@ let loaded: WardIndex | undefined;
 
 /** Load and parse the built data once. */
 export function loadWards(): WardIndex {
-  return (loaded ??= parseWards(JSON.parse(readFileSync(FILE, "utf8"))));
+  return (loaded ??= parseWards(JSON.parse(readFileSync(file(), "utf8"))));
 }
