@@ -1,14 +1,17 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { WardCode } from "./codes.ts";
+import { toBng } from "./bng.ts";
 import { toPng } from "./png.ts";
+import { openPostcodes, parsePostcode, postcodeParts, type PostcodeLookup } from "./postcodes.ts";
 import { renderNeighbourMap } from "./render.ts";
 import type { Ward } from "./ward.ts";
 import { loadWards, type WardIndex } from "./wards.ts";
 
-const INSTRUCTIONS = `UK geography for England and Wales: electoral wards and which wards border which.
+const INSTRUCTIONS = `UK geography for England and Wales: electoral wards, which wards border which, and which ward a postcode is in.
 Ward names are not unique ("Abbey" is 12 wards): if a name is ambiguous the tools return candidates; call again with authority (the local authority name) or the ward code.
 Neighbours are wards whose boundaries share a stretch of edge in ONS boundary data; wards separated by water are not neighbours.
+Postcodes are matched to wards from the ONS postcode lookup; use find_postcode for "where is this postcode".
 Every result states the boundary vintage and the attribution that must accompany it.`;
 
 const WardOut = z.object({
@@ -58,7 +61,7 @@ function resolve(index: WardIndex, query: string, authority?: string): Resolutio
   return rest.length === 0 ? { status: "found", ward: only } : { status: "ambiguous", matches };
 }
 
-export function createServer(index: WardIndex = loadWards()): McpServer {
+export function createServer(index: WardIndex = loadWards(), postcodes: PostcodeLookup = openPostcodes()): McpServer {
   const server = new McpServer({ name: "whereabouts", version: "0.0.1" }, { instructions: INSTRUCTIONS });
   const provenance = { vintage: index.vintage.toString(), attribution: [...index.attribution] };
   const annotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
@@ -139,6 +142,91 @@ export function createServer(index: WardIndex = loadWards()): McpServer {
           ...(svg ? [{ type: "text" as const, text: markup }] : []),
         ],
         structuredContent: { status: "found", ward: focus, neighbours, ...provenance },
+      };
+    },
+  );
+
+  const postcodeOutput = {
+    status: z.enum(["found", "notFound", "invalid"]),
+    postcode: z.string().optional().describe("Canonical form, e.g. E9 5QT"),
+    sector: z.string().optional().describe("e.g. E9 5"),
+    district: z.string().optional().describe("e.g. E9"),
+    area: z.string().optional().describe("e.g. E"),
+    ward: WardOut.optional(),
+    wardCode: z.string().optional().describe("Ward code, when the ward has no boundary in our data"),
+    location: z.object({ latitude: z.number(), longitude: z.number() }).optional().describe("WGS84, 5 decimal places (about 1 m)"),
+    links: z.object({ findThatPostcode: z.string(), openStreetMap: z.string() }).optional(),
+    vintage: z.object({ wards: z.string(), postcodes: z.string() }).describe("Boundary and postcode lookup vintages, YYYY-MM"),
+    attribution: z.array(z.string()),
+  };
+  const postcodeProvenance = {
+    vintage: { wards: index.vintage.toString(), postcodes: postcodes.vintage.toString() },
+    attribution: [...new Set([...index.attribution, ...postcodes.attribution])],
+  };
+
+  server.registerTool(
+    "find_postcode",
+    {
+      title: "Find a postcode",
+      description: "Where is this postcode? Returns the ward and local authority it is in, its sector and district, its location, links to findthatpostcode and OpenStreetMap, and a map of the ward and its neighbours with the postcode marked. England and Wales only.",
+      inputSchema: { postcode: z.string().min(1).describe("A UK postcode in any case or spacing, e.g. 'E9 5QT' or 'e95qt'") },
+      outputSchema: postcodeOutput,
+      annotations,
+    },
+    async ({ postcode: input }) => {
+      const postcode = parsePostcode(input);
+      if (postcode === undefined) {
+        const text = `"${input}" is not a valid UK postcode. It looks like E9 5QT or SW1A 1AA.`;
+        return { content: [{ type: "text", text }], structuredContent: { status: "invalid" as const, ...postcodeProvenance } };
+      }
+      const record = postcodes.find(postcode);
+      if (record === undefined) {
+        const text = `${postcode} is not a live postcode in England or Wales (Scotland and Northern Ireland are not covered, and the postcode may be terminated or not exist).`;
+        return { content: [{ type: "text", text }], structuredContent: { status: "notFound" as const, postcode, ...postcodeProvenance } };
+      }
+
+      const { latitude, longitude } = record;
+      const compact = postcode.replace(" ", "");
+      const links = {
+        findThatPostcode: `https://findthatpostcode.uk/postcodes/${compact}.html`,
+        openStreetMap: `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`,
+      };
+      const parts = postcodeParts(postcode);
+      const ward = index.get(record.ward);
+      const where = ward ? `${ward.name} ward, ${ward.ladName} (${ward.code})` : `ward ${record.ward}`;
+      const text = [
+        `${postcode} is in ${where}.`,
+        `Sector ${parts.sector}, district ${parts.district}. Location ${latitude}, ${longitude}.`,
+        `More: ${links.findThatPostcode}`,
+        "",
+        ...postcodeProvenance.attribution,
+      ].join("\n");
+
+      const structured = {
+        status: "found" as const,
+        postcode,
+        ...parts,
+        ...(ward ? { ward: toOut(ward) } : { wardCode: record.ward }),
+        location: { latitude, longitude },
+        links,
+        ...postcodeProvenance,
+      };
+      if (!ward) return { content: [{ type: "text", text }], structuredContent: structured };
+
+      const markup = renderNeighbourMap({
+        title: postcode,
+        subtitle: `${ward.name}, ${ward.ladName} · wards ${postcodeProvenance.vintage.wards}, postcodes ${postcodeProvenance.vintage.postcodes}`,
+        focus: { name: ward.name, outline: index.outline(ward.code).geometry },
+        neighbours: ward.neighbours.map((code) => ({ name: index.get(code)!.name, outline: index.outline(code).geometry })),
+        marker: { label: postcode, position: toBng(latitude, longitude) },
+        attribution: postcodeProvenance.attribution,
+      });
+      return {
+        content: [
+          { type: "text", text },
+          { type: "image", data: Buffer.from(toPng(markup)).toString("base64"), mimeType: "image/png" },
+        ],
+        structuredContent: structured,
       };
     },
   );

@@ -9,6 +9,8 @@ type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 export type MapArea = Readonly<{ name: string; outline: Outline }>;
 
 export type MapInput = Readonly<{
+  /** A single point to mark, such as a postcode, as `[easting, northing]`. */
+  marker?: Readonly<{ label: string; position: readonly [number, number] }>;
   title: string;
   subtitle: string;
   focus: MapArea;
@@ -64,7 +66,7 @@ function roundLength(target: number): number {
   return (step === 10 ? 5 : step) * magnitude;
 }
 
-export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribution }: MapInput): string {
+export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribution, marker }: MapInput): string {
   const areas = [...neighbours, focus]; // focus last, so it draws on top
   let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
   for (const { outline } of areas) {
@@ -74,6 +76,11 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
         minN = Math.min(minN, nn!); maxN = Math.max(maxN, nn!);
       }
     }
+  }
+  if (marker) {
+    const [e, nn] = marker.position;
+    minE = Math.min(minE, e); maxE = Math.max(maxE, e);
+    minN = Math.min(minN, nn); maxN = Math.max(maxN, nn);
   }
   const scale = Math.min((MAP.right - MAP.left) / (maxE - minE), (MAP.bottom - MAP.top) / (maxN - minN));
   const offsetX = MAP.left + ((MAP.right - MAP.left) - (maxE - minE) * scale) / 2;
@@ -98,6 +105,13 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     return `<text x="${n(x(e))}" y="${n(y(nn))}" text-anchor="middle" font-size="13" font-weight="${weight}" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${escape(area.name)}</text>`;
   });
 
+  const dot = marker
+    ? [
+        `<circle cx="${n(x(marker.position[0]))}" cy="${n(y(marker.position[1]))}" r="6" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="2"/>`,
+        `<text x="${n(x(marker.position[0]))}" y="${n(y(marker.position[1]) - 12)}" text-anchor="middle" font-size="13" font-weight="bold" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${escape(marker.label)}</text>`,
+      ]
+    : [];
+
   const bar = roundLength(((MAP.right - MAP.left) / scale) / 5);
   const barX = MAP.left, barY = MAP.bottom + 22;
   const barLabel = bar >= 1000 ? `${bar / 1000} km` : `${bar} m`;
@@ -112,6 +126,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     `<text x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
     ...shapes,
     ...labels,
+    ...dot,
     `<path d="M${n(barX)} ${n(barY)}h${n(bar * scale)}" stroke="${STYLE.text}" stroke-width="2"/>`,
     `<text x="${n(barX)}" y="${n(barY + 16)}" font-size="11" fill="${STYLE.text}">${barLabel}</text>`,
     ...footer,
