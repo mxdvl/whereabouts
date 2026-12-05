@@ -54,12 +54,48 @@ function ringCentroid(ring: readonly Position[]): { area: number; x: number; y: 
   return area === 0 ? { area: 0, x: ring[0]![0]!, y: ring[0]![1]! } : { area, x: x / (6 * area), y: y / (6 * area) };
 }
 
-/** Where to put a label: the centroid of the largest outer ring. */
-function labelPoint(outline: Outline): readonly [number, number] {
-  const best = polygons(outline)
-    .map((polygon) => ringCentroid(polygon[0]!))
-    .reduce((a, b) => (Math.abs(b.area) > Math.abs(a.area) ? b : a));
-  return [best.x, best.y];
+/** Metres above and below the centroid to also try, looking for freer space. */
+const LABEL_OFFSETS = [0, 100, -100, 200, -200, 500, -500] as const;
+
+/** The stretches of a horizontal line at northing `y` that lie inside the polygon (even-odd, so holes count). */
+function spansAt(rings: readonly (readonly Position[])[], y: number): readonly (readonly [number, number])[] {
+  const crossings: number[] = [];
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
+      if ((y0! <= y) !== (y1! <= y)) crossings.push(x0! + ((y - y0!) / (y1! - y0!)) * (x1! - x0!));
+    }
+  }
+  crossings.sort((p, q) => p - q);
+  const spans: [number, number][] = [];
+  for (let i = 0; i + 1 < crossings.length; i += 2) spans.push([crossings[i]!, crossings[i + 1]!]);
+  return spans;
+}
+
+/**
+ * Where to put a label. Start at the centroid of the largest outer ring, then at
+ * that and a few heights above and below it, take the stretch of the area that
+ * contains (or is nearest to) the centroid's easting, and centre in it. Of those
+ * candidates the widest stretch wins, the nearest to the centroid on ties.
+ */
+export function labelPoint(outline: Outline): readonly [number, number] {
+  const largest = polygons(outline).reduce((a, b) =>
+    Math.abs(ringCentroid(b[0]!).area) > Math.abs(ringCentroid(a[0]!).area) ? b : a,
+  );
+  const { x: cx, y: cy } = ringCentroid(largest[0]!);
+  let best: { width: number; x: number; y: number; offset: number } | undefined;
+  for (const offset of LABEL_OFFSETS) {
+    const y = cy + offset;
+    const spans = spansAt(largest, y);
+    if (spans.length === 0) continue;
+    const distance = ([from, to]: readonly [number, number]) => (cx < from ? from - cx : cx > to ? cx - to : 0);
+    const [from, to] = spans.reduce((p, q) => (distance(q) < distance(p) ? q : p));
+    // Off the centroid's easting, only a stretch that really contains it is "the same place".
+    if (offset !== 0 && distance([from, to]) > 0) continue;
+    const width = to - from;
+    if (best === undefined || width > best.width) best = { width, x: (from + to) / 2, y, offset };
+  }
+  return best === undefined ? [cx, cy] : [best.x, best.y];
 }
 
 /** A nice round scale-bar length in metres for roughly `target` metres. */
