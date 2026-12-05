@@ -3,7 +3,10 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-15",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  // Only whereabouts.mxdvl.com is public: the workers.dev subdomain is account-wide
+  // (and belongs to an older project), so both of these URLs are switched off.
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [{ "pattern": "whereabouts.mxdvl.com", "custom_domain": true }],
   "build": { "command": "node worker/generate.ts" },
   "rules": [
