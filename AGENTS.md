@@ -19,6 +19,19 @@ mise run data -- <step>        # pipeline: wards, topology, postcodes (offline u
 
 Use `pnpm` (and `pnpm dlx` rather than `npx`) in anything you write.
 
+## Worktrees
+
+One branch per worktree, so branches never share ignored or generated files
+(`worker/postcode-files.ts`, `.wrangler`, `node_modules`) and several dev servers
+and subagents can run at once.
+
+- The main checkout (`whereabouts/`) stays on `main` and owns the central `data/cache`.
+- Every other branch lives in `../whereabouts-wt/<branch with / as ->`, created with `mise run worktree -- <branch>`.
+- Each worktree's `data/cache` is a symlink to the central one. Never delete it, and never run a fetch step more than once: the cache is shared.
+- A subagent works in the worktree for its branch (cwd = that directory), never by switching branches in another one.
+- Run dev servers on different ports: `PORT=8801 mise run dev`.
+- `gh stack` works from any worktree of the stack.
+
 ## Code conventions
 
 - Node 26 (native TypeScript, `Temporal`), TS 7 with very strict settings. Imports use `.ts` extensions.

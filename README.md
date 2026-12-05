@@ -66,6 +66,7 @@ Everything runs through [mise](https://mise.jdx.dev) tasks, locally and in CI (`
 mise install            # Node 26 and pnpm, pinned
 mise run check          # typecheck, lint, tests (offline: the network is blocked in tests)
 mise run dev            # the Worker locally on http://127.0.0.1:8799
+mise run worktree -- feat/x  # a worktree for a branch, sharing the data cache
 mise run preview        # upload a preview version (never production) and print its URL
 mise run deploy         # production, after checks and a confirmation
 mise run data -- wards  # pipeline steps; offline unless --fetch or --refetch

@@ -1,7 +1,8 @@
 # One entry point for everything: `mise run <task>`. CI runs the same tasks.
 #   mise run check      typecheck + lint + tests (offline)
 #   mise run ci         what CI runs: check + build
-#   mise run dev        the Worker locally on http://127.0.0.1:8799
+#   mise run dev        the Worker locally on http://127.0.0.1:8799 (PORT=... to change)
+#   mise run worktree -- <branch>...   a worktree per branch, sharing the data cache
 #   mise run preview    upload a preview version (never production) and print its URL
 #   mise run deploy     deploy to production, after checks and a confirmation
 #   mise run data -- wards --fetch    pipeline steps (offline unless --fetch/--refetch)
@@ -57,9 +58,9 @@ depends = ["install"]
 run = "node src/index.ts"
 
 [tasks.dev]
-description = "Run the Worker locally (http://127.0.0.1:8799)"
+description = "Run the Worker locally (http://127.0.0.1:${PORT:-8799})"
 depends = ["install"]
-run = "pnpm exec wrangler dev --local --port 8799"
+run = "pnpm exec wrangler dev --local --port ${PORT:-8799}"
 
 [tasks.data]
 description = "Pipeline steps: mise run data -- <step> [--fetch|--refetch]"
