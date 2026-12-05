@@ -185,6 +185,9 @@ revisited.
 Two areas at the same level are neighbours when their boundaries share a
 segment of non-zero length. Meeting at a single corner point does not
 count. Symmetric: if A neighbours B then B neighbours A.
+Neighbours are found from boundaries that share an arc in the ONS data. Where
+ONS edges don't coincide exactly, a real neighbour can be missed (known case:
+Berwick North and Berwick West with Ord). We accept this for now.
 
 ### Dissolve (merge)
 Combining many areas into one by removing the shared boundaries between

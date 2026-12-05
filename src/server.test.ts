@@ -1,0 +1,94 @@
+import { equal, ok } from "node:assert/strict";
+import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createServer } from "./server.ts";
+
+async function connect() {
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await createServer().connect(serverSide);
+  const client = new Client({ name: "test", version: "0.0.0" });
+  await client.connect(clientSide);
+  return client;
+}
+
+type Block = { type: string; text?: string; mimeType?: string; data?: string };
+const call = async (client: Client, name: string, args: Record<string, unknown>) =>
+  (await client.callTool({ name, arguments: args })) as { content: Block[]; structuredContent: any; isError?: boolean };
+
+test("tools are listed, read-only, with output schemas", async () => {
+  const client = await connect();
+  const { tools } = await client.listTools();
+  equal(tools.map((t) => t.name).toSorted().join(), "find_postcode,find_ward,neighbouring_wards");
+  for (const tool of tools) {
+    equal(tool.annotations?.readOnlyHint, true);
+    ok(tool.outputSchema);
+  }
+});
+
+test("neighbouring_wards: Hackney Wick gives text, structured data and a PNG map", async () => {
+  const client = await connect();
+  const result = await call(client, "neighbouring_wards", { ward: "Hackney Wick" });
+  equal(result.structuredContent.status, "found");
+  equal(result.structuredContent.ward.code, "E05009374");
+  equal(result.structuredContent.vintage, "2026-12");
+  equal(result.structuredContent.neighbours.length, 6);
+  ok(result.content[0]?.text?.includes("Bow East (Tower Hamlets"));
+  ok(result.content[0]?.text?.includes("Open Government Licence"));
+
+  const image = result.content.find((block) => block.type === "image");
+  equal(image?.mimeType, "image/png");
+  equal(Buffer.from(image!.data!, "base64").subarray(1, 4).toString(), "PNG");
+  equal(result.content.some((block) => block.text?.startsWith("<svg")), false, "SVG is opt-in");
+});
+
+test("svg: true adds the SVG, and it is deterministic", async () => {
+  const client = await connect();
+  const svg = async () => (await call(client, "neighbouring_wards", { ward: "E05009374", svg: true })).content.find((b) => b.text?.startsWith("<svg"))?.text;
+  const first = await svg();
+  ok(first?.includes("Hackney Wick"));
+  equal(await svg(), first);
+});
+
+test("ambiguous names return candidates, not an error", async () => {
+  const client = await connect();
+  const result = await call(client, "neighbouring_wards", { ward: "Abbey" });
+  equal(result.isError, undefined);
+  equal(result.structuredContent.status, "ambiguous");
+  ok(result.structuredContent.totalCandidates > 5);
+  ok(result.content[0]?.text?.includes("authority"));
+
+  const narrowed = await call(client, "neighbouring_wards", { ward: "Abbey", authority: "Barking and Dagenham" });
+  equal(narrowed.structuredContent.status, "found");
+});
+
+test("unknown wards say so", async () => {
+  const client = await connect();
+  const result = await call(client, "find_ward", { name: "Narnia" });
+  equal(result.structuredContent.status, "notFound");
+});
+
+test("find_postcode: E15 2GW is in Hackney Wick, with a map, links and both vintages", async () => {
+  const client = await connect();
+  const result = await call(client, "find_postcode", { postcode: "e15 2gw" });
+  equal(result.structuredContent.status, "found");
+  equal(result.structuredContent.postcode, "E15 2GW");
+  equal(result.structuredContent.ward.name, "Hackney Wick");
+  equal(result.structuredContent.sector, "E15 2");
+  equal(result.structuredContent.location.latitude, 51.54698);
+  equal(result.structuredContent.links.findThatPostcode, "https://findthatpostcode.uk/postcodes/E152GW.html");
+  equal(result.structuredContent.vintage.postcodes, "2026-08");
+  equal(result.structuredContent.vintage.wards, "2026-12");
+  ok(result.structuredContent.attribution.some((line: string) => line.includes("Royal Mail")));
+  ok(result.content[0]?.text?.includes("Hackney Wick ward, Hackney"));
+  equal(result.content.find((block) => block.type === "image")?.mimeType, "image/png");
+});
+
+test("find_postcode: invalid, Scottish and unknown postcodes get plain answers", async () => {
+  const client = await connect();
+  equal((await call(client, "find_postcode", { postcode: "banana" })).structuredContent.status, "invalid");
+  const scottish = await call(client, "find_postcode", { postcode: "EH1 1AA" });
+  equal(scottish.structuredContent.status, "notFound");
+  equal(scottish.isError, undefined);
+  ok(scottish.content[0]?.text?.includes("England or Wales"));
+});

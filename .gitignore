@@ -8,3 +8,6 @@ data/cache
 *.partial
 *.duckdb
 *.duckdb.wal
+
+# Build output
+dist
