@@ -2,11 +2,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { WardCode } from "./codes.ts";
 import { toBng } from "./bng.ts";
-import { toPng } from "./png.ts";
-import { openPostcodes, parsePostcode, postcodeParts, type PostcodeLookup } from "./postcodes.ts";
+import { parsePostcode, postcodeParts, type PostcodeLookup } from "./postcodes.ts";
 import { renderNeighbourMap } from "./render.ts";
 import type { Ward } from "./ward.ts";
-import { loadWards, type WardIndex } from "./wards.ts";
+import type { WardIndex } from "./wards.ts";
 
 const INSTRUCTIONS = `UK geography for England and Wales: electoral wards, which wards border which, and which ward a postcode is in.
 Ward names are not unique ("Abbey" is 12 wards): if a name is ambiguous the tools return candidates; call again with authority (the local authority name) or the ward code.
@@ -61,7 +60,12 @@ function resolve(index: WardIndex, query: string, authority?: string): Resolutio
   return rest.length === 0 ? { status: "found", ward: only } : { status: "ambiguous", matches };
 }
 
-export function createServer(index: WardIndex = loadWards(), postcodes: PostcodeLookup = openPostcodes()): McpServer {
+/** SVG text to PNG bytes: native resvg on Node, resvg-wasm on Workers. */
+export type Rasterise = (svg: string) => Uint8Array;
+
+export type ServerOptions = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup; rasterise: Rasterise }>;
+
+export function createServer({ wards: index, postcodes, rasterise }: ServerOptions): McpServer {
   const server = new McpServer({ name: "whereabouts", version: "0.0.1" }, { instructions: INSTRUCTIONS });
   const provenance = { vintage: index.vintage.toString(), attribution: [...index.attribution] };
   const annotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
@@ -138,7 +142,7 @@ export function createServer(index: WardIndex = loadWards(), postcodes: Postcode
       return {
         content: [
           { type: "text", text: `${list}\n\n${provenance.attribution.join("\n")}` },
-          { type: "image", data: Buffer.from(toPng(markup)).toString("base64"), mimeType: "image/png" },
+          { type: "image", data: Buffer.from(rasterise(markup)).toString("base64"), mimeType: "image/png" },
           ...(svg ? [{ type: "text" as const, text: markup }] : []),
         ],
         structuredContent: { status: "found", ward: focus, neighbours, ...provenance },
@@ -224,7 +228,7 @@ export function createServer(index: WardIndex = loadWards(), postcodes: Postcode
       return {
         content: [
           { type: "text", text },
-          { type: "image", data: Buffer.from(toPng(markup)).toString("base64"), mimeType: "image/png" },
+          { type: "image", data: Buffer.from(rasterise(markup)).toString("base64"), mimeType: "image/png" },
         ],
         structuredContent: structured,
       };

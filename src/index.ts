@@ -7,5 +7,8 @@ if (typeof Temporal === "undefined") {
 
 const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
 const { createServer } = await import("./server.ts");
+const { loadWards } = await import("./wards.ts");
+const { openPostcodes } = await import("./postcodes.ts");
+const { toPng } = await import("./png.ts");
 
-await createServer().connect(new StdioServerTransport());
+await createServer({ wards: loadWards(), postcodes: openPostcodes(), rasterise: toPng }).connect(new StdioServerTransport());
