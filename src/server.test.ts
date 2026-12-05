@@ -3,9 +3,8 @@ import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { toPng } from "./png.ts";
-import { openPostcodes } from "./postcodes.ts";
 import { createServer } from "./server.ts";
-import { loadWards } from "./wards.ts";
+import { loadWards, openPostcodes } from "./node.ts";
 
 async function connect() {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();

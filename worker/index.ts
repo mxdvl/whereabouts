@@ -6,7 +6,9 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm";
 import wardsText from "../data/wards.topojson";
 import manifest from "../data/postcodes/manifest.json" with { type: "json" };
-import { postcodesFrom, type PostcodeLookup } from "../src/postcodes.ts";
+import { handle, type Deps } from "../src/http.ts";
+import type { PostcodeLookup } from "../src/postcode.ts";
+import { postcodesFrom } from "../src/postcodes.ts";
 import { createServer, type Rasterise } from "../src/server.ts";
 import { parseWards, type WardIndex } from "../src/wards.ts";
 import { AREAS } from "./postcode-files.ts";
@@ -29,25 +31,19 @@ const CORS = {
   "access-control-expose-headers": "mcp-session-id",
 } as const;
 
-const LANDING = `@mxdvl/whereabouts: UK geography for MCP clients (England and Wales).
-
-MCP endpoint (streamable HTTP): /mcp
-Tools: find_postcode, find_ward, neighbouring_wards
-Source and licence: https://github.com/mxdvl/whereabouts
-
-Source: Office for National Statistics licensed under the Open Government Licence v.3.0
-Contains OS data © Crown copyright and database right 2026
-Contains Royal Mail data © Royal Mail copyright and database right 2026
-`;
-
-async function mcp(request: Request): Promise<Response> {
-  wasmReady ??= initWasm(resvgWasm);
-  await wasmReady;
+function load(): Deps {
   wards ??= parseWards(JSON.parse(wardsText));
   postcodes ??= postcodesFrom(manifest, (area) => {
     const bytes = AREAS[area];
     return bytes === undefined ? undefined : new Uint8Array(bytes);
   });
+  return { wards, postcodes };
+}
+
+async function mcp(request: Request): Promise<Response> {
+  wasmReady ??= initWasm(resvgWasm);
+  await wasmReady;
+  const { wards, postcodes } = load();
 
   // Stateless (no sessionIdGenerator): a fresh server per request, JSON responses, no sessions.
   const server = createServer({ wards, postcodes, rasterise });
@@ -66,7 +62,6 @@ export default {
       for (const [key, value] of Object.entries(CORS)) headers.set(key, value);
       return new Response(response.body, { status: response.status, headers });
     }
-    if (pathname === "/") return new Response(LANDING, { headers: { "content-type": "text/plain; charset=utf-8" } });
-    return new Response("Not found", { status: 404 });
+    return handle(request, load());
   },
 };

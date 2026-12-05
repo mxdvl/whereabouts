@@ -35,6 +35,20 @@ are not neighbours.
 
 Maps are rendered with your system fonts, so text may look slightly different between machines.
 
+## Web pages and JSON
+
+The deployed Worker also serves people. One rule everywhere: a URL returns HTML only when the request's `Accept` names `text/html` and ranks it at least as high as JSON. Anything else (no `Accept`, `*/*`, `text/*`, `application/json`) gets JSON, the same object as the MCP tool's `structuredContent`; only `/` answers those with plain text. Responses carry `Vary: Accept`. Not found is always 404 (including a search with no match); bad input is 400 or 404. Non-canonical URLs (lower-case codes, `E152GW`, trailing slashes) redirect with 308; `/search` redirects with 302. The JSON routes send no CORS headers.
+
+| URL | Shows |
+| --- | --- |
+| `/` | What this is, a search box, how to connect an MCP client (plain text for non-browsers) |
+| `/postcodes/E15-2GW` | Ward, map, location, links. `E152GW`, `e15 2gw` redirect (308) here |
+| `/wards/E05009374` | Ward details, map, neighbouring wards |
+| `/search?q=` | A postcode or ward name: redirects to the page, or lists candidates |
+| `/mcp` | The MCP endpoint (streamable HTTP) |
+
+Pages are server-rendered with no JavaScript and no external requests. HTML comes from `src/pages.ts`, routing from `src/http.ts`, and both reuse the domain functions in `src/queries.ts`, which the MCP tools also use.
+
 ## Data and licence
 
 Built data lives in [`data/`](data) and is produced by the pipeline in [`pipeline/`](pipeline) from

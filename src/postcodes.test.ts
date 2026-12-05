@@ -1,7 +1,8 @@
 import { equal, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { toBng } from "./bng.ts";
-import { openPostcodes, parsePostcode, postcodeParts } from "./postcodes.ts";
+import { openPostcodes } from "./node.ts";
+import { parsePostcode, postcodeParts } from "./postcode.ts";
 
 test("postcodes are parsed from however they were typed", () => {
   equal(parsePostcode("e95qt"), "E9 5QT");
