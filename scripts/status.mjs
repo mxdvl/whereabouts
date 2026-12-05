@@ -2,9 +2,8 @@
 // The command centre: one view of production, PRs and their checks, the roadmap,
 // background agents and finished reports.   mise run status
 import { execSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 
 const SITE = "https://whereabouts.mxdvl.com";
 const ROADMAP = 26;
