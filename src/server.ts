@@ -10,7 +10,7 @@ Neighbours are wards whose boundaries share a stretch of edge in ONS boundary da
 Postcodes are matched to wards from the ONS postcode lookup; use find_postcode for "where is this postcode".
 Every result states the boundary vintage and the attribution that must accompany it.`;
 
-const WardOut = z.object({
+const WardShape = z.object({
   code: z.string().describe("ONS GSS ward code, e.g. E05009374"),
   name: z.string(),
   nameCy: z.string().optional().describe("Welsh name, if any"),
@@ -20,9 +20,9 @@ const WardOut = z.object({
 
 const outputSchema = {
   status: z.enum(["found", "ambiguous", "notFound"]),
-  ward: WardOut.optional(),
-  neighbours: z.array(WardOut).optional().describe("Neighbouring wards, sorted by code"),
-  candidates: z.array(WardOut).optional().describe("Matching wards when the query was ambiguous"),
+  ward: WardShape.optional(),
+  neighbours: z.array(WardShape).optional().describe("Neighbouring wards, sorted by code"),
+  candidates: z.array(WardShape).optional().describe("Matching wards when the query was ambiguous"),
   totalCandidates: z.number().optional(),
   vintage: z.string().describe("Boundary vintage, YYYY-MM"),
   attribution: z.array(z.string()).describe("Statements that must accompany any use of this data"),
@@ -89,10 +89,10 @@ export function createServer({ wards: index, postcodes, rasterise }: ServerOptio
     },
     async ({ ward: query, authority, svg }) => {
       const { structured, svg: markup } = neighbouringWards(index, query, authority);
-      if (structured.status !== "found" || markup === undefined) {
-        const text = structured.status === "found" ? "" : unresolvedText(query, structured);
-        return { content: [{ type: "text", text }], structuredContent: structured };
+      if (structured.status !== "found") {
+        return { content: [{ type: "text", text: unresolvedText(query, structured) }], structuredContent: structured };
       }
+      if (markup === undefined) throw new Error("neighbouringWards returned no map for a found ward");
       const { ward, neighbours = [], attribution } = structured;
       const list = neighbours.length === 0
         ? `${describe(ward)} has no neighbouring wards in the boundary data (for example an island).`
@@ -114,7 +114,7 @@ export function createServer({ wards: index, postcodes, rasterise }: ServerOptio
     sector: z.string().optional().describe("e.g. E9 5"),
     district: z.string().optional().describe("e.g. E9"),
     area: z.string().optional().describe("e.g. E"),
-    ward: WardOut.optional(),
+    ward: WardShape.optional(),
     wardCode: z.string().optional().describe("Ward code, when the ward has no boundary in our data"),
     location: z.object({ latitude: z.number(), longitude: z.number() }).optional().describe("WGS84, 5 decimal places (about 1 m)"),
     links: z.object({ findThatPostcode: z.string(), openStreetMap: z.string() }).optional(),

@@ -15,6 +15,9 @@ import type { WardIndex } from "./wards.ts";
 
 export const MAX_CANDIDATES = 25;
 
+/** Rendering the map costs CPU; JSON callers pass `{ svg: false }`. */
+export type MapOptions = Readonly<{ svg?: boolean }>;
+
 export type WardOut = Readonly<{
   code: string;
   name: string;
@@ -77,8 +80,8 @@ export function findWard(index: WardIndex, query: string, authority?: string): W
 
 export type NeighbourResult = Readonly<{ structured: WardResult; svg?: string }>;
 
-/** A ward, its neighbours and the map of both. `svg` is present only when found. */
-export function neighbouringWards(index: WardIndex, query: string, authority?: string): NeighbourResult {
+/** A ward, its neighbours and the map of both. `svg` is present only when found and not opted out. */
+export function neighbouringWards(index: WardIndex, query: string, authority?: string, { svg: withSvg = true }: MapOptions = {}): NeighbourResult {
   const resolution = resolve(index, query, authority);
   if (resolution.status !== "found") return { structured: unresolved(index, resolution) };
 
@@ -86,14 +89,14 @@ export function neighbouringWards(index: WardIndex, query: string, authority?: s
   const provenance = wardProvenance(index);
   const neighbours = ward.neighbours.map((code) => index.get(code)).filter((w) => w !== undefined).map(toWardOut);
   const focus = toWardOut(ward);
-  const svg = renderNeighbourMap({
+  const svg = !withSvg ? undefined : renderNeighbourMap({
     title: `${focus.name}, ${focus.authority}`,
     subtitle: `${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"} · boundaries ${provenance.vintage}`,
     focus: { name: focus.name, outline: index.outline(ward.code).geometry },
     neighbours: ward.neighbours.map((code) => ({ name: index.get(code)!.name, outline: index.outline(code).geometry })),
     attribution: provenance.attribution,
   });
-  return { structured: { status: "found", ward: focus, neighbours, ...provenance }, svg };
+  return { structured: { status: "found", ward: focus, neighbours, ...provenance }, ...(svg === undefined ? {} : { svg }) };
 }
 
 export type PostcodeResult =
@@ -123,7 +126,7 @@ export const postcodeProvenance = (wards: WardIndex, postcodes: PostcodeLookup) 
 });
 
 /** Where is this postcode (any case or spacing)? */
-export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, input: string): PostcodeAnswer {
+export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, input: string, { svg: withSvg = true }: MapOptions = {}): PostcodeAnswer {
   const provenance = postcodeProvenance(wards, postcodes);
   const postcode = parsePostcode(input);
   if (postcode === undefined) return { structured: { status: "invalid", ...provenance } };
@@ -145,7 +148,7 @@ export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, inpu
     links,
     ...provenance,
   };
-  if (!ward) return { structured };
+  if (!ward || !withSvg) return { structured };
 
   const svg = renderNeighbourMap({
     title: postcode,
