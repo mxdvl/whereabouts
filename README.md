@@ -60,10 +60,17 @@ term means.
 
 ## Development
 
+Everything runs through [mise](https://mise.jdx.dev) tasks, locally and in CI (`mise tasks` lists them):
+
 ```sh
-mise install
-pnpm install
-pnpm test           # offline: the network is blocked in tests
-pnpm run data       # pipeline steps; offline unless --fetch or --refetch
-pnpm run build
+mise install            # Node 26 and pnpm, pinned
+mise run check          # typecheck, lint, tests (offline: the network is blocked in tests)
+mise run dev            # the Worker locally on http://127.0.0.1:8799
+mise run worktree -- feat/x  # a worktree for a branch, sharing the data cache
+mise run preview        # a Worker Preview for this branch (never production); prints its URL
+mise run deploy         # production, after checks and a confirmation
+mise run data -- wards  # pipeline steps; offline unless --fetch or --refetch
 ```
+
+Cloudflare Workers Builds is connected to the repository: pushes to `main` deploy to production, and
+other branches get a Preview URL (with a pull request comment). `mise run preview` makes one by hand.

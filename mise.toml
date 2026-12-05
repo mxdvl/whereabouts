@@ -1,15 +1,88 @@
+# One entry point for everything: `mise run <task>`. CI runs the same tasks.
+#   mise run check      typecheck + lint + tests (offline)
+#   mise run ci         what CI runs: check + build
+#   mise run dev        the Worker locally on http://127.0.0.1:8799 (PORT=... to change)
+#   mise run status     the command centre: production, PRs and checks, roadmap, agents, reports
+#   mise run agent -- scout "<task>"   a background agent that never blocks the session; mise run agents to check
+#   mise run worktree -- <branch>...   a worktree per branch, sharing the data cache
+#   mise run preview    create a Worker Preview for this branch (never production) and print its URL
+#   mise run deploy     deploy to production, after checks and a confirmation
+#   mise run data -- wards --fetch    pipeline steps (offline unless --fetch/--refetch)
+
 [tools]
 node = "26"
-pnpm = "latest"
+pnpm = "12.15.0"
 
-[tasks.dev]
-run = "node --watch src/index.ts"
+[tasks.install]
+description = "Install dependencies"
+run = "pnpm install --frozen-lockfile"
+sources = ["package.json", "pnpm-lock.yaml"]
+outputs = ["node_modules/.modules.yaml"]
 
-[tasks.start]
-run = "node src/index.ts"
+[tasks."worker:prepare"]
+description = "Generate worker/postcode-files.ts (gitignored) from data/postcodes"
+depends = ["install"]
+run = "node worker/generate.ts"
+sources = ["worker/generate.ts", "data/postcodes/*.csv.br"]
+outputs = ["worker/postcode-files.ts"]
 
-[tasks.check]
+[tasks.typecheck]
+description = "tsc --noEmit"
+depends = ["worker:prepare"]
 run = "pnpm exec tsc --noEmit"
 
+[tasks.lint]
+description = "oxlint"
+depends = ["install"]
+run = "pnpm exec oxlint ."
+
 [tasks.test]
-run = "node --test"
+description = "Offline tests (the network is blocked)"
+depends = ["install"]
+run = "pnpm test"
+
+[tasks.check]
+description = "Typecheck, lint and test"
+depends = ["typecheck", "lint", "test"]
+
+[tasks.build]
+description = "Compile to dist/ for the npm package"
+depends = ["install"]
+run = "pnpm run build"
+
+[tasks.ci]
+description = "Everything CI runs"
+depends = ["check", "build"]
+
+[tasks.start]
+description = "Run the stdio MCP server from source"
+depends = ["install"]
+run = "node src/index.ts"
+
+[tasks.dev]
+description = "Run the Worker locally (http://127.0.0.1:${PORT:-8799})"
+depends = ["install"]
+run = "pnpm exec wrangler dev --local --port ${PORT:-8799}"
+
+[tasks.data]
+description = "Pipeline steps: mise run data -- <step> [--fetch|--refetch]"
+depends = ["install"]
+run = "pnpm run data"
+
+[tasks.status]
+description = "Command centre: production, PRs and checks, roadmap, background agents, reports"
+run = "node scripts/status.mjs"
+
+[tasks.agent]
+description = 'Start a pi agent in the background: mise run agent -- <agent> "<task>" [--cwd dir]'
+run = "node scripts/agent.mjs start"
+
+[tasks.agents]
+description = "List background agents; show <id> prints a result, stop <id> stops one"
+run = "node scripts/agent.mjs"
+
+[tasks.deploy]
+description = "Deploy to production (whereabouts.mxdvl.com)"
+depends = ["check"]
+confirm = "Deploy to PRODUCTION at whereabouts.mxdvl.com?"
+run = "pnpm exec wrangler deploy"

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="Create a Worker Preview for this branch (never production) and print its URL"
+#MISE depends=["worker:prepare"]
+set -euo pipefail
+
+# Name: PREVIEW_NAME, else pr-<number> for this branch's PR, else the branch name.
+name="${PREVIEW_NAME:-}"
+if [ -z "$name" ]; then
+  pr="$(gh pr view --json number --jq .number 2>/dev/null || true)"
+  if [ -n "$pr" ]; then
+    name="pr-$pr"
+  else
+    name="$(git branch --show-current | tr 'A-Z/_' 'a-z--' | sed 's/[^a-z0-9-]//g' | cut -c1-40)"
+  fi
+fi
+
+out="$(pnpm exec wrangler preview --name "$name" --message "$(git log -1 --format='%h %s')" --json)"
+url="$(printf '%s' "$out" | python3 -c '
+import json, re, sys
+text = sys.stdin.read()
+data = json.loads(text[re.search(r"^\{", text, re.M).start():])
+print((data.get("preview") or data)["urls"][0])
+')"
+echo "Preview: $url"

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#MISE description="Create a worktree per branch under ../whereabouts-wt/, sharing the central data cache"
+#USAGE arg "<branches>" var=#true help="Branches to check out (created from HEAD if they do not exist)"
+set -euo pipefail
+
+# The main worktree is the first one listed; it owns the central data/cache.
+main="$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')"
+root="$(dirname "$main")/$(basename "$main")-wt"
+mkdir -p "$root"
+
+for branch in ${usage_branches:?}; do
+  dir="$root/${branch//\//-}"
+  if [ ! -d "$dir" ]; then
+    if git show-ref --verify --quiet "refs/heads/$branch"; then
+      git worktree add "$dir" "$branch"
+    else
+      git worktree add -b "$branch" "$dir"
+    fi
+  fi
+  # One cache for every worktree: never fetch the same ONS data twice.
+  mkdir -p "$dir/data"
+  [ -e "$dir/data/cache" ] || ln -s "$main/data/cache" "$dir/data/cache"
+  (cd "$dir" && mise trust -q && pnpm install --frozen-lockfile >/dev/null)
+  echo "$dir"
+done
