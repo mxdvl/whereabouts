@@ -41,6 +41,8 @@ const STYLE = {
 
 const LABEL_SIZE = 13;
 const LINE_HEIGHT = 1.2 * LABEL_SIZE;
+/** How strongly labels are pulled to the centroid: 1 m of room is worth 1/0.6 m away from it. */
+const LABEL_PULL = 0.6;
 
 
 
@@ -133,59 +135,58 @@ export function splitLabel(name: string, available: number, bold: boolean): read
 }
 
 /**
- * Where to put a label, and how wide the area is there. The pole of inaccessibility of
- * the largest outer ring (and its holes), then nudged sideways to the middle of the
- * stretch of area on that row, if that keeps at least 90% of the room.
+ * Where to put a label, and how wide the area is there: the best place in the largest
+ * outer ring (holes included) by `bestPlace`, pulled towards the centroid.
  */
 export function labelSpot(outline: Outline): Readonly<{ x: number; y: number; width: number }> {
-  const largest = polygons(outline).reduce((a, b) =>
-    Math.abs(ringCentroid(b[0]!).area) > Math.abs(ringCentroid(a[0]!).area) ? b : a,
-  );
-  const xs = largest[0]!.map(([px]) => px!), ys = largest[0]!.map(([, py]) => py!);
+  const rings = polygons(outline).reduce((a, b) => (Math.abs(ringCentroid(b[0]!).area) > Math.abs(ringCentroid(a[0]!).area) ? b : a));
+  const xs = rings[0]!.map(([px]) => px!), ys = rings[0]!.map(([, py]) => py!);
   const extent = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-  const pole = poleOfInaccessibility(largest, Math.max(extent / 500, 1));
-  const spans = spansAt(largest, pole.y);
-  const span = spans.find(([from, to]) => from <= pole.x && pole.x <= to);
-  if (span === undefined) return { x: pole.x, y: pole.y, width: 0 };
-  const middle = (span[0] + span[1]) / 2;
-  const centred = edgeDistance(largest, middle, pole.y) >= 0.9 * pole.distance;
-  return { x: centred ? middle : pole.x, y: pole.y, width: span[1] - span[0] };
+  const { x, y } = bestPlace(rings, LABEL_PULL, Math.max(extent / 500, 1));
+  const span = spansAt(rings, y).find(([from, to]) => from <= x && x <= to);
+  return { x, y, width: span === undefined ? 0 : span[1] - span[0] };
 }
 
-type Cell = Readonly<{ x: number; y: number; half: number; distance: number; potential: number }>;
-
 /**
- * The pole of inaccessibility: the point inside the polygon farthest from every edge
- * (the centre of its biggest inscribed circle), so a label there has the most room all
- * round. A branch-and-bound grid search (as in Mapbox's polylabel), accurate to
- * `precision` units. Pure and deterministic: ties break on position, never on order of arrival.
+ * The point inside the polygon with the best score: its room (distance to the nearest
+ * edge, so a label has space all round) minus `pull` times its distance from the
+ * centroid (so it stays near the middle). With a pull of 0 this is the pole of
+ * inaccessibility, the centre of the biggest inscribed circle.
+ *
+ * A branch-and-bound search over ever finer square cells (as in Mapbox's polylabel).
+ * The score changes by at most 1 + pull per unit moved, which bounds what a cell can still
+ * hold, so cells that cannot beat the best are dropped. Accurate to `precision`.
+ * Pure and deterministic: ties break on position, never on order of arrival.
  */
-export function poleOfInaccessibility(
+export function bestPlace(
   rings: readonly (readonly Position[])[],
+  pull: number,
   precision: number,
-): Readonly<{ x: number; y: number; distance: number }> {
+): Readonly<{ x: number; y: number; room: number }> {
   const outer = rings[0]!;
+  const centroid = ringCentroid(outer);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [px, py] of outer) {
     minX = Math.min(minX, px!); maxX = Math.max(maxX, px!);
     minY = Math.min(minY, py!); maxY = Math.max(maxY, py!);
   }
   const size = Math.min(maxX - minX, maxY - minY);
+  if (size === 0) return { x: minX, y: minY, room: 0 };
+
   function cell(x: number, y: number, half: number): Cell {
-    const distance = signedDistance(rings, x, y);
-    return { x, y, half, distance, potential: distance + half * Math.SQRT2 };
+    const room = signedDistance(rings, x, y);
+    const score = room - pull * Math.hypot(x - centroid.x, y - centroid.y);
+    return { x, y, half, room, score, potential: score + half * Math.SQRT2 * (1 + pull) };
   }
   function better(p: Cell, q: Cell): boolean {
-    return p.distance > q.distance || (p.distance === q.distance && (p.x < q.x || (p.x === q.x && p.y < q.y)));
+    return p.score > q.score || (p.score === q.score && (p.x < q.x || (p.x === q.x && p.y < q.y)));
   }
-  if (size === 0) return { x: minX, y: minY, distance: 0 };
 
   let half = size / 2;
   const queue: Cell[] = [];
   for (let px = minX; px < maxX; px += size) for (let py = minY; py < maxY; py += size) queue.push(cell(px + half, py + half, half));
 
   // Seed with the centroid and the bounding-box centre, so the answer is never worse than either.
-  const centroid = ringCentroid(outer);
   let best = [cell(centroid.x, centroid.y, 0), cell((minX + maxX) / 2, (minY + maxY) / 2, 0)].reduce((p, q) => (better(q, p) ? q : p));
 
   while (queue.length > 0) {
@@ -193,12 +194,14 @@ export function poleOfInaccessibility(
     queue.sort((p, q) => q.potential - p.potential || p.x - q.x || p.y - q.y);
     const current = queue.shift()!;
     if (better(current, best)) best = current;
-    if (current.potential - best.distance <= precision) continue;
+    if (current.potential - best.score <= precision) continue;
     half = current.half / 2;
     for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) queue.push(cell(current.x + dx * half, current.y + dy * half, half));
   }
-  return { x: best.x, y: best.y, distance: best.distance };
+  return { x: best.x, y: best.y, room: best.room };
 }
+
+type Cell = Readonly<{ x: number; y: number; half: number; room: number; score: number; potential: number }>;
 
 /** A nice round scale-bar length in metres for roughly `target` metres. */
 function roundLength(target: number): number {

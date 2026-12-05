@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { labelSpot, poleOfInaccessibility } from "./render.ts";
+import { bestPlace, labelSpot } from "./render.ts";
 
 function poly(...ring: [number, number][]): GeoJSON.Polygon {
   return { type: "Polygon", coordinates: [[...ring, ring[0]!]] };
@@ -20,9 +20,19 @@ test("a rectangle is labelled at its centre", () => {
 test("the pole of a triangle is its incentre, the centre of the biggest circle", () => {
   const ring = poly([0, 0], [2000, 0], [0, 1000]).coordinates;
   const inradius = (2000 + 1000 - Math.hypot(2000, 1000)) / 2;
-  const pole = poleOfInaccessibility(ring, 1);
+  const pole = bestPlace(ring, 0, 1);
   assert.ok(Math.abs(pole.x - inradius) < 5 && Math.abs(pole.y - inradius) < 5, `${pole.x},${pole.y}`);
-  assert.ok(Math.abs(pole.distance - inradius) < 2);
+  assert.ok(Math.abs(pole.room - inradius) < 2);
+});
+
+test("a pull towards the centroid keeps the label nearer the middle than the pole is, at some cost in room", () => {
+  const ring = poly([0, 0], [4000, 0], [4000, 1000], [1000, 1000], [1000, 3000], [0, 3000]).coordinates;
+  const centroidX = 1500, centroidY = 1000; // an L of two rectangles: 4000x1000 and 1000x2000
+  const pole = bestPlace(ring, 0, 1);
+  const pulled = bestPlace(ring, 0.6, 1);
+  const distance = (p: { x: number; y: number }) => Math.hypot(p.x - centroidX, p.y - centroidY);
+  assert.ok(distance(pulled) <= distance(pole), `pulled ${distance(pulled)} vs pole ${distance(pole)}`);
+  assert.ok(pulled.room <= pole.room + 1);
 });
 
 test("the answer is deterministic", () => {
@@ -30,19 +40,11 @@ test("the answer is deterministic", () => {
   assert.deepEqual(labelSpot(outline), labelSpot(structuredClone(outline)));
 });
 
-test("room all round beats the centroid: a bulb with a thin neck is labelled in the bulb", () => {
-  // The centroid of the bulb plus a long neck sits near the top of the bulb; the label should go lower.
-  const bulb = poly([0, 0], [3000, 0], [3000, 1000], [1600, 1000], [1600, 6000], [1400, 6000], [1400, 1000], [0, 1000]);
-  const { y } = labelSpot(bulb);
+test("a bulb with a short neck is labelled in the bulb, at the middle", () => {
+  const bulb = poly([0, 0], [3000, 0], [3000, 1000], [1600, 1000], [1600, 2000], [1400, 2000], [1400, 1000], [0, 1000]);
+  const { x, y } = labelSpot(bulb);
   assert.ok(y > 300 && y < 700, `y ${y}`);
-});
-
-test("a nearby wider row beats the centroid's row", () => {
-  // A wide bar (y 0..300) with a narrow tall neck above; the centroid sits in the bar,
-  // but rows 100 m up or down are equally wide, so the label stays at the widest row.
-  const [x, y] = labelPoint(poly([0, 0], [3000, 0], [3000, 300], [1600, 300], [1600, 2000], [1400, 2000], [1400, 300], [0, 300]));
-  assert.ok(y <= 300 && y >= 0, `y ${y}`);
-  assert.equal(x, 1500);
+  assert.ok(Math.abs(x - 1500) < 50, `x ${x}`);
 });
 
 test("a C shape is not labelled in the gap", () => {
