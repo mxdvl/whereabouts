@@ -47,22 +47,6 @@ const STYLE = {
 
 
 
-/**
- * The dark scheme, for browsers: the colours above are attributes (so resvg draws the
- * light map), and these rules override them when the page prefers dark. resvg ignores
- * media queries, so PNGs are always light.
- */
-const DARK_STYLE = `@media (prefers-color-scheme: dark){${[
-  [".bg", `fill:${PALETTE.darkClouds.hex}`],
-  [".t", `fill:${PALETTE.clouds.hex}`],
-  [".m", `fill:${PALETTE.mutedDark.hex}`],
-  [".nb", `fill:${PALETTE.darkSkies.hex};stroke:${PALETTE.darkClouds.hex}`],
-  [".fc", `stroke:${PALETTE.darkClouds.hex}`],
-  [".ol", `stroke:${PALETTE.darkSkies.hex}`],
-  [".dot", `fill:${PALETTE.clouds.hex};stroke:${PALETTE.darkClouds.hex}`],
-  [".rule", `stroke:${PALETTE.clouds.hex}`],
-].map(([selector, declarations]) => `${selector}{${declarations}}`).join("")}}`;
-
 const LABEL_SIZE = 13;
 const LINE_HEIGHT = 1.2 * LABEL_SIZE;
 /** How strongly labels are pulled to the centroid: 1 m of room is worth 1/0.6 m away from it. */
@@ -145,7 +129,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" font-family="${STYLE.font}">`,
-    `<style>${DARK_STYLE}</style>`,
+    `<style>${stylesheet()}</style>`,
     `<rect class="bg" width="${SIZE}" height="${SIZE}" fill="${STYLE.background}"/>`,
     ...(surroundings.length === 0
       ? []
@@ -328,4 +312,40 @@ function n(value: number): string {
 /** Rough text width in px: IBM Plex Sans averages about 0.55em a character (0.6em in bold). */
 function textWidth(text: string, bold: boolean): number {
   return text.length * LABEL_SIZE * (bold ? 0.6 : 0.55);
+}
+
+/**
+ * Colours for browsers. The colours above are plain attributes, so resvg draws the light
+ * sRGB map; these rules override them. First the dark scheme in sRGB hex, then, where the
+ * browser knows `oklch()`, the palette's own colours for both schemes so the SVG matches the
+ * page exactly on wide-gamut screens. resvg ignores media queries and `@supports` blocks.
+ */
+function stylesheet(): string {
+  return [
+    `@media (prefers-color-scheme: dark){${rules("dark", "hex")}}`,
+    `@supports (color: oklch(0% 0 0)){${rules("light", "oklch")}@media (prefers-color-scheme: dark){${rules("dark", "oklch")}}}`,
+  ].join("");
+}
+
+function rules(scheme: "light" | "dark", format: "hex" | "oklch"): string {
+  const dark = scheme === "dark";
+  const c = {
+    background: dark ? PALETTE.darkClouds : PALETTE.clouds,
+    text: dark ? PALETTE.clouds : PALETTE.earth,
+    muted: dark ? PALETTE.mutedDark : PALETTE.muted,
+    area: dark ? PALETTE.darkSkies : PALETTE.skies,
+    focus: PALETTE.glint,
+  };
+  return [
+    [".bg", `fill:${c.background[format]}`],
+    [".t", `fill:${c.text[format]}`],
+    [".m", `fill:${c.muted[format]}`],
+    [".nb", `fill:${c.area[format]};stroke:${c.background[format]}`],
+    [".fc", `fill:${c.focus[format]};stroke:${c.background[format]}`],
+    [".ol", `stroke:${c.area[format]}`],
+    [".dot", `fill:${c.text[format]};stroke:${c.background[format]}`],
+    [".rule", `stroke:${c.text[format]}`],
+  ]
+    .map(([selector, declarations]) => `${selector}{${declarations}}`)
+    .join("");
 }

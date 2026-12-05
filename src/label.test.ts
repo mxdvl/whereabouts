@@ -126,6 +126,8 @@ test("the SVG carries a dark scheme for browsers; the PNG is unaffected by it", 
   });
   assert.match(svg, /<style>@media \(prefers-color-scheme: dark\)\{/);
   assert.ok(svg.includes(`.bg{fill:${PALETTE.darkClouds.hex}}`));
+  assert.ok(svg.includes(`@supports (color: oklch(0% 0 0)){.bg{fill:${PALETTE.clouds.oklch}}`), "light oklch");
+  assert.ok(svg.includes(`.bg{fill:${PALETTE.darkClouds.oklch}}`), "dark oklch");
   // Every class used in the markup has a dark rule, and light colours stay as attributes for resvg.
   for (const name of new Set([...svg.matchAll(/class="([a-z]+)"/g)].map((m) => m[1]!))) assert.ok(svg.includes(`.${name}{`), name);
   assert.ok(svg.includes(`<rect class="bg" width="800" height="800" fill="${PALETTE.clouds.hex}"`));
