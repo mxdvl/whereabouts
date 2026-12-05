@@ -25,10 +25,13 @@ header { border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap;
 header a.brand { font-weight: 700; color: var(--text); text-decoration: none; }
 h1 { line-height: 1.2; margin: .5rem 0 1rem; }
 a { color: var(--link); }
-a:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+a:focus-visible, pre:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 svg { display: block; max-width: 100%; height: auto; margin: 1rem 0; border: 1px solid var(--border); }
 form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
-label { display: block; font-weight: 600; width: 100%; }
+label { display: block; font-weight: 600; flex: 1 0 100%; }
+header form { flex: 1 1 18rem; max-width: 28rem; }
+.skip { position: absolute; left: .5rem; top: -4rem; padding: .5rem 1rem; background: var(--background); border: 2px solid var(--focus); }
+.skip:focus { top: .5rem; }
 input[type=search] { flex: 1 1 14rem; font: inherit; padding: .5rem; border: 1px solid var(--muted); border-radius: .25rem; }
 button { font: inherit; padding: .5rem 1rem; border: 0; border-radius: .25rem; background: var(--text); color: var(--background); cursor: pointer; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
@@ -50,6 +53,7 @@ function layout(title: string, description: string, body: Html, provenance: Prov
 <style>${raw(STYLE)}</style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header>
 <a class="brand" href="/">whereabouts</a>
 <form action="/search" method="get" role="search" aria-label="Search">
@@ -58,7 +62,7 @@ function layout(title: string, description: string, body: Html, provenance: Prov
 <button type="submit">Search</button>
 </form>
 </header>
-<main>
+<main id="main">
 ${body}
 </main>
 <footer>
@@ -72,8 +76,11 @@ ${provenance.attribution.map((line) => html`<p>${line}</p>`)}
 }
 
 /** The map, reused unchanged except for the accessible name; responsive via the CSS above. */
-const figure = (svg: string, name: string): Html =>
-  raw(svg.replace("<svg ", html`<svg role="img" aria-label="${name}" `.text));
+export function figure(svg: string, name: string): Html {
+  if (!svg.startsWith("<svg ")) throw new Error("the map SVG must start with <svg ");
+  // A replacer function: the name comes from data and must not be read as a `$` pattern.
+  return raw(svg.replace("<svg ", () => html`<svg role="img" aria-label="${name}" `.text));
+}
 
 const wardLink = (ward: Pick<WardOut, "code" | "name">): Html => html`<a href="/wards/${ward.code}">${ward.name}</a>`;
 
@@ -94,14 +101,14 @@ export function landingPage(origin: string, provenance: Provenance): Html {
 </ul>
 <h2>Connect an MCP client</h2>
 <p>Streamable HTTP endpoint: <code>${origin}/mcp</code>. Tools: <code>find_postcode</code>, <code>find_ward</code>, <code>neighbouring_wards</code>.</p>
-<pre><code>${config}</code></pre>
+<pre tabindex="0"><code>${config}</code></pre>
 <p>Pages here return JSON instead of HTML when asked with <code>Accept: application/json</code>.</p>`,
     provenance,
   );
 }
 
-export function notFoundPage(message: string, provenance: Provenance): Html {
-  return layout("Not found · whereabouts", message, html`<h1>Not found</h1><p>${message}</p><p><a href="/">Back to the start</a></p>`, provenance);
+export function notFoundPage(message: string, provenance: Provenance, heading = "Not found"): Html {
+  return layout(`${heading} · whereabouts`, message, html`<h1>${heading}</h1><p>${message}</p><p><a href="/">Back to the start</a></p>`, provenance);
 }
 
 export function postcodePage(answer: PostcodeAnswer, provenance: Provenance): Html {
@@ -112,7 +119,8 @@ export function postcodePage(answer: PostcodeAnswer, provenance: Provenance): Ht
     `${postcode} · whereabouts`,
     ward ? `${postcode} is in ${ward.name} ward, ${ward.authority}.` : `Where ${postcode} is.`,
     html`<h1>${postcode}</h1>
-${answer.svg === undefined ? "" : figure(answer.svg, `Map of ${ward?.name ?? postcode} ward and its neighbours with ${postcode} marked`)}
+${answer.svg === undefined ? "" : figure(answer.svg, `Map of ${ward?.name ?? postcode} ward and its neighbouring wards, with ${postcode} marked`)}
+${ward ? html`<p>The neighbouring wards are listed on the <a href="/wards/${ward.code}">${ward.name} ward page</a>.</p>` : ""}
 <dl>
 <dt>Ward</dt><dd>${ward ? wardLink(ward) : `${wardCode} (no boundary in our data)`}</dd>
 <dt>Authority</dt><dd>${ward?.authority ?? "unknown"}</dd>

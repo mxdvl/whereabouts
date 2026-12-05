@@ -1,6 +1,6 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
-import { findWard, lookupPostcode, neighbouringWards } from "./queries.ts";
+import { MAX_CANDIDATES, findWard, lookupPostcode, neighbouringWards } from "./queries.ts";
 import { loadWards, openPostcodes } from "./node.ts";
 
 const wards = loadWards();
@@ -12,7 +12,8 @@ test("findWard: found, ambiguous, notFound", () => {
   equal(found.status === "found" && found.ward.code, "E05009374");
   const many = findWard(wards, "Abbey");
   equal(many.status, "ambiguous");
-  ok(many.status === "ambiguous" && many.totalCandidates > many.candidates.length - 1);
+  ok(many.status === "ambiguous" && many.totalCandidates >= many.candidates.length);
+  ok(many.status === "ambiguous" && many.candidates.length <= MAX_CANDIDATES);
   equal(findWard(wards, "zzzzqqq").status, "notFound");
 });
 
@@ -22,6 +23,8 @@ test("neighbouringWards: structured result plus the SVG", () => {
   ok(svg?.startsWith("<svg"));
   deepEqual(neighbouringWards(wards, "E05009374"), { structured, svg });
   equal(neighbouringWards(wards, "Abbey").svg, undefined);
+  equal(neighbouringWards(wards, "E05009374", undefined, { svg: false }).svg, undefined);
+  deepEqual(neighbouringWards(wards, "E05009374", undefined, { svg: false }).structured, structured);
 });
 
 test("lookupPostcode: found, invalid, notFound", () => {
@@ -29,6 +32,7 @@ test("lookupPostcode: found, invalid, notFound", () => {
   equal(structured.status, "found");
   ok(structured.status === "found" && structured.ward?.name === "Hackney Wick");
   ok(svg?.includes("E15 2GW"));
+  equal(lookupPostcode(wards, postcodes, "e152gw", { svg: false }).svg, undefined);
   equal(lookupPostcode(wards, postcodes, "nope").structured.status, "invalid");
   equal(lookupPostcode(wards, postcodes, "EH1 1YZ").structured.status, "notFound");
   equal(lookupPostcode(wards, postcodes, "EH1 1YZ").svg, undefined);
