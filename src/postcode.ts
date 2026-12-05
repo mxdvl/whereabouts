@@ -30,9 +30,24 @@ export const PostcodeRecord = z
   .readonly();
 export type PostcodeRecord = z.infer<typeof PostcodeRecord>;
 
+/** Parents the postcode lookup gives for local authority districts (see GLOSSARY.md, Nation and Region). */
+export type Hierarchy = Readonly<{
+  nations: ReadonlyMap<string, string>;
+  regions: ReadonlyMap<string, string>;
+  /** District code -> its region, or its nation for Wales (which has no regions). */
+  authorities: ReadonlyMap<string, string>;
+}>;
+
 export type PostcodeLookup = Readonly<{
   vintage: Temporal.PlainYearMonth;
   attribution: readonly string[];
   /** `undefined` if the postcode is not a live England or Wales postcode. */
   find: (postcode: Postcode) => PostcodeRecord | undefined;
+  /** Every postcode area (`E`, `EC`, `SW`...) in England and Wales, sorted. */
+  areas: readonly string[];
+  /** Every live postcode in an area, sorted; empty if there is no such area. */
+  inArea: (area: string) => readonly PostcodeRecord[];
+  /** The areas a ward's postcodes fall in, with how many postcodes in each. */
+  wardAreas: (ward: WardCode) => ReadonlyMap<string, number>;
+  hierarchy: Hierarchy;
 }>;
