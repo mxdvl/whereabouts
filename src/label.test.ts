@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { labelPoint } from "./render.ts";
+import { labelSpot, poleOfInaccessibility } from "./render.ts";
 
-const poly = (...ring: [number, number][]): GeoJSON.Polygon => ({ type: "Polygon", coordinates: [[...ring, ring[0]!]] });
+function poly(...ring: [number, number][]): GeoJSON.Polygon {
+  return { type: "Polygon", coordinates: [[...ring, ring[0]!]] };
+}
+
+function labelPoint(outline: GeoJSON.Polygon): readonly [number, number] {
+  const { x, y } = labelSpot(outline);
+  return [x, y];
+}
 
 test("a rectangle is labelled at its centre", () => {
   const [x, y] = labelPoint(poly([0, 0], [1000, 0], [1000, 400], [0, 400]));
@@ -10,11 +17,24 @@ test("a rectangle is labelled at its centre", () => {
   assert.equal(y, 200);
 });
 
-test("an off-centre centroid is moved to the middle of the span", () => {
-  // A triangle: the centroid is not midway between its sides at that height.
-  const [x, y] = labelPoint(poly([0, 0], [2000, 0], [0, 1000]));
-  const half = (2000 * (1 - y / 1000)) / 2;
-  assert.ok(Math.abs(x - half) < 1e-6, `x ${x}, expected ${half}`);
+test("the pole of a triangle is its incentre, the centre of the biggest circle", () => {
+  const ring = poly([0, 0], [2000, 0], [0, 1000]).coordinates;
+  const inradius = (2000 + 1000 - Math.hypot(2000, 1000)) / 2;
+  const pole = poleOfInaccessibility(ring, 1);
+  assert.ok(Math.abs(pole.x - inradius) < 5 && Math.abs(pole.y - inradius) < 5, `${pole.x},${pole.y}`);
+  assert.ok(Math.abs(pole.distance - inradius) < 2);
+});
+
+test("the answer is deterministic", () => {
+  const outline = poly([0, 0], [3000, 0], [3000, 500], [500, 500], [500, 2500], [3000, 2500], [3000, 3000], [0, 3000]);
+  assert.deepEqual(labelSpot(outline), labelSpot(structuredClone(outline)));
+});
+
+test("room all round beats the centroid: a bulb with a thin neck is labelled in the bulb", () => {
+  // The centroid of the bulb plus a long neck sits near the top of the bulb; the label should go lower.
+  const bulb = poly([0, 0], [3000, 0], [3000, 1000], [1600, 1000], [1600, 6000], [1400, 6000], [1400, 1000], [0, 1000]);
+  const { y } = labelSpot(bulb);
+  assert.ok(y > 300 && y < 700, `y ${y}`);
 });
 
 test("a nearby wider row beats the centroid's row", () => {
@@ -29,7 +49,9 @@ test("a C shape is not labelled in the gap", () => {
   // The centroid of a C lies in its opening; the label must land inside the shape.
   const c = poly([0, 0], [3000, 0], [3000, 500], [500, 500], [500, 2500], [3000, 2500], [3000, 3000], [0, 3000]);
   const [x, y] = labelPoint(c);
-  const inside = (px: number, py: number) => px >= 0 && px <= 3000 && py >= 0 && py <= 3000 && !(px > 500 && py > 500 && py < 2500);
+  function inside(px: number, py: number): boolean {
+    return px >= 0 && px <= 3000 && py >= 0 && py <= 3000 && !(px > 500 && py > 500 && py < 2500);
+  }
   assert.ok(inside(x, y), `${x},${y}`);
 });
 
@@ -58,4 +80,12 @@ test("areas with an href become links around their shape; the PNG still renders"
   assert.match(svg, /<a href="\/wards\/E05000001" aria-label="A &amp; B"><path /);
   assert.equal(svg.match(/<a /g)?.length, 1);
   assert.ok(toPng(svg).length > 1000);
+});
+
+test("a name that fits stays on one line; one that crowds its area splits at the space nearest the middle", async () => {
+  const { splitLabel } = await import("./render.ts");
+  assert.deepEqual(splitLabel("Victoria", 200, false), ["Victoria"]);
+  assert.deepEqual(splitLabel("Hackney Wick", 60, false), ["Hackney", "Wick"]);
+  assert.deepEqual(splitLabel("Stratford and New Town", 80, false), ["Stratford", "and New Town"]);
+  assert.deepEqual(splitLabel("Cwmbrân", 10, false), ["Cwmbrân"]); // nowhere to break
 });

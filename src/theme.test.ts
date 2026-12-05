@@ -4,10 +4,10 @@ import { PALETTE } from "./theme.ts";
 
 /** sRGB hex to oklab (Ottosson), enough to compare lightness and hue. */
 function oklab(hex: string): readonly [number, number, number] {
-  const lin = (i: number) => {
+  function lin(i: number): number {
     const v = parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
+  }
   const [r, g, b] = [lin(0), lin(1), lin(2)] as const;
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);

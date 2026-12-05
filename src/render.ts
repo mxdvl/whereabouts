@@ -37,94 +37,12 @@ const STYLE = {
   font: `'${FONT_FAMILY}', sans-serif`,
 } as const;
 
-const polygons = (outline: Outline): readonly (readonly (readonly Position[])[])[] =>
-  outline.type === "Polygon" ? [outline.coordinates] : outline.coordinates;
 
-const escape = (text: string) =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-const n = (value: number) => value.toFixed(1);
+const LABEL_SIZE = 13;
+const LINE_HEIGHT = 1.2 * LABEL_SIZE;
 
-/** Signed area and centroid of a ring (shoelace). */
-function ringCentroid(ring: readonly Position[]): { area: number; x: number; y: number } {
-  let area = 0, x = 0, y = 0;
-  for (let i = 0; i < ring.length - 1; i++) {
-    const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
-    const cross = x0! * y1! - x1! * y0!;
-    area += cross;
-    x += (x0! + x1!) * cross;
-    y += (y0! + y1!) * cross;
-  }
-  area /= 2;
-  return area === 0 ? { area: 0, x: ring[0]![0]!, y: ring[0]![1]! } : { area, x: x / (6 * area), y: y / (6 * area) };
-}
 
-/** Metres above and below the centroid to also try, looking for freer space. */
-const LABEL_OFFSETS = [0, 100, -100, 200, -200, 500, -500] as const;
-
-/** The stretches of a horizontal line at northing `y` that lie inside the polygon (even-odd, so holes count). */
-function spansAt(rings: readonly (readonly Position[])[], y: number): readonly (readonly [number, number])[] {
-  const crossings: number[] = [];
-  for (const ring of rings) {
-    for (let i = 0; i < ring.length - 1; i++) {
-      const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
-      if ((y0! <= y) !== (y1! <= y)) crossings.push(x0! + ((y - y0!) / (y1! - y0!)) * (x1! - x0!));
-    }
-  }
-  crossings.sort((p, q) => p - q);
-  const spans: [number, number][] = [];
-  for (let i = 0; i + 1 < crossings.length; i += 2) spans.push([crossings[i]!, crossings[i + 1]!]);
-  return spans;
-}
-
-/** Distance from (px, py) to the nearest edge of any ring: how much room there is around a point. */
-function clearance(rings: readonly (readonly Position[])[], px: number, py: number): number {
-  let best = Infinity;
-  for (const ring of rings) {
-    for (let i = 0; i < ring.length - 1; i++) {
-      const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
-      const dx = x1! - x0!, dy = y1! - y0!;
-      const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, ((px - x0!) * dx + (py - y0!) * dy) / (dx * dx + dy * dy)));
-      best = Math.min(best, Math.hypot(px - (x0! + t * dx), py - (y0! + t * dy)));
-    }
-  }
-  return best;
-}
-
-/**
- * Where to put a label. Start at the centroid of the largest outer ring. At that
- * northing and at a few heights above and below it, take the stretch of the area
- * that contains the centroid's easting and centre in it. Of those candidates the one
- * with the most room all round (the farthest from any edge, so both sideways and
- * up and down) wins, the nearest to the centroid on ties.
- */
-export function labelPoint(outline: Outline): readonly [number, number] {
-  const largest = polygons(outline).reduce((a, b) =>
-    Math.abs(ringCentroid(b[0]!).area) > Math.abs(ringCentroid(a[0]!).area) ? b : a,
-  );
-  const { x: cx, y: cy } = ringCentroid(largest[0]!);
-  let best: { room: number; x: number; y: number } | undefined;
-  for (const offset of LABEL_OFFSETS) {
-    const y = cy + offset;
-    const spans = spansAt(largest, y);
-    if (spans.length === 0) continue;
-    const distance = ([from, to]: readonly [number, number]) => (cx < from ? from - cx : cx > to ? cx - to : 0);
-    const span = spans.reduce((p, q) => (distance(q) < distance(p) ? q : p));
-    // Off the centroid's row, only a stretch that really contains its easting is "the same place".
-    if (offset !== 0 && distance(span) > 0) continue;
-    const x = (span[0] + span[1]) / 2;
-    const room = clearance(largest, x, y);
-    if (best === undefined || room > best.room) best = { room, x, y };
-  }
-  return best === undefined ? [cx, cy] : [best.x, best.y];
-}
-
-/** A nice round scale-bar length in metres for roughly `target` metres. */
-function roundLength(target: number): number {
-  const magnitude = 10 ** Math.floor(Math.log10(target));
-  const step = [1, 2, 5, 10].find((s) => s * magnitude >= target) ?? 10;
-  return (step === 10 ? 5 : step) * magnitude;
-}
 
 export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribution, marker }: MapInput): string {
   const areas = [...neighbours, focus]; // focus last, so it draws on top
@@ -161,9 +79,12 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
   });
 
   const labels = areas.map((area, i) => {
-    const [e, nn] = labelPoint(area.outline);
-    const weight = i === areas.length - 1 ? 700 : 400;
-    return `<text x="${n(x(e))}" y="${n(y(nn))}" text-anchor="middle" pointer-events="none" font-size="13" font-weight="${weight}" fill="${STYLE.text}">${escape(area.name)}</text>`;
+    const spot = labelSpot(area.outline);
+    const focused = i === areas.length - 1;
+    const lines = splitLabel(area.name, spot.width * scale, focused);
+    const top = y(spot.y) - ((lines.length - 1) * LINE_HEIGHT) / 2;
+    const tspans = lines.map((line, k) => `<tspan x="${n(x(spot.x))}" dy="${k === 0 ? 0 : n(LINE_HEIGHT)}">${escape(line)}</tspan>`).join("");
+    return `<text x="${n(x(spot.x))}" y="${n(top)}" text-anchor="middle" pointer-events="none" font-size="${LABEL_SIZE}" font-weight="${focused ? 700 : 400}" fill="${STYLE.text}">${tspans}</text>`;
   });
 
   const dot = marker
@@ -194,4 +115,167 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     `</svg>`,
     "",
   ].join("\n");
+}
+
+
+
+/** One line, or two if the name would crowd the edges of `available` px and has a space to break at. */
+export function splitLabel(name: string, available: number, bold: boolean): readonly string[] {
+  if (textWidth(name, bold) <= available * 0.85) return [name];
+  let best: readonly string[] = [name];
+  let widest = Infinity;
+  for (let i = name.indexOf(" "); i !== -1; i = name.indexOf(" ", i + 1)) {
+    const lines = [name.slice(0, i), name.slice(i + 1)] as const;
+    const width = Math.max(textWidth(lines[0], bold), textWidth(lines[1], bold));
+    if (width < widest) [best, widest] = [lines, width];
+  }
+  return best;
+}
+
+/**
+ * Where to put a label, and how wide the area is there. The pole of inaccessibility of
+ * the largest outer ring (and its holes), then nudged sideways to the middle of the
+ * stretch of area on that row, if that keeps at least 90% of the room.
+ */
+export function labelSpot(outline: Outline): Readonly<{ x: number; y: number; width: number }> {
+  const largest = polygons(outline).reduce((a, b) =>
+    Math.abs(ringCentroid(b[0]!).area) > Math.abs(ringCentroid(a[0]!).area) ? b : a,
+  );
+  const xs = largest[0]!.map(([px]) => px!), ys = largest[0]!.map(([, py]) => py!);
+  const extent = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const pole = poleOfInaccessibility(largest, Math.max(extent / 500, 1));
+  const spans = spansAt(largest, pole.y);
+  const span = spans.find(([from, to]) => from <= pole.x && pole.x <= to);
+  if (span === undefined) return { x: pole.x, y: pole.y, width: 0 };
+  const middle = (span[0] + span[1]) / 2;
+  const centred = edgeDistance(largest, middle, pole.y) >= 0.9 * pole.distance;
+  return { x: centred ? middle : pole.x, y: pole.y, width: span[1] - span[0] };
+}
+
+type Cell = Readonly<{ x: number; y: number; half: number; distance: number; potential: number }>;
+
+/**
+ * The pole of inaccessibility: the point inside the polygon farthest from every edge
+ * (the centre of its biggest inscribed circle), so a label there has the most room all
+ * round. A branch-and-bound grid search (as in Mapbox's polylabel), accurate to
+ * `precision` units. Pure and deterministic: ties break on position, never on order of arrival.
+ */
+export function poleOfInaccessibility(
+  rings: readonly (readonly Position[])[],
+  precision: number,
+): Readonly<{ x: number; y: number; distance: number }> {
+  const outer = rings[0]!;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [px, py] of outer) {
+    minX = Math.min(minX, px!); maxX = Math.max(maxX, px!);
+    minY = Math.min(minY, py!); maxY = Math.max(maxY, py!);
+  }
+  const size = Math.min(maxX - minX, maxY - minY);
+  function cell(x: number, y: number, half: number): Cell {
+    const distance = signedDistance(rings, x, y);
+    return { x, y, half, distance, potential: distance + half * Math.SQRT2 };
+  }
+  function better(p: Cell, q: Cell): boolean {
+    return p.distance > q.distance || (p.distance === q.distance && (p.x < q.x || (p.x === q.x && p.y < q.y)));
+  }
+  if (size === 0) return { x: minX, y: minY, distance: 0 };
+
+  let half = size / 2;
+  const queue: Cell[] = [];
+  for (let px = minX; px < maxX; px += size) for (let py = minY; py < maxY; py += size) queue.push(cell(px + half, py + half, half));
+
+  // Seed with the centroid and the bounding-box centre, so the answer is never worse than either.
+  const centroid = ringCentroid(outer);
+  let best = [cell(centroid.x, centroid.y, 0), cell((minX + maxX) / 2, (minY + maxY) / 2, 0)].reduce((p, q) => (better(q, p) ? q : p));
+
+  while (queue.length > 0) {
+    // Most promising first; position breaks ties so the order never depends on the sort.
+    queue.sort((p, q) => q.potential - p.potential || p.x - q.x || p.y - q.y);
+    const current = queue.shift()!;
+    if (better(current, best)) best = current;
+    if (current.potential - best.distance <= precision) continue;
+    half = current.half / 2;
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) queue.push(cell(current.x + dx * half, current.y + dy * half, half));
+  }
+  return { x: best.x, y: best.y, distance: best.distance };
+}
+
+/** A nice round scale-bar length in metres for roughly `target` metres. */
+function roundLength(target: number): number {
+  const magnitude = 10 ** Math.floor(Math.log10(target));
+  const step = [1, 2, 5, 10].find((s) => s * magnitude >= target) ?? 10;
+  return (step === 10 ? 5 : step) * magnitude;
+}
+
+/** Signed area and centroid of a ring (shoelace). */
+function ringCentroid(ring: readonly Position[]): { area: number; x: number; y: number } {
+  let area = 0, x = 0, y = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
+    const cross = x0! * y1! - x1! * y0!;
+    area += cross;
+    x += (x0! + x1!) * cross;
+    y += (y0! + y1!) * cross;
+  }
+  area /= 2;
+  return area === 0 ? { area: 0, x: ring[0]![0]!, y: ring[0]![1]! } : { area, x: x / (6 * area), y: y / (6 * area) };
+}
+
+/** The stretches of a horizontal line at northing `y` that lie inside the polygon (even-odd, so holes count). */
+function spansAt(rings: readonly (readonly Position[])[], y: number): readonly (readonly [number, number])[] {
+  const crossings: number[] = [];
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
+      if ((y0! <= y) !== (y1! <= y)) crossings.push(x0! + ((y - y0!) / (y1! - y0!)) * (x1! - x0!));
+    }
+  }
+  crossings.sort((p, q) => p - q);
+  const spans: [number, number][] = [];
+  for (let i = 0; i + 1 < crossings.length; i += 2) spans.push([crossings[i]!, crossings[i + 1]!]);
+  return spans;
+}
+
+/** Distance from (px, py) to the nearest edge of any ring. */
+function edgeDistance(rings: readonly (readonly Position[])[], px: number, py: number): number {
+  let best = Infinity;
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
+      const dx = x1! - x0!, dy = y1! - y0!;
+      const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, ((px - x0!) * dx + (py - y0!) * dy) / (dx * dx + dy * dy)));
+      best = Math.min(best, Math.hypot(px - (x0! + t * dx), py - (y0! + t * dy)));
+    }
+  }
+  return best;
+}
+
+/** Positive inside the polygon (even-odd, so holes are outside), negative outside: the distance to the nearest edge. */
+function signedDistance(rings: readonly (readonly Position[])[], px: number, py: number): number {
+  let inside = false;
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
+      if ((y0! > py) !== (y1! > py) && px < x0! + ((py - y0!) / (y1! - y0!)) * (x1! - x0!)) inside = !inside;
+    }
+  }
+  const d = edgeDistance(rings, px, py);
+  return inside ? d : -d;
+}
+
+function polygons(outline: Outline): readonly (readonly (readonly Position[])[])[] {
+  return outline.type === "Polygon" ? [outline.coordinates] : outline.coordinates;
+}
+
+function escape(text: string): string {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+
+function n(value: number): string {
+  return value.toFixed(1);
+}
+
+/** Rough text width in px: IBM Plex Sans averages about 0.55em a character (0.6em in bold). */
+function textWidth(text: string, bold: boolean): number {
+  return text.length * LABEL_SIZE * (bold ? 0.6 : 0.55);
 }
