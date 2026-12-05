@@ -1,19 +1,11 @@
 #!/usr/bin/env node
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { z } from "zod";
+// Temporal ships unflagged from Node 26. Check before loading anything that uses it.
+if (typeof Temporal === "undefined") {
+  console.error(`@mxdvl/whereabouts needs Node.js 26 or newer (it uses Temporal). This is ${process.version}.`);
+  process.exit(1);
+}
 
-const server = new McpServer({ name: "whereabouts", version: "0.0.0" });
+const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
+const { createServer } = await import("./server.ts");
 
-server.registerTool(
-  "neighbouring_wards",
-  {
-    description: "List the wards neighbouring a given ward (not yet implemented).",
-    inputSchema: { ward: z.string().describe("Ward name, e.g. 'Hackney Wick'") },
-  },
-  async ({ ward }) => ({
-    content: [{ type: "text", text: `TODO: neighbours of ${ward}` }],
-  }),
-);
-
-await server.connect(new StdioServerTransport());
+await createServer().connect(new StdioServerTransport());
