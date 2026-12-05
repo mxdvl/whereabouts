@@ -133,3 +133,24 @@ test("the SVG carries a dark scheme for browsers; the PNG is unaffected by it", 
   assert.ok(svg.includes(`<rect class="bg" width="800" height="800" fill="${PALETTE.clouds.hex}"`));
   assert.ok(toPng(svg).length > 1000);
 });
+
+test("embedded maps leave out the title, subtitle and attribution, and use the room", async () => {
+  const { renderNeighbourMap } = await import("./render.ts");
+  const input = {
+    title: "The Title",
+    subtitle: "The Subtitle",
+    focus: { name: "Focus", outline: poly([0, 0], [1000, 0], [1000, 1000], [0, 1000]) },
+    neighbours: [],
+    attribution: ["The Attribution"],
+  };
+  const full = renderNeighbourMap(input);
+  const embedded = renderNeighbourMap({ ...input, embedded: true });
+  for (const text of ["The Title", "The Subtitle", "The Attribution"]) {
+    assert.ok(full.includes(text), `${text} in the standalone map`);
+    assert.ok(!embedded.includes(text), `${text} left out of the embedded map`);
+  }
+  assert.match(embedded, /500 m/); // the scale bar stays
+  const barY = (svg: string) => Number(/<path class="rule" d="M[\d.]+ ([\d.]+)h/.exec(svg)![1]);
+  assert.ok(barY(embedded) > barY(full) + 40, `scale bar at ${barY(embedded)} vs ${barY(full)}`);
+  assert.ok(barY(embedded) < 800 - 16, "and still inside the canvas");
+});

@@ -29,6 +29,11 @@ export type MapInput = Readonly<{
    * map shows. Anything outside the canvas is cut off by the SVG itself, so returning a few too many is fine.
    */
   context?: (visible: Bounds) => readonly MapArea[];
+  /**
+   * For a page that already shows the title, subtitle and attribution: leave them out and use
+   * the room they would take. Standalone maps (PNGs, SVG text) keep them.
+   */
+  embedded?: boolean;
 }>;
 
 /** A rectangle in metres (BNG eastings and northings). */
@@ -54,7 +59,9 @@ const LABEL_PULL = 0.6;
 
 
 
-export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribution, marker, context }: MapInput): string {
+export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribution, marker, context, embedded = false }: MapInput): string {
+  // Embedded: no header above and no attribution below, so the map and the scale bar move out.
+  const frame = embedded ? { ...MAP, top: 24, bottom: SIZE - 48 } : MAP;
   const areas = [...neighbours, focus]; // focus last, so it draws on top
   let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
   for (const { outline } of areas) {
@@ -70,9 +77,9 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     minE = Math.min(minE, e); maxE = Math.max(maxE, e);
     minN = Math.min(minN, nn); maxN = Math.max(maxN, nn);
   }
-  const scale = Math.min((MAP.right - MAP.left) / (maxE - minE), (MAP.bottom - MAP.top) / (maxN - minN));
-  const offsetX = MAP.left + ((MAP.right - MAP.left) - (maxE - minE) * scale) / 2;
-  const offsetY = MAP.top + ((MAP.bottom - MAP.top) - (maxN - minN) * scale) / 2;
+  const scale = Math.min((frame.right - frame.left) / (maxE - minE), (frame.bottom - frame.top) / (maxN - minN));
+  const offsetX = frame.left + ((frame.right - frame.left) - (maxE - minE) * scale) / 2;
+  const offsetY = frame.top + ((frame.bottom - frame.top) - (maxN - minN) * scale) / 2;
   // Context outlines cover the whole canvas, under the header and footer too.
   const visible: Bounds = {
     minE: minE - offsetX / scale,
@@ -102,7 +109,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     const lines = splitLabel(area.name, spot.width * scale, bold);
     const reach = (Math.max(...lines.map((line) => textWidth(line, bold))) / 2) + 4;
     const cx = x(spot.x), cy = y(spot.y);
-    const fits = cx - reach >= MAP.left && cx + reach <= MAP.right && cy - LINE_HEIGHT >= MAP.top && cy + LINE_HEIGHT <= MAP.bottom;
+    const fits = cx - reach >= frame.left && cx + reach <= frame.right && cy - LINE_HEIGHT >= frame.top && cy + LINE_HEIGHT <= frame.bottom;
     if (faded && !fits) return undefined;
     const top = cy - ((lines.length - 1) * LINE_HEIGHT) / 2;
     const tspans = lines.map((line, k) => `<tspan x="${n(cx)}" dy="${k === 0 ? 0 : n(LINE_HEIGHT)}">${escape(line)}</tspan>`).join("");
@@ -120,8 +127,8 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
       ]
     : [];
 
-  const bar = roundLength(((MAP.right - MAP.left) / scale) / 5);
-  const barX = MAP.left, barY = MAP.bottom + 22;
+  const bar = roundLength(((frame.right - frame.left) / scale) / 5);
+  const barX = frame.left, barY = frame.bottom + 22;
   const barLabel = bar >= 1000 ? `${bar / 1000} km` : `${bar} m`;
   const footer = attribution.map(
     (line, i) => `<text class="m" x="${SIZE - 24}" y="${barY + 14 + i * 13}" text-anchor="end" font-size="10" fill="${STYLE.muted}">${escape(line)}</text>`,
@@ -136,15 +143,19 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
       : [
           `<g class="ol" fill="none" stroke="${STYLE.neighbour.fill}" stroke-width="1" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
         ]),
-    `<text class="t" x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
-    `<text class="m" x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
+    ...(embedded
+      ? []
+      : [
+          `<text class="t" x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
+          `<text class="m" x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
+        ]),
     ...surroundingLabels,
     ...shapes,
     ...labels,
     ...dot,
     `<path class="rule" d="M${n(barX)} ${n(barY)}h${n(bar * scale)}" stroke="${STYLE.text}" stroke-width="2"/>`,
     `<text class="t" x="${n(barX)}" y="${n(barY + 16)}" font-size="11" fill="${STYLE.text}">${barLabel}</text>`,
-    ...footer,
+    ...(embedded ? [] : footer),
     `</svg>`,
     "",
   ].join("\n");
