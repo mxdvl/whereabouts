@@ -46,7 +46,8 @@ export type PostcodeLookup = Readonly<{
 }>;
 
 /** Files sit beside the ward data, one level above both `src/` and `dist/`. */
-const DEFAULT_DIR = new URL("../data/postcodes/", import.meta.url);
+/** A function: `import.meta.url` is not a valid URL on Workers, which never call it. */
+const defaultDir = () => new URL("../data/postcodes/", import.meta.url);
 
 /** Binary search a sorted list of `postcode,...` lines. */
 function search(lines: readonly string[], key: string): string | undefined {
@@ -95,7 +96,7 @@ export function postcodesFrom(manifestJson: unknown, read: ReadArea): PostcodeLo
 }
 
 /** Open the postcode files on disk (Node). */
-export function openPostcodes(dir: URL = DEFAULT_DIR): PostcodeLookup {
+export function openPostcodes(dir: URL = defaultDir()): PostcodeLookup {
   const read: ReadArea = (area) => {
     try {
       return readFileSync(new URL(`${area}.csv.br`, dir));
