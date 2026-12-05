@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { type Cached, fetchPolicy } from "./cache.ts";
+import { buildWards } from "./topology.ts";
 import { fetchWards } from "./wards.ts";
 
 const USAGE = `Usage: node pipeline/cli.ts <step...> [--fetch] [--refetch]
 
 Steps:
   wards   fetch ward boundaries (England and Wales, latest vintage)
+  topology   build data/wards.topojson from the cached wards (offline)
 
 Offline by default. A step whose input is not cached fails and says so.
   --fetch     download what is missing (never touches existing files)
@@ -25,11 +27,12 @@ const policy = fetchPolicy(values);
 
 const STEPS = {
   wards: () => fetchWards(policy),
+  topology: () => buildWards(),
 } as const satisfies Record<string, () => Promise<Cached>>;
 
 function report(name: string, { path, meta, fetched }: Cached) {
   const mb = (meta.bytes / 1e6).toFixed(1);
-  console.log(`${name}: ${fetched ? "fetched" : "cached"} ${path} (${mb} MB, ${meta.service}, ${meta.fetchedAt})`);
+  console.log(`${name}: ${fetched ? "wrote/fetched" : "cached"} ${path} (${mb} MB, ${meta.service}, ${meta.fetchedAt})`);
 }
 
 const isStep = (name: string): name is keyof typeof STEPS => name in STEPS;

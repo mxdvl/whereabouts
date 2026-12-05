@@ -7,7 +7,7 @@ export const WardProperties = z
     code: WardCode,
     name: z.string().min(1),
     /** Welsh name, when ONS gives one. */
-    nameCy: z.string().nullish().transform((name) => (name ? name : undefined)),
+    nameCy: z.string().nullish().transform((name) => name?.trim() || undefined),
     lad: LadCode,
     ladName: z.string().min(1),
   })

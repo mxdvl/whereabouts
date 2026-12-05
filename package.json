@@ -23,15 +23,23 @@
     "lint": "oxlint .",
     "fmt": "oxfmt .",
     "typecheck": "tsc --noEmit",
-    "data": "node pipeline/cli.ts"
+    "data": "node --max-old-space-size=8192 pipeline/cli.ts"
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "topojson-client": "^3.1.0",
+    "topojson-server": "^3.0.1",
+    "topojson-simplify": "^3.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/geojson": "^7946.0.16",
     "@types/node": "^26.6.11",
+    "@types/topojson-client": "^3.1.5",
+    "@types/topojson-server": "^3.0.4",
+    "@types/topojson-simplify": "^3.0.3",
+    "@types/topojson-specification": "^1.0.5",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "typescript": "^7.0.2"
