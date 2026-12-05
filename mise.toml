@@ -1,15 +1,73 @@
+# One entry point for everything: `mise run <task>`. CI runs the same tasks.
+#   mise run check      typecheck + lint + tests (offline)
+#   mise run ci         what CI runs: check + build
+#   mise run dev        the Worker locally on http://127.0.0.1:8799
+#   mise run preview    upload a preview version (never production) and print its URL
+#   mise run deploy     deploy to production, after checks and a confirmation
+#   mise run data -- wards --fetch    pipeline steps (offline unless --fetch/--refetch)
+
 [tools]
 node = "26"
-pnpm = "latest"
+pnpm = "12.15.0"
 
-[tasks.dev]
-run = "node --watch src/index.ts"
+[tasks.install]
+description = "Install dependencies"
+run = "pnpm install --frozen-lockfile"
+sources = ["package.json", "pnpm-lock.yaml"]
+outputs = ["node_modules/.modules.yaml"]
 
-[tasks.start]
-run = "node src/index.ts"
+[tasks."worker:prepare"]
+description = "Generate worker/postcode-files.ts (gitignored) from data/postcodes"
+depends = ["install"]
+run = "node worker/generate.ts"
+sources = ["worker/generate.ts", "data/postcodes/*.csv.br"]
+outputs = ["worker/postcode-files.ts"]
 
-[tasks.check]
+[tasks.typecheck]
+description = "tsc --noEmit"
+depends = ["worker:prepare"]
 run = "pnpm exec tsc --noEmit"
 
+[tasks.lint]
+description = "oxlint"
+depends = ["install"]
+run = "pnpm exec oxlint ."
+
 [tasks.test]
-run = "node --test"
+description = "Offline tests (the network is blocked)"
+depends = ["install"]
+run = "pnpm test"
+
+[tasks.check]
+description = "Typecheck, lint and test"
+depends = ["typecheck", "lint", "test"]
+
+[tasks.build]
+description = "Compile to dist/ for the npm package"
+depends = ["install"]
+run = "pnpm run build"
+
+[tasks.ci]
+description = "Everything CI runs"
+depends = ["check", "build"]
+
+[tasks.start]
+description = "Run the stdio MCP server from source"
+depends = ["install"]
+run = "node src/index.ts"
+
+[tasks.dev]
+description = "Run the Worker locally (http://127.0.0.1:8799)"
+depends = ["install"]
+run = "pnpm exec wrangler dev --local --port 8799"
+
+[tasks.data]
+description = "Pipeline steps: mise run data -- <step> [--fetch|--refetch]"
+depends = ["install"]
+run = "pnpm run data"
+
+[tasks.deploy]
+description = "Deploy to production (whereabouts.mxdvl.com)"
+depends = ["check"]
+confirm = "Deploy to PRODUCTION at whereabouts.mxdvl.com?"
+run = "pnpm exec wrangler deploy"

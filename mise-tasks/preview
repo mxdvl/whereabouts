@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#MISE description="Upload a preview version of the Worker (not production) and print its URL"
+#MISE depends=["worker:prepare"]
+set -euo pipefail
+
+# Alias: PREVIEW_ALIAS, else pr-<number> for this branch's PR, else the branch name.
+# Lowercase letters, digits and dashes; must start with a letter; alias + "-whereabouts" <= 63 chars.
+alias="${PREVIEW_ALIAS:-}"
+if [ -z "$alias" ]; then
+  pr="$(gh pr view --json number --jq .number 2>/dev/null || true)"
+  if [ -n "$pr" ]; then
+    alias="pr-$pr"
+  else
+    alias="$(git branch --show-current | tr 'A-Z/_' 'a-z--' | sed 's/[^a-z0-9-]//g' | cut -c1-40)"
+  fi
+fi
+
+message="$(git log -1 --format='%h %s')"
+log="$(mktemp)"
+pnpm exec wrangler versions upload --preview-alias "$alias" --message "$message" 2>&1 | tee "$log"
+
+url="$(grep -o "https://${alias}-[a-z0-9.-]*workers.dev" "$log" | head -1 || true)"
+if [ -z "$url" ]; then
+  echo "Uploaded, but no alias URL found in wrangler's output (is preview_urls true?)." >&2
+  exit 1
+fi
+echo
+echo "Preview: $url"
+[ -n "${GITHUB_OUTPUT:-}" ] && echo "url=$url" >> "$GITHUB_OUTPUT"
+exit 0

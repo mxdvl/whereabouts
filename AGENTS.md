@@ -6,12 +6,15 @@ means and [NOTICE.md](NOTICE.md) for licensing before changing data or output.
 
 ## Commands
 
+Everything goes through mise tasks (`mise tasks`); CI runs the same ones.
+
 ```sh
-pnpm exec tsc --noEmit        # typecheck (must pass)
-pnpm test                     # offline; the network is blocked in tests
-pnpm run data <step>          # pipeline: wards, topology, postcodes (offline unless --fetch)
-pnpm run build                # tsc -> dist/
-pnpm run worker:dev           # wrangler dev (Cloudflare Worker, local)
+mise run check                 # typecheck + lint + tests (must pass; offline)
+mise run ci                    # check + build
+mise run dev                   # Worker locally on 127.0.0.1:8799
+mise run preview               # preview version of the Worker (never production)
+mise run deploy                # production: only when asked
+mise run data -- <step>        # pipeline: wards, topology, postcodes (offline unless --fetch)
 ```
 
 Use `pnpm` (and `pnpm dlx` rather than `npx`) in anything you write.
