@@ -1,0 +1,57 @@
+# whereabouts: notes for agents
+
+An MCP server giving consistent, structured answers and maps about UK geography
+(England and Wales so far). Read [GLOSSARY.md](GLOSSARY.md) for what each term
+means and [NOTICE.md](NOTICE.md) for licensing before changing data or output.
+
+## Commands
+
+```sh
+pnpm exec tsc --noEmit        # typecheck (must pass)
+pnpm test                     # offline; the network is blocked in tests
+pnpm run data <step>          # pipeline: wards, topology, postcodes (offline unless --fetch)
+pnpm run build                # tsc -> dist/
+pnpm run worker:dev           # wrangler dev (Cloudflare Worker, local)
+```
+
+Use `pnpm` (and `pnpm dlx` rather than `npx`) in anything you write.
+
+## Code conventions
+
+- Node 26 (native TypeScript, `Temporal`), TS 7 with very strict settings. Imports use `.ts` extensions.
+- Top-level `function`s over classes. Immutable data (`readonly`, `.readonly()`).
+- Parse, don't validate: zod at every boundary, branded types (`WardCode`, `Postcode`), codecs for dates. Use `Temporal`, not `Date`.
+- Tool names are `snake_case`; keys inside `structuredContent` are `camelCase`.
+- Keep tool output small: short text, structured data, a PNG map. SVG only when asked.
+- Every output carries its vintage and the attribution from NOTICE.md.
+
+## Hard rules for data and the network
+
+- **Never fetch ONS data unless told to**, and **never refetch** what is in `data/cache/` (about 1 GB, gitignored). Steps are offline by default; `--fetch` only fills what is missing, `--refetch` replaces.
+- Never commit anything from `data/cache/`, CSVs, NDJSON or `.partial` files.
+- Check `git status` and file sizes before committing. Built data in `data/` is the only large thing allowed in git.
+- Tests must not need the network.
+
+## Git
+
+- Small commits, each one a meaningful unit that typechecks and passes tests.
+- Work on a branch and open a PR that references its issue. Issues are numbered on GitHub (`gh issue list`).
+- Do not publish to npm, deploy, merge or push to `main` unless asked.
+
+## Delegation: how work is split
+
+The main thread is the managed overview: it talks to the user, makes decisions
+and summarises. Long investigations and implementation go to subagents so the
+main thread stays small.
+
+| Agent | Use for | Notes |
+| --- | --- | --- |
+| `scout` | Finding code, reading logs, checking facts | Read-only, cheap and fast |
+| `planner` | Turning findings into a plan | Read-only |
+| `worker` | Implementing one task on one branch | Runs checks, commits |
+| `reviewer` | Reviewing a diff before a PR | Read-only bash only |
+
+- Run subagents in parallel only for read-only work or tasks touching disjoint files. One `worker` at a time per branch.
+- A `worker` must run `pnpm exec tsc --noEmit` and `pnpm test` before reporting, and commit in small units.
+- A subagent's final message is for the main thread: at most about 25 lines. What changed (files), what was verified (commands and results), what is still open. No pasted logs.
+- If something needs a human decision, a login, a deploy or any network fetch of data, stop and report instead of proceeding.
