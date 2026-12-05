@@ -28,7 +28,7 @@ const STYLE = {
   text: PALETTE.earth.hex,
   muted: PALETTE.muted.hex,
   neighbour: { fill: PALETTE.skies.hex, stroke: PALETTE.clouds.hex },
-  focus: { fill: PALETTE.glint.hex, stroke: PALETTE.earth.hex },
+  focus: { fill: PALETTE.glint.hex, stroke: PALETTE.clouds.hex },
   font: `'${FONT_FAMILY}', sans-serif`,
 } as const;
 
@@ -98,20 +98,20 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
 
   const shapes = areas.map((area, i) => {
     const style = i === areas.length - 1 ? STYLE.focus : STYLE.neighbour;
-    const width = i === areas.length - 1 ? 2 : 1.2;
+    const width = 1.2;
     return `<path d="${path(area.outline)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${width}" stroke-linejoin="round" fill-rule="evenodd"/>`;
   });
 
   const labels = areas.map((area, i) => {
     const [e, nn] = labelPoint(area.outline);
     const weight = i === areas.length - 1 ? 700 : 400;
-    return `<text x="${n(x(e))}" y="${n(y(nn))}" text-anchor="middle" font-size="13" font-weight="${weight}" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${escape(area.name)}</text>`;
+    return `<text x="${n(x(e))}" y="${n(y(nn))}" text-anchor="middle" font-size="13" font-weight="${weight}" fill="${STYLE.text}">${escape(area.name)}</text>`;
   });
 
   const dot = marker
     ? [
         `<circle cx="${n(x(marker.position[0]))}" cy="${n(y(marker.position[1]))}" r="6" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="2"/>`,
-        `<text x="${n(x(marker.position[0]))}" y="${n(y(marker.position[1]) - 12)}" text-anchor="middle" font-size="13" font-weight="700" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${escape(marker.label)}</text>`,
+        `<text x="${n(x(marker.position[0]))}" y="${n(y(marker.position[1]) - 12)}" text-anchor="middle" font-size="13" font-weight="700" fill="${STYLE.text}">${escape(marker.label)}</text>`,
       ]
     : [];
 
