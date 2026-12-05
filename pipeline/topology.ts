@@ -11,8 +11,8 @@ import { type Cached, OFFLINE } from "./cache.ts";
 import { boundaryAttribution } from "./attribution.ts";
 import { DATA_DIR } from "./paths.ts";
 import { fetchWards } from "./wards.ts";
-import { WardCode } from "../src/codes.ts";
-import { WardProperties } from "../src/ward.ts";
+import type { WardCode } from "../src/codes.ts";
+import { type Ward, WardProperties } from "../src/ward.ts";
 import { YearMonthCodec } from "../src/temporal.ts";
 
 /**
@@ -31,9 +31,7 @@ export type WardFeature = Readonly<{
   geometry: Geometry;
 }>;
 
-/** A ward as stored in the built topology: its properties plus its neighbours. */
-export type StoredWard = WardProperties & { neighbours: readonly WardCode[] };
-type StoredGeometry = { type: string; properties: StoredWard };
+type StoredGeometry = { type: string; properties: Ward };
 
 /** The one place we look inside the library's loosely typed `objects`. */
 const geometriesOf = (built: Topology): StoredGeometry[] =>
