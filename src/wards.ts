@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { feature } from "topojson-client";
 import type { Topology } from "topojson-specification";
 import { z } from "zod";
@@ -21,9 +20,6 @@ const File = z.object({
   // Arcs are ~900k points, built and checked by the pipeline; not re-validated here.
   arcs: z.array(z.unknown()),
 });
-
-/** `data/wards.topojson` sits one level above both `src/` and `dist/`. */
-const file = () => new URL("../data/wards.topojson", import.meta.url);
 
 export type WardIndex = Readonly<{
   vintage: Temporal.PlainYearMonth;
@@ -78,11 +74,4 @@ export function parseWards(json: unknown): WardIndex {
       return exact.length > 0 ? exact : hits((name) => name.includes(q));
     },
   };
-}
-
-let loaded: WardIndex | undefined;
-
-/** Load and parse the built data once. */
-export function loadWards(): WardIndex {
-  return (loaded ??= parseWards(JSON.parse(readFileSync(file(), "utf8"))));
 }

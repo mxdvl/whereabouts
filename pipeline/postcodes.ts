@@ -10,7 +10,7 @@ import { toFile } from "./json.ts";
 import { DATA_DIR } from "./paths.ts";
 import { NSPL_CSV, fetchNspl } from "./nspl.ts";
 import { YearMonthCodec } from "../src/temporal.ts";
-import { loadWards } from "../src/wards.ts";
+import { loadWards } from "../src/node.ts";
 
 export const POSTCODES_DIR = join(DATA_DIR, "postcodes");
 

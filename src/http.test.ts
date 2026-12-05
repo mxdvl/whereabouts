@@ -1,8 +1,7 @@
 import { equal, match, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { handle, preferredFormat } from "./http.ts";
-import { openPostcodes } from "./postcodes.ts";
-import { loadWards } from "./wards.ts";
+import { loadWards, openPostcodes } from "./node.ts";
 
 const deps = { wards: loadWards(), postcodes: openPostcodes() };
 const HTML = { accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" };

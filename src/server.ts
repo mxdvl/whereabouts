@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { PostcodeLookup } from "./postcodes.ts";
+import type { PostcodeLookup } from "./postcode.ts";
 import { findWard, lookupPostcode, neighbouringWards, type WardOut, type WardResult } from "./queries.ts";
 import type { WardIndex } from "./wards.ts";
 

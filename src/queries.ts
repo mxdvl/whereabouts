@@ -8,7 +8,7 @@
  */
 import { toBng } from "./bng.ts";
 import { WardCode } from "./codes.ts";
-import { parsePostcode, postcodeParts, type Postcode, type PostcodeLookup } from "./postcodes.ts";
+import { parsePostcode, postcodeParts, type Postcode, type PostcodeLookup } from "./postcode.ts";
 import { renderNeighbourMap } from "./render.ts";
 import type { Ward } from "./ward.ts";
 import type { WardIndex } from "./wards.ts";

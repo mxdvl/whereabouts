@@ -1,6 +1,7 @@
 import { deepEqual as assertEquals, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
-import { normalise, loadWards } from "./wards.ts";
+import { loadWards } from "./node.ts";
+import { normalise } from "./wards.ts";
 
 const index = loadWards();
 

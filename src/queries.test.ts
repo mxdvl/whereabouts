@@ -1,8 +1,7 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
-import { openPostcodes } from "./postcodes.ts";
 import { findWard, lookupPostcode, neighbouringWards } from "./queries.ts";
-import { loadWards } from "./wards.ts";
+import { loadWards, openPostcodes } from "./node.ts";
 
 const wards = loadWards();
 const postcodes = openPostcodes();

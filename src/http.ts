@@ -5,7 +5,7 @@
  */
 import { toString, type Html } from "./html.ts";
 import { landingPage, notFoundPage, postcodePage, searchPage, wardPage, type Provenance } from "./pages.ts";
-import { parsePostcode, type PostcodeLookup } from "./postcodes.ts";
+import { parsePostcode, type PostcodeLookup } from "./postcode.ts";
 import { findWard, lookupPostcode, neighbouringWards, postcodeProvenance } from "./queries.ts";
 import type { WardIndex } from "./wards.ts";
 
