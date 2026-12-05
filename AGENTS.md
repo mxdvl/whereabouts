@@ -57,6 +57,12 @@ and subagents can run at once.
 - Work on a branch and open a PR that references its issue. Issues are numbered on GitHub (`gh issue list`).
 - Do not publish to npm, deploy, merge or push to `main` unless asked.
 
+## Command centre
+
+`mise run status` is the one view of where everything stands: production, open PRs and their
+CI and Cloudflare checks, the roadmap (issue #26, pinned and evergreen), background agents and
+finished reports. Run it at the start of a session, and keep issue #26 current.
+
 ## Delegation: how work is split
 
 The main thread is the managed overview: it talks to the user, makes decisions
@@ -70,6 +76,7 @@ main thread stays small.
 | `worker` | Implementing one task on one branch | Runs checks, commits |
 | `reviewer` | Reviewing a diff before a PR | Read-only bash only |
 
+- Long jobs (more than a minute: research, big implementation) go to a **background agent**: `mise run agent -- <agent> "<task>" [--cwd dir]` returns at once, `mise run agents` lists them, `mise run agents -- show <id>` prints the result. The `subagent` tool blocks the main thread, and a new message cancels it, so use it only for short tasks.
 - Run subagents in parallel only for read-only work or tasks touching disjoint files. One `worker` at a time per branch.
 - A `worker` must run `pnpm exec tsc --noEmit` and `pnpm test` before reporting, and commit in small units.
 - A subagent's final message is for the main thread: at most about 25 lines. What changed (files), what was verified (commands and results), what is still open. No pasted logs.
