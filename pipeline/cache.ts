@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
+import { InstantCodec } from "../src/temporal.ts";
 
 /**
  * Whether a step may touch the network. Offline by default, so running any
@@ -20,7 +21,7 @@ export function fetchPolicy(flags: Readonly<{ fetch?: boolean; refetch?: boolean
   return { fetch: (flags.fetch ?? false) || refetch, refetch };
 }
 
-/** Sidecar `<file>.meta.json`: where a cached file came from. */
+/** Sidecar `<file>.meta.json`: where a cached file came from. Parsed, not just validated: `fetchedAt` is a `Temporal.Instant`. */
 export const Meta = z
   .object({
     /** URL the bytes were fetched from. */
@@ -30,7 +31,7 @@ export const Meta = z
     /** Vintage of the release. `month` is 0 when ONS gives only a year. */
     year: z.number().int(),
     month: z.number().int().min(0).max(12),
-    fetchedAt: z.iso.datetime(),
+    fetchedAt: InstantCodec,
     bytes: z.number().int().nonnegative(),
     /** Number of records, where the format has them. */
     records: z.number().int().nonnegative().optional(),
@@ -90,9 +91,9 @@ export async function cached(
   try {
     const provenance = await produce(partial);
     const { size } = await stat(partial);
-    const meta = Meta.parse({ ...provenance, fetchedAt: new Date().toISOString(), bytes: size });
+    const meta: Meta = { ...provenance, fetchedAt: Temporal.Now.instant(), bytes: size };
     await rename(partial, path);
-    await writeFile(metaPath(path), `${JSON.stringify(meta, null, 2)}\n`);
+    await writeFile(metaPath(path), `${JSON.stringify(Meta.encode(meta), null, 2)}\n`);
     return { path, meta, fetched: true };
   } finally {
     await rm(partial, { force: true });
