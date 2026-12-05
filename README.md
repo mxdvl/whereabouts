@@ -35,6 +35,20 @@ are not neighbours.
 
 Maps are rendered with your system fonts, so text may look slightly different between machines.
 
+## Web pages and JSON
+
+The deployed Worker also serves people. Each URL returns HTML for a browser, or JSON with `Accept: application/json` (the same object as the MCP tool's `structuredContent`).
+
+| URL | Shows |
+| --- | --- |
+| `/` | What this is, a search box, how to connect an MCP client (plain text for non-browsers) |
+| `/postcodes/E15-2GW` | Ward, map, location, links. `E152GW`, `e15 2gw` redirect (308) here |
+| `/wards/E05009374` | Ward details, map, neighbouring wards |
+| `/search?q=` | A postcode or ward name: redirects to the page, or lists candidates |
+| `/mcp` | The MCP endpoint (streamable HTTP) |
+
+Pages are server-rendered with no JavaScript and no external requests. HTML comes from `src/pages.ts`, routing from `src/http.ts`, and both reuse the domain functions in `src/queries.ts`, which the MCP tools also use.
+
 ## Data and licence
 
 Built data lives in [`data/`](data) and is produced by the pipeline in [`pipeline/`](pipeline) from
