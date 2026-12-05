@@ -1,5 +1,6 @@
 import { equal, match, ok, throws } from "node:assert/strict";
 import { test } from "node:test";
+import { EXAMPLES } from "./examples.ts";
 import { handle, preferredFormat } from "./http.ts";
 import { figure } from "./pages.ts";
 import { loadWards, openPostcodes } from "./node.ts";
@@ -35,6 +36,20 @@ test("/: HTML landing uses the request origin; other Accept stays plain text", a
   const text = await get("/");
   match(text.headers.get("content-type")!, /text\/plain/);
   ok((await text.text()).includes("https://example.test/mcp"));
+});
+
+test("every example on the root page resolves, in HTML and as JSON", async () => {
+  const landing = await (await get("/", HTML)).text();
+  const text = await (await get("/")).text();
+  for (const { path } of EXAMPLES) {
+    ok(landing.includes(`href="${path}"`), `landing lists ${path}`);
+    ok(text.includes(`https://example.test${path}`), `plain text lists ${path}`);
+    for (const accept of [HTML, JSON_]) {
+      let response = await get(path, accept);
+      if (response.status === 302) response = await get(response.headers.get("location")!, accept);
+      equal(response.status, 200, `${path} (${accept})`);
+    }
+  }
 });
 
 test("HTML pages carry security headers and no scripts", async () => {

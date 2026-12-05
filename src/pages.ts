@@ -1,4 +1,5 @@
 /** HTML pages: pure functions from structured query results to markup. No I/O. */
+import { EXAMPLES, jsonExample } from "./examples.ts";
 import { html, raw, type Html } from "./html.ts";
 import type { NeighbourResult, PostcodeAnswer, WardOut, WardResult } from "./queries.ts";
 
@@ -95,14 +96,13 @@ export function landingPage(origin: string, provenance: Provenance): Html {
     html`<h1>whereabouts</h1>
 <p>Consistent, structured answers and maps about UK geography (England and Wales so far): which ward a postcode is in, and which wards border which. The same data is available to people here and to AI assistants over MCP.</p>
 <h2>Try it</h2>
-<ul>
-<li><a href="/postcodes/E15-2GW">E15 2GW</a>: a postcode</li>
-<li><a href="/search?q=Hackney%20Wick">Hackney Wick</a>: a ward</li>
-</ul>
+<ul>${EXAMPLES.map((e) => html`<li><a href="${e.path}">${e.label}</a>: ${e.note}</li>`)}</ul>
+<p>Every page also answers scripts. Ask for JSON with an <code>Accept</code> header:</p>
+<pre tabindex="0"><code>${jsonExample(origin)}</code></pre>
 <h2>Connect an MCP client</h2>
 <p>Streamable HTTP endpoint: <code>${origin}/mcp</code>. Tools: <code>find_postcode</code>, <code>find_ward</code>, <code>neighbouring_wards</code>.</p>
 <pre tabindex="0"><code>${config}</code></pre>
-<p>Pages here return JSON instead of HTML when asked with <code>Accept: application/json</code>.</p>`,
+`,
     provenance,
   );
 }

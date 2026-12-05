@@ -3,6 +3,7 @@
  * routes. No node:* imports, so it runs on Workers and in Node tests.
  * `/mcp` is handled elsewhere.
  */
+import { EXAMPLES, jsonExample } from "./examples.ts";
 import { WardCode } from "./codes.ts";
 import { toString, type Html } from "./html.ts";
 import { landingPage, notFoundPage, postcodePage, searchPage, wardPage, type Provenance } from "./pages.ts";
@@ -63,6 +64,12 @@ const plain = (text: string, status = 200): Response =>
   new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff", ...VARY, ...(status === 200 ? CACHE : {}) } });
 
 const landingText = (origin: string, provenance: Provenance) => `@mxdvl/whereabouts: UK geography for MCP clients (England and Wales).
+
+Try it (open in a browser):
+${EXAMPLES.map((e) => `  ${origin}${e.path}  ${e.note}`).join("\n")}
+
+Scripts get JSON from the same URLs:
+  ${jsonExample(origin)}
 
 MCP endpoint (streamable HTTP): ${origin}/mcp
 Tools: find_postcode, find_ward, neighbouring_wards
