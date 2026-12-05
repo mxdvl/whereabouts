@@ -98,7 +98,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
 
   const shapes = areas.map((area, i) => {
     const style = i === areas.length - 1 ? STYLE.focus : STYLE.neighbour;
-    const width = 1.2;
+    const width = i === areas.length - 1 ? 3 : 1.2;
     return `<path d="${path(area.outline)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${width}" stroke-linejoin="round" fill-rule="evenodd"/>`;
   });
 
