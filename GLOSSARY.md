@@ -1,0 +1,214 @@
+# Glossary
+
+Every term used in code, data and tool output, defined once. If a word here
+is used differently somewhere in the code, that is a bug in the code.
+
+Scope today: **England and Wales**. Scotland and Northern Ireland are out of
+scope for now (see [Nation](#nation)).
+
+## Places
+
+### Postcode unit
+A full postcode, e.g. `E9 5QT`. Always one unit per row in the postcode
+lookup. Written with a single space before the final three characters.
+
+### Postcode sector
+A postcode unit without its last two characters, e.g. `E9 5`. Sectors are
+**not** official boundaries: they are a grouping of postcode units. We only
+know which postcodes belong to a sector, not where its edge is.
+
+### Postcode district
+The part before the space, e.g. `E9`.
+
+### Postcode area
+The leading letters, e.g. `E`.
+
+### Output Area (OA)
+The smallest geography used for the 2021 Census (the **OA21** vintage):
+roughly 100 to 600 residents. 188,880 in England and Wales. Each OA sits
+entirely inside one LSOA. OAs were built from postcode units, so **every
+postcode unit belongs to exactly one OA**. This is verified in the pipeline,
+not assumed.
+
+### LSOA (Lower layer Super Output Area)
+A group of OAs, roughly 1,000 to 3,000 residents.
+
+### MSOA (Middle layer Super Output Area)
+A group of LSOAs, roughly 5,000 to 15,000 residents.
+
+### Ward
+An electoral area that elects councillors to a local authority. In some
+areas the official name is "electoral division"; we call them all wards.
+Each ward belongs to exactly one local authority district. Wards are
+redrawn by boundary reviews, mostly taking effect in May, so a ward code
+only means something together with its [vintage](#vintage).
+
+### Local authority district (LAD)
+A tier of local government: district councils, unitary authorities,
+metropolitan districts and London boroughs. We use "LAD" for all of these,
+and keep the kind in the [GSS code](#gss-code) (`E06` unitary, `E07`
+non-metropolitan district, `E08` metropolitan district, `E09` London
+borough, `W06` Welsh unitary authority).
+
+### Region
+One of the nine regions of England (GSS `E12…`), e.g. "London". Wales has
+no regions.
+
+### Nation
+England or Wales (GSS `E92000001`, `W92000004`). In output where a
+"region" is expected, **Wales is reported as its own region-level area**:
+its region is the nation. This is a deliberate substitution, so every area
+has exactly one parent at the region level.
+
+### Area level
+One of `oa`, `ward`, `lad`, `region`, `sector`. Every area has exactly one
+level. A level is a *kind* of area; an [area](#area) is one instance.
+
+### Area
+One place at one level, identified by `(level, code)`. An area has a
+[GSS code](#gss-code), a name, a vintage and a geometry.
+
+### Parent / child
+An area's parent is the area one level up that contains it (ward → LAD →
+region). Parents come from published lookups, not from geometry.
+
+## Identifiers and time
+
+### GSS code
+The 9-character Government Statistical Service code, e.g. `E05013964`: one
+letter for the nation (`E`, `W`, `S`, `N`), two digits for the kind of
+geography, six digits for the instance. The only identifier we trust.
+Names are **not** unique: dozens of wards are called "Abbey". A name is
+only meaningful with its LAD (e.g. "Abbey, Barking and Dagenham").
+
+| Prefix | Kind |
+| --- | --- |
+| `E00` / `W00` | Output Area |
+| `E01` / `W01` | LSOA |
+| `E02` / `W02` | MSOA |
+| `E05` / `W05` | Ward |
+| `E06`–`E09`, `W06` | Local authority district |
+| `E12` | Region |
+| `E92`, `W92` | Nation |
+
+### Vintage
+The date a set of boundaries or codes is valid for, e.g. "May 2026". Two
+datasets with different vintages must not be mixed silently. Every output
+records the vintage of everything it was built from. The OA vintage is
+**2021** (census) and is older than the ward vintage; that is expected.
+
+### Release
+One published edition of a dataset, such as one NSPL quarter. A release
+has a vintage.
+
+## Boundary data (as published by ONS)
+
+### Resolution codes
+How much a boundary was simplified before ONS published it. All four are
+clipped to the coastline unless stated.
+
+| Code | Meaning | Detail |
+| --- | --- | --- |
+| `BFC` | Full resolution, clipped | Largest files. Most vertices |
+| `BGC` | Generalised, clipped | About 20 m |
+| `BSC` | Super-generalised, clipped | About 200 m. **Not used**: it merges small urban areas |
+| `BUC` | Ultra-generalised, clipped | About 500 m. **Not used**, same reason |
+| `BFE` | Full resolution, extent of the realm | Includes tidal water. **Not used** |
+
+We take the latest vintage, and at that vintage the coarsest of `BGC` then
+`BFC`. Our own [simplification](#simplification) runs afterwards.
+
+### BNG (British National Grid, EPSG:27700)
+A flat coordinate system in metres, used for every boundary we store.
+Coordinates are `[easting, northing]` metres, not latitude and longitude.
+It gives uniform distances, and an SVG can draw it directly by flipping the
+y axis.
+
+### NSPL (National Statistics Postcode Lookup)
+An ONS table with one row per postcode unit giving the code of the OA,
+LSOA, MSOA, ward, LAD, region and nation it falls in. Published quarterly
+(February, May, August, November). It is our only source of "which
+postcodes are in which area".
+
+### Live postcode
+An NSPL row with no termination date (`doterm` empty). Terminated postcodes
+are dropped.
+
+### Hosted table / FeatureServer
+How ONS exposes data: an ArcGIS web service, paged at 1,000–2,000 rows. For
+tables too large to page, ONS also offers a one-file CSV export through the
+ArcGIS Hub.
+
+## Our derived data
+
+### Majority sector
+A postcode sector has no published boundary, so we assign each OA to the
+one sector that holds the **most live postcodes in that OA** (ties go to
+the alphabetically first sector). Used to draw sectors as unions of OAs.
+About 20% of OAs straddle two or more sectors, so sector shapes are
+approximate at their edges. See `pipeline/lookup.ts` for how this could be
+revisited.
+
+### Neighbour
+Two areas at the same level are neighbours when their boundaries share a
+segment of non-zero length. Meeting at a single corner point does not
+count. Symmetric: if A neighbours B then B neighbours A.
+
+### Dissolve (merge)
+Combining many areas into one by removing the shared boundaries between
+them, e.g. LADs into a region. Regions and nations are made this way
+because ONS publishes no region boundaries.
+
+## Geometry formats
+
+### GeoJSON
+Plain JSON features with coordinates. Our intermediate format, one feature
+per line.
+
+### TopoJSON
+GeoJSON where each shared boundary is stored once as an [arc] and areas
+refer to arcs. Smaller than GeoJSON, and shared boundaries are exact, so
+neighbours can be found without geometry tests.
+
+[arc]: #arc
+
+### Arc
+A sequence of points forming one stretch of boundary shared by one or two
+areas. The unit that [simplification](#simplification) and
+[quantisation](#quantisation) act on.
+
+### Quantisation
+Rounding every coordinate onto an integer grid, then storing arcs as
+differences between consecutive points. Our own step. The grid size is
+recorded in the output, so a build can be reproduced.
+
+### Simplification
+Removing points from arcs until the shape changes by less than a chosen
+tolerance (in BNG metres). Because arcs are shared, a boundary is
+simplified once for both neighbours, and no gaps appear.
+
+## Pipeline
+
+### Step
+One named function of the pipeline: take inputs, produce a file. A step
+that needs the network says so in its name or its options.
+
+### Cache
+`data/cache/`. Everything fetched or intermediate. Never committed. Each
+cached file has a sidecar `.meta.json` recording its source, vintage, fetch
+time and size.
+
+### Built data
+`data/*.json` (and later `*.topojson`). The deterministic, committed output
+of the pipeline: stable key order, one record per line, so git diffs show
+real changes.
+
+### Fetch policy
+Offline by default. A step that would need the network and finds nothing
+cached **fails** and tells you which flag to pass:
+
+| Flag | Meaning |
+| --- | --- |
+| *(none)* | Use the cache only. A missing file is an error |
+| `--fetch` | Fetch what is **missing**. Never touches existing files |
+| `--refetch` | Replace files that already exist. Implies `--fetch` |
