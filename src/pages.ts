@@ -1,5 +1,6 @@
 /** HTML pages: pure functions from structured query results to markup. No I/O. */
 import { EXAMPLES, jsonExample } from "./examples.ts";
+import { PALETTE } from "./theme.ts";
 import { html, raw, type Html } from "./html.ts";
 import type { NeighbourResult, PostcodeAnswer, WardOut, WardResult } from "./queries.ts";
 
@@ -7,38 +8,70 @@ export const REPO = "https://github.com/mxdvl/whereabouts";
 
 export type Provenance = Readonly<{ vintage: Readonly<{ wards: string; postcodes: string }>; attribution: readonly string[] }>;
 
-// All colours and the font stack live here, so the design-consistency issue (#18) restyles one place.
+// All colours and the font stack live here (palette from src/theme.ts, shared with the PNG maps).
 const STYLE = `
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: local("IBM Plex Sans"), url("/fonts/IBMPlexSans-Regular.ttf") format("truetype"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 700; font-display: swap; src: local("IBM Plex Sans Bold"), url("/fonts/IBMPlexSans-Bold.ttf") format("truetype"); }
 :root {
-  --font: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-  --background: #fbfaf7;
-  --text: #1d2733;
-  --muted: #5b6672;
-  --link: #0b5cad;
-  --accent: #e4572e;
-  --border: #d9d6cf;
-  --focus: #e4572e;
+  color-scheme: light dark;
+  --font: "IBM Plex Sans", system-ui, sans-serif;
+  --background: ${PALETTE.clouds.hex};
+  --surface: ${PALETTE.skies.hex};
+  --text: ${PALETTE.earth.hex};
+  --muted: ${PALETTE.muted.hex};
+  --link: ${PALETTE.ocean.hex};
+  --accent: ${PALETTE.glint.hex};
+  --border: ${PALETTE.skies.hex};
+  --focus: ${PALETTE.glint.hex};
+}
+@supports (color: oklch(0% 0 0)) {
+  :root {
+    --background: ${PALETTE.clouds.oklch};
+    --surface: ${PALETTE.skies.oklch};
+    --text: ${PALETTE.earth.oklch};
+    --muted: ${PALETTE.muted.oklch};
+    --link: oklch(48% 0.1 201);
+    --accent: ${PALETTE.glint.oklch};
+    --border: ${PALETTE.skies.oklch};
+    --focus: ${PALETTE.glint.oklch};
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root { --background: ${PALETTE.darkClouds.hex}; --surface: ${PALETTE.darkSkies.hex}; --text: ${PALETTE.clouds.hex}; --muted: ${PALETTE.mutedDark.hex}; --link: ${PALETTE.ocean.hex}; --border: ${PALETTE.darkSkies.hex}; }
+  @supports (color: oklch(0% 0 0)) {
+    :root { --background: ${PALETTE.darkClouds.oklch}; --surface: ${PALETTE.darkSkies.oklch}; --text: ${PALETTE.clouds.oklch}; --muted: ${PALETTE.mutedDark.oklch}; --link: ${PALETTE.ocean.oklch}; --border: ${PALETTE.darkSkies.oklch}; }
+  }
 }
 * { box-sizing: border-box; }
 body { margin: 0; font: 1rem/1.5 var(--font); color: var(--text); background: var(--background); }
 header, main, footer { max-width: 52rem; margin: 0 auto; padding: 1rem; }
 header { border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; justify-content: space-between; }
-header a.brand { font-weight: 700; color: var(--text); text-decoration: none; }
+.brand { display: flex; flex-direction: column; line-height: 1.2; }
+.brand a { color: var(--text); text-decoration: none; }
+.brand a:first-child { font-size: 1.25rem; font-weight: 700; }
+.brand a.byline { font-size: .875rem; color: var(--muted); }
+.brand a:hover, .brand a:focus-visible { text-decoration: underline; }
 h1 { line-height: 1.2; margin: .5rem 0 1rem; }
 a { color: var(--link); }
 a:focus-visible, pre:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 svg { display: block; max-width: 100%; height: auto; margin: 1rem 0; border: 1px solid var(--border); }
-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+svg a { cursor: pointer; }
+svg a:hover path, svg a:focus-visible path { fill: var(--accent); fill-opacity: .35; }
+svg a:focus-visible { outline: 3px solid var(--focus); }
+form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: stretch; }
 label { display: block; font-weight: 600; flex: 1 0 100%; }
 header form { flex: 1 1 18rem; max-width: 28rem; }
 .skip { position: absolute; left: .5rem; top: -4rem; padding: .5rem 1rem; background: var(--background); border: 2px solid var(--focus); }
 .skip:focus { top: .5rem; }
-input[type=search] { flex: 1 1 14rem; font: inherit; padding: .5rem; border: 1px solid var(--muted); border-radius: .25rem; }
-button { font: inherit; padding: .5rem 1rem; border: 0; border-radius: .25rem; background: var(--text); color: var(--background); cursor: pointer; }
+input[type=search] { flex: 1 1 14rem; font: inherit; color: var(--text); background: var(--surface); padding: .5rem; border: 1px solid var(--muted); border-radius: .25rem; appearance: none; }
+input[type=search]::placeholder { color: var(--muted); opacity: 1; }
+input[type=search]:hover, input[type=search]:focus { border-color: var(--accent); }
+button { font: inherit; font-weight: 700; padding: .5rem 1rem; border: 1px solid var(--muted); border-radius: .25rem; background: var(--surface); color: var(--text); cursor: pointer; }
+button:hover { border-color: var(--accent); }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
 dt { color: var(--muted); }
 dd { margin: 0; }
-pre { overflow-x: auto; padding: 1rem; background: #fff; border: 1px solid var(--border); }
+pre { overflow-x: auto; padding: 1rem; background: var(--surface); border: 1px solid var(--border); }
 footer { color: var(--muted); font-size: .875rem; border-top: 1px solid var(--border); }
 footer p { margin: .25rem 0; }
 `;
@@ -56,7 +89,10 @@ function layout(title: string, description: string, body: Html, provenance: Prov
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header>
-<a class="brand" href="/">whereabouts</a>
+<div class="brand">
+<a href="/">Whereabouts</a>
+<a class="byline" href="https://www.mxdvl.com">by @mxdvl</a>
+</div>
 <form action="/search" method="get" role="search" aria-label="Search">
 <label for="q">Postcode or ward name</label>
 <input id="q" name="q" type="search" required autocomplete="off" placeholder="E15 2GW or Hackney Wick">
@@ -93,7 +129,7 @@ export function landingPage(origin: string, provenance: Provenance): Html {
   return layout(
     "whereabouts: UK geography for people and MCP clients",
     "Electoral wards, neighbouring wards and postcodes for England and Wales, with maps.",
-    html`<h1>whereabouts</h1>
+    html`<h1>Whereabouts</h1>
 <p>Consistent, structured answers and maps about UK geography (England and Wales so far): which ward a postcode is in, and which wards border which. The same data is available to people here and to AI assistants over MCP.</p>
 <h2>Try it</h2>
 <ul>${EXAMPLES.map((e) => html`<li><a href="${e.path}">${e.label}</a>: ${e.note}</li>`)}</ul>

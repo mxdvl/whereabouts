@@ -29,7 +29,12 @@ export type WardIndex = Readonly<{
   /** The ward's outline as GeoJSON in BNG metres (EPSG:27700). */
   outline: (code: WardCode) => GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
   search: (query: string, authority?: string) => readonly Ward[];
+  /** Wards whose bounding box overlaps the rectangle (BNG metres), in file order. A superset of those that truly intersect it. */
+  intersecting: (bounds: Bounds) => readonly Ward[];
 }>;
+
+/** A rectangle in BNG metres. */
+export type Bounds = Readonly<{ minE: number; minN: number; maxE: number; maxN: number }>;
 
 /** Lowercase, no accents or punctuation, `&` as `and`: "St. Mary's" ~ "st marys". */
 export function normalise(text: string): string {
@@ -42,6 +47,45 @@ export function normalise(text: string): string {
     .trim();
 }
 
+/**
+ * Bounding boxes from the topology's arcs without decoding any geometry: one pass over the
+ * delta-encoded arcs for each arc's box, then the union of the arcs each ward uses.
+ */
+function wardBoxes(
+  arcs: readonly (readonly (readonly [number, number])[])[],
+  transform: Readonly<{ scale: readonly [number, number]; translate: readonly [number, number] }>,
+  wardArcs: readonly unknown[],
+): Float64Array {
+  const arcBoxes = new Float64Array(4 * arcs.length);
+  arcs.forEach((arc, k) => {
+    let qx = 0, qy = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [dx, dy] of arc) {
+      qx += dx; qy += dy;
+      minX = Math.min(minX, qx); maxX = Math.max(maxX, qx);
+      minY = Math.min(minY, qy); maxY = Math.max(maxY, qy);
+    }
+    arcBoxes.set([
+      minX * transform.scale[0] + transform.translate[0],
+      minY * transform.scale[1] + transform.translate[1],
+      maxX * transform.scale[0] + transform.translate[0],
+      maxY * transform.scale[1] + transform.translate[1],
+    ], 4 * k);
+  });
+  const boxes = new Float64Array(4 * wardArcs.length);
+  wardArcs.forEach((nested, i) => {
+    let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
+    function visit(value: unknown): void {
+      if (Array.isArray(value)) return value.forEach(visit);
+      const k = (value as number) < 0 ? ~(value as number) : (value as number); // a negative index is the arc reversed
+      minE = Math.min(minE, arcBoxes[4 * k]!); minN = Math.min(minN, arcBoxes[4 * k + 1]!);
+      maxE = Math.max(maxE, arcBoxes[4 * k + 2]!); maxN = Math.max(maxN, arcBoxes[4 * k + 3]!);
+    }
+    visit(nested);
+    boxes.set([minE, minN, maxE, maxN], 4 * i);
+  });
+  return boxes;
+}
+
 export function parseWards(json: unknown): WardIndex {
   const file = File.parse(json);
   const geometries = file.objects.wards.geometries;
@@ -52,6 +96,7 @@ export function parseWards(json: unknown): WardIndex {
     authority: normalise(ward.ladName),
   }));
   const topology = file as unknown as Topology;
+  let boxes: Float64Array | undefined; // minE, minN, maxE, maxN for each ward, built on first use
 
   return {
     vintage: file.vintage,
@@ -62,6 +107,11 @@ export function parseWards(json: unknown): WardIndex {
       const i = byCode.get(code);
       if (i === undefined) throw new Error(`Unknown ward ${code}`);
       return feature(topology, geometries[i] as never) as never;
+    },
+    intersecting: (bounds) => {
+      boxes ??= wardBoxes(file.arcs as readonly (readonly (readonly [number, number])[])[], file.transform, geometries.map((g) => (g as { arcs?: unknown }).arcs));
+      const b = boxes;
+      return wards.filter((_, i) => b[4 * i]! <= bounds.maxE && b[4 * i + 2]! >= bounds.minE && b[4 * i + 1]! <= bounds.maxN && b[4 * i + 3]! >= bounds.minN);
     },
     search: (query, authority) => {
       const q = normalise(query);

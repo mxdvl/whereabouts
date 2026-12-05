@@ -54,7 +54,7 @@ test("every example on the root page resolves, in HTML and as JSON", async () =>
 
 test("HTML pages carry security headers and no scripts", async () => {
   const response = await get("/postcodes/E15-2GW", HTML);
-  equal(response.headers.get("content-security-policy"), "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  equal(response.headers.get("content-security-policy"), "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   equal(response.headers.get("x-frame-options"), "DENY");
   equal(response.headers.get("x-content-type-options"), "nosniff");
   equal(response.headers.get("referrer-policy"), "no-referrer");
