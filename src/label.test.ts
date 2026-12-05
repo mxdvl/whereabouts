@@ -93,7 +93,7 @@ test("a name that fits stays on one line; one that crowds its area splits at the
   assert.deepEqual(splitLabel("Cwmbrân", 10, false), ["Cwmbrân"]); // nowhere to break
 });
 
-test("context areas are thin, faint and unlinked; their names show only where they fit on the map, not in the footer", async () => {
+test("context areas are thin, skies-coloured and unlinked; their names show only where they fit on the map, not in the footer", async () => {
   const { renderNeighbourMap } = await import("./render.ts");
   const svg = renderNeighbourMap({
     title: "T",
@@ -107,7 +107,7 @@ test("context areas are thin, faint and unlinked; their names show only where th
     ],
   });
   assert.doesNotMatch(svg, /stroke-dasharray/);
-  assert.match(svg, new RegExp(`<g fill="none" stroke="${PALETTE.faint.hex}"`));
+  assert.match(svg, new RegExp(`<g fill="none" stroke="${PALETTE.skies.hex}"`));
   assert.match(svg, />Near</);
   assert.doesNotMatch(svg, /Far away/);
   assert.doesNotMatch(svg, /ignored/);

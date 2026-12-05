@@ -15,8 +15,6 @@ export const PALETTE = {
   skies: { oklch: "oklch(91.2% 0.0346 212)", hex: "#c9e9ef" },
   /** Not on the site: secondary text, between earth and clouds. */
   muted: { oklch: "oklch(48% 0.04 200)", hex: "#426566" },
-  /** Not on the site: faint lines such as outlines of surrounding areas. Opaque, so shared edges drawn twice look the same. */
-  faint: { oklch: "oklch(82% 0.03 212)", hex: "#afcacf" },
   /** Dark scheme only. */
   darkClouds: { oklch: "oklch(28.9% 0.0749 211)", hex: "#00333f" },
   darkSkies: { oklch: "oklch(21% 0.086 207)", hex: "#001f25" },

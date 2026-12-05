@@ -25,7 +25,7 @@ export type MapInput = Readonly<{
   neighbours: readonly MapArea[];
   attribution: readonly string[];
   /**
-   * Other areas to draw behind the rest as thin faint outlines with faded names (not links; `href` is ignored), given the part of the plane the
+   * Other areas to draw behind the rest as thin outlines in the neighbours' fill colour with faded names (not links; `href` is ignored), given the part of the plane the
    * map shows. Anything outside the canvas is cut off by the SVG itself, so returning a few too many is fine.
    */
   context?: (visible: Bounds) => readonly MapArea[];
@@ -40,7 +40,6 @@ const STYLE = {
   background: PALETTE.clouds.hex,
   text: PALETTE.earth.hex,
   muted: PALETTE.muted.hex,
-  faint: PALETTE.faint.hex,
   neighbour: { fill: PALETTE.skies.hex, stroke: PALETTE.clouds.hex },
   focus: { fill: PALETTE.glint.hex, stroke: PALETTE.clouds.hex },
   font: `'${FONT_FAMILY}', sans-serif`,
@@ -134,7 +133,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     ...(surroundings.length === 0
       ? []
       : [
-          `<g fill="none" stroke="${STYLE.faint}" stroke-width="1" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
+          `<g fill="none" stroke="${STYLE.neighbour.fill}" stroke-width="1" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
         ]),
     `<text x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
     `<text x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
