@@ -3,7 +3,7 @@
 #   mise run ci         what CI runs: check + build
 #   mise run dev        the Worker locally on http://127.0.0.1:8799 (PORT=... to change)
 #   mise run worktree -- <branch>...   a worktree per branch, sharing the data cache
-#   mise run preview    upload a preview version (never production) and print its URL
+#   mise run preview    create a Worker Preview for this branch (never production) and print its URL
 #   mise run deploy     deploy to production, after checks and a confirmation
 #   mise run data -- wards --fetch    pipeline steps (offline unless --fetch/--refetch)
 

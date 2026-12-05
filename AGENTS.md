@@ -12,7 +12,7 @@ Everything goes through mise tasks (`mise tasks`); CI runs the same ones.
 mise run check                 # typecheck + lint + tests (must pass; offline)
 mise run ci                    # check + build
 mise run dev                   # Worker locally on 127.0.0.1:8799
-mise run preview               # preview version of the Worker (never production)
+mise run preview               # Worker Preview for this branch (never production)
 mise run deploy                # production: only when asked
 mise run data -- <step>        # pipeline: wards, topology, postcodes (offline unless --fetch)
 ```
