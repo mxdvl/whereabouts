@@ -9,7 +9,12 @@ import { PALETTE } from "./theme.ts";
 type Position = readonly number[];
 type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 
-export type MapArea = Readonly<{ name: string; outline: Outline }>;
+export type MapArea = Readonly<{
+  name: string;
+  outline: Outline;
+  /** Makes the area a link in the SVG (clickable in a browser, ignored when rasterised). */
+  href?: string;
+}>;
 
 export type MapInput = Readonly<{
   /** A single point to mark, such as a postcode, as `[easting, northing]`. */
@@ -135,13 +140,14 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
   const shapes = areas.map((area, i) => {
     const style = i === areas.length - 1 ? STYLE.focus : STYLE.neighbour;
     const width = i === areas.length - 1 ? 3 : 1.2;
-    return `<path d="${path(area.outline)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${width}" stroke-linejoin="round" fill-rule="evenodd"/>`;
+    const shape = `<path d="${path(area.outline)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${width}" stroke-linejoin="round" fill-rule="evenodd"/>`;
+    return area.href === undefined ? shape : `<a href="${escape(area.href)}" aria-label="${escape(area.name)}">${shape}</a>`;
   });
 
   const labels = areas.map((area, i) => {
     const [e, nn] = labelPoint(area.outline);
     const weight = i === areas.length - 1 ? 700 : 400;
-    return `<text x="${n(x(e))}" y="${n(y(nn))}" text-anchor="middle" font-size="13" font-weight="${weight}" fill="${STYLE.text}">${escape(area.name)}</text>`;
+    return `<text x="${n(x(e))}" y="${n(y(nn))}" text-anchor="middle" pointer-events="none" font-size="13" font-weight="${weight}" fill="${STYLE.text}">${escape(area.name)}</text>`;
   });
 
   const dot = marker
