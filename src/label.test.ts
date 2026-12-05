@@ -91,3 +91,24 @@ test("a name that fits stays on one line; one that crowds its area splits at the
   assert.deepEqual(splitLabel("Stratford and New Town", 80, false), ["Stratford", "and New Town"]);
   assert.deepEqual(splitLabel("Cwmbrân", 10, false), ["Cwmbrân"]); // nowhere to break
 });
+
+test("context areas are dashed, faded and unlinked; their names show only where they fit on the map, not in the footer", async () => {
+  const { renderNeighbourMap } = await import("./render.ts");
+  const svg = renderNeighbourMap({
+    title: "T",
+    subtitle: "S",
+    focus: { name: "Focus", outline: poly([0, 0], [1000, 0], [1000, 1000], [0, 1000]) },
+    neighbours: [],
+    attribution: [],
+    context: () => [
+      { name: "Near", href: "/ignored", outline: poly([800, 0], [1100, 0], [1100, 1000], [800, 1000]) },
+      { name: "Far away", outline: poly([100_000, 0], [101_000, 0], [101_000, 1000], [100_000, 1000]) },
+    ],
+  });
+  assert.match(svg, /stroke-dasharray="4 3"/);
+  assert.match(svg, /<clipPath id="map">/);
+  assert.match(svg, />Near</);
+  assert.doesNotMatch(svg, /Far away/);
+  assert.match(svg, /<clipPath id="map"><rect [^>]*height="728"/); // 800 - 72: down to the canvas edge
+  assert.doesNotMatch(svg, /ignored/);
+});

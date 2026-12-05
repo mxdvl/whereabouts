@@ -25,10 +25,10 @@ export type MapInput = Readonly<{
   neighbours: readonly MapArea[];
   attribution: readonly string[];
   /**
-   * Other areas to draw as plain outlines behind the rest, given the part of the plane the
+   * Other areas to draw behind the rest as faded, dashed outlines with faded names (not links; `href` is ignored), given the part of the plane the
    * map shows. Anything outside it is clipped, so returning a few too many is fine.
    */
-  context?: (visible: Bounds) => readonly Outline[];
+  context?: (visible: Bounds) => readonly MapArea[];
 }>;
 
 /** A rectangle in metres (BNG eastings and northings). */
@@ -40,7 +40,6 @@ const STYLE = {
   background: PALETTE.clouds.hex,
   text: PALETTE.earth.hex,
   muted: PALETTE.muted.hex,
-  outline: PALETTE.skies.hex,
   neighbour: { fill: PALETTE.skies.hex, stroke: PALETTE.clouds.hex },
   focus: { fill: PALETTE.glint.hex, stroke: PALETTE.clouds.hex },
   font: `'${FONT_FAMILY}', sans-serif`,
@@ -77,7 +76,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
   const visible: Bounds = {
     minE: minE - (offsetX - MAP.left) / scale,
     maxE: minE + (MAP.right - offsetX) / scale,
-    minN: maxN - (MAP.bottom - offsetY) / scale,
+    minN: maxN - (SIZE - offsetY) / scale, // outlines run on under the footer, to the canvas edge
     maxN: maxN + (offsetY - MAP.top) / scale,
   };
   const x = (e: number) => offsetX + (e - minE) * scale;
@@ -88,7 +87,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
       .flatMap((polygon) => polygon.map((ring) => `M${ring.map(([e, nn]) => `${n(x(e!))} ${n(y(nn!))}`).join("L")}Z`))
       .join("");
 
-  const surroundings = context === undefined ? [] : context(visible).map((outline) => path(outline));
+  const surroundings = context === undefined ? [] : context(visible);
   const shapes = areas.map((area, i) => {
     const style = i === areas.length - 1 ? STYLE.focus : STYLE.neighbour;
     const width = i === areas.length - 1 ? 3 : 1.2;
@@ -96,14 +95,22 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     return area.href === undefined ? shape : `<a href="${escape(area.href)}" aria-label="${escape(area.name)}">${shape}</a>`;
   });
 
-  const labels = areas.map((area, i) => {
+  /** A name at the area's best place, over two lines if it would crowd. `undefined` if it would not fit on the map. */
+  function label(area: MapArea, { bold, faded }: { bold: boolean; faded: boolean }): string | undefined {
     const spot = labelSpot(area.outline);
-    const focused = i === areas.length - 1;
-    const lines = splitLabel(area.name, spot.width * scale, focused);
-    const top = y(spot.y) - ((lines.length - 1) * LINE_HEIGHT) / 2;
-    const tspans = lines.map((line, k) => `<tspan x="${n(x(spot.x))}" dy="${k === 0 ? 0 : n(LINE_HEIGHT)}">${escape(line)}</tspan>`).join("");
-    return `<text x="${n(x(spot.x))}" y="${n(top)}" text-anchor="middle" pointer-events="none" font-size="${LABEL_SIZE}" font-weight="${focused ? 700 : 400}" fill="${STYLE.text}">${tspans}</text>`;
-  });
+    const lines = splitLabel(area.name, spot.width * scale, bold);
+    const reach = (Math.max(...lines.map((line) => textWidth(line, bold))) / 2) + 4;
+    const cx = x(spot.x), cy = y(spot.y);
+    const fits = cx - reach >= MAP.left && cx + reach <= MAP.right && cy - LINE_HEIGHT >= MAP.top && cy + LINE_HEIGHT <= MAP.bottom;
+    if (faded && !fits) return undefined;
+    const top = cy - ((lines.length - 1) * LINE_HEIGHT) / 2;
+    const tspans = lines.map((line, k) => `<tspan x="${n(cx)}" dy="${k === 0 ? 0 : n(LINE_HEIGHT)}">${escape(line)}</tspan>`).join("");
+    const look = faded ? `fill="${STYLE.muted}" fill-opacity="0.7"` : `fill="${STYLE.text}"`;
+    return `<text x="${n(cx)}" y="${n(top)}" text-anchor="middle" pointer-events="none" font-size="${LABEL_SIZE}" font-weight="${bold ? 700 : 400}" ${look}>${tspans}</text>`;
+  }
+
+  const labels = areas.map((area, i) => label(area, { bold: i === areas.length - 1, faded: false }));
+  const surroundingLabels = surroundings.map((area) => label(area, { bold: false, faded: true })).filter((markup) => markup !== undefined);
 
   const dot = marker
     ? [
@@ -127,9 +134,10 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     ...(surroundings.length === 0
       ? []
       : [
-          `<clipPath id="map"><rect x="${MAP.left}" y="${MAP.top}" width="${MAP.right - MAP.left}" height="${MAP.bottom - MAP.top}"/></clipPath>`,
-          `<g clip-path="url(#map)" fill="none" stroke="${STYLE.outline}" stroke-width="1" stroke-linejoin="round">${surroundings.map((d) => `<path d="${d}"/>`).join("")}</g>`,
+          `<clipPath id="map"><rect x="${MAP.left}" y="${MAP.top}" width="${MAP.right - MAP.left}" height="${SIZE - MAP.top}"/></clipPath>`,
+          `<g clip-path="url(#map)" fill="none" stroke="${STYLE.muted}" stroke-opacity="0.5" stroke-width="1" stroke-dasharray="4 3" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
         ]),
+    ...surroundingLabels,
     ...shapes,
     ...labels,
     ...dot,
