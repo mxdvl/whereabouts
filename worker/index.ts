@@ -4,8 +4,11 @@ import "temporal-polyfill/global";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm";
+import regular from "../fonts/IBMPlexSans-Regular.ttf";
+import bold from "../fonts/IBMPlexSans-Bold.ttf";
 import wardsText from "../data/wards.topojson";
 import manifest from "../data/postcodes/manifest.json" with { type: "json" };
+import { FONT_FAMILY } from "../src/fonts.ts";
 import { handle, type Deps } from "../src/http.ts";
 import type { PostcodeLookup } from "../src/postcode.ts";
 import { postcodesFrom } from "../src/postcodes.ts";
@@ -18,9 +21,10 @@ let wards: WardIndex | undefined;
 let postcodes: PostcodeLookup | undefined;
 let wasmReady: Promise<void> | undefined;
 
-/** No system fonts exist on Workers, so PNG maps have no text until a font is bundled (design-consistency issue). */
+/** No system fonts exist on Workers, so the bundled IBM Plex Sans is loaded explicitly. */
+const fonts = [regular, bold].map((buffer) => new Uint8Array(buffer));
 const rasterise: Rasterise = (svg) =>
-  new Resvg(svg, { fitTo: { mode: "width", value: 800 }, font: { loadSystemFonts: false, fontBuffers: [] } })
+  new Resvg(svg, { fitTo: { mode: "width", value: 800 }, font: { loadSystemFonts: false, fontBuffers: fonts, defaultFontFamily: FONT_FAMILY } })
     .render()
     .asPng();
 

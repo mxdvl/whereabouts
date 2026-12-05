@@ -41,3 +41,8 @@ checks that no `BT` postcode reaches any output.
 
 This summary records how we read the sources' own terms. Check the linked
 licences before relying on it for anything commercial.
+
+## Fonts
+
+Map text is set in [IBM Plex Sans](https://github.com/IBM/plex), bundled in
+`fonts/` under the SIL Open Font License 1.1 (see `fonts/OFL.txt`).

@@ -3,6 +3,8 @@
  * Pure and deterministic: the same input always gives the same bytes.
  */
 
+import { FONT_FAMILY } from "./fonts.ts";
+
 type Position = readonly number[];
 type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 
@@ -21,12 +23,13 @@ export type MapInput = Readonly<{
 const SIZE = 800;
 const MAP = { left: 24, top: 72, right: 776, bottom: 704 } as const;
 const STYLE = {
-  background: "#fbfaf7",
-  text: "#1d2733",
-  muted: "#5b6672",
-  neighbour: { fill: "#cfdae5", stroke: "#ffffff" },
-  focus: { fill: "#e4572e", stroke: "#7a2410" },
-  font: "Helvetica, Arial, sans-serif",
+  // mxdvl.com palette (light scheme, sRGB values of its lch() colours).
+  background: "#effcff", // clouds
+  text: "#002523", // earth
+  muted: "#3f6b6a",
+  neighbour: { fill: "#c9e8ef", stroke: "#effcff" }, // skies
+  focus: { fill: "#ff761a", stroke: "#002523" }, // glint
+  font: `'${FONT_FAMILY}', sans-serif`,
 } as const;
 
 const polygons = (outline: Outline): readonly (readonly (readonly Position[])[])[] =>
@@ -101,14 +104,14 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
 
   const labels = areas.map((area, i) => {
     const [e, nn] = labelPoint(area.outline);
-    const weight = i === areas.length - 1 ? "bold" : "normal";
+    const weight = i === areas.length - 1 ? 700 : 400;
     return `<text x="${n(x(e))}" y="${n(y(nn))}" text-anchor="middle" font-size="13" font-weight="${weight}" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${escape(area.name)}</text>`;
   });
 
   const dot = marker
     ? [
         `<circle cx="${n(x(marker.position[0]))}" cy="${n(y(marker.position[1]))}" r="6" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="2"/>`,
-        `<text x="${n(x(marker.position[0]))}" y="${n(y(marker.position[1]) - 12)}" text-anchor="middle" font-size="13" font-weight="bold" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${escape(marker.label)}</text>`,
+        `<text x="${n(x(marker.position[0]))}" y="${n(y(marker.position[1]) - 12)}" text-anchor="middle" font-size="13" font-weight="700" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${escape(marker.label)}</text>`,
       ]
     : [];
 
@@ -122,7 +125,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" font-family="${STYLE.font}">`,
     `<rect width="${SIZE}" height="${SIZE}" fill="${STYLE.background}"/>`,
-    `<text x="24" y="38" font-size="22" font-weight="bold" fill="${STYLE.text}">${escape(title)}</text>`,
+    `<text x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
     `<text x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
     ...shapes,
     ...labels,
