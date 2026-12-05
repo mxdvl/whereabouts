@@ -24,7 +24,15 @@ export type MapInput = Readonly<{
   focus: MapArea;
   neighbours: readonly MapArea[];
   attribution: readonly string[];
+  /**
+   * Other areas to draw as plain outlines behind the rest, given the part of the plane the
+   * map shows. Anything outside it is clipped, so returning a few too many is fine.
+   */
+  context?: (visible: Bounds) => readonly Outline[];
 }>;
+
+/** A rectangle in metres (BNG eastings and northings). */
+export type Bounds = Readonly<{ minE: number; minN: number; maxE: number; maxN: number }>;
 
 const SIZE = 800;
 const MAP = { left: 24, top: 72, right: 776, bottom: 704 } as const;
@@ -32,6 +40,7 @@ const STYLE = {
   background: PALETTE.clouds.hex,
   text: PALETTE.earth.hex,
   muted: PALETTE.muted.hex,
+  outline: PALETTE.skies.hex,
   neighbour: { fill: PALETTE.skies.hex, stroke: PALETTE.clouds.hex },
   focus: { fill: PALETTE.glint.hex, stroke: PALETTE.clouds.hex },
   font: `'${FONT_FAMILY}', sans-serif`,
@@ -46,7 +55,7 @@ const LABEL_PULL = 0.6;
 
 
 
-export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribution, marker }: MapInput): string {
+export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribution, marker, context }: MapInput): string {
   const areas = [...neighbours, focus]; // focus last, so it draws on top
   let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
   for (const { outline } of areas) {
@@ -65,6 +74,12 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
   const scale = Math.min((MAP.right - MAP.left) / (maxE - minE), (MAP.bottom - MAP.top) / (maxN - minN));
   const offsetX = MAP.left + ((MAP.right - MAP.left) - (maxE - minE) * scale) / 2;
   const offsetY = MAP.top + ((MAP.bottom - MAP.top) - (maxN - minN) * scale) / 2;
+  const visible: Bounds = {
+    minE: minE - (offsetX - MAP.left) / scale,
+    maxE: minE + (MAP.right - offsetX) / scale,
+    minN: maxN - (MAP.bottom - offsetY) / scale,
+    maxN: maxN + (offsetY - MAP.top) / scale,
+  };
   const x = (e: number) => offsetX + (e - minE) * scale;
   const y = (nn: number) => offsetY + (maxN - nn) * scale; // north is up
 
@@ -73,6 +88,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
       .flatMap((polygon) => polygon.map((ring) => `M${ring.map(([e, nn]) => `${n(x(e!))} ${n(y(nn!))}`).join("L")}Z`))
       .join("");
 
+  const surroundings = context === undefined ? [] : context(visible).map((outline) => path(outline));
   const shapes = areas.map((area, i) => {
     const style = i === areas.length - 1 ? STYLE.focus : STYLE.neighbour;
     const width = i === areas.length - 1 ? 3 : 1.2;
@@ -108,6 +124,12 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     `<rect width="${SIZE}" height="${SIZE}" fill="${STYLE.background}"/>`,
     `<text x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
     `<text x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
+    ...(surroundings.length === 0
+      ? []
+      : [
+          `<clipPath id="map"><rect x="${MAP.left}" y="${MAP.top}" width="${MAP.right - MAP.left}" height="${MAP.bottom - MAP.top}"/></clipPath>`,
+          `<g clip-path="url(#map)" fill="none" stroke="${STYLE.outline}" stroke-width="1" stroke-linejoin="round">${surroundings.map((d) => `<path d="${d}"/>`).join("")}</g>`,
+        ]),
     ...shapes,
     ...labels,
     ...dot,
