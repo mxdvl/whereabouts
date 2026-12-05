@@ -14,7 +14,7 @@ import type { WardIndex } from "./wards.ts";
 export type Deps = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup }>;
 
 const SECURITY = {
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
@@ -127,7 +127,7 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
       const canonical = canonicalSegment(postcode);
       if (param !== canonical) return redirect(`/postcodes/${canonical}${url.search}`, 308);
 
-      const answer = lookupPostcode(wards, postcodes, postcode, { svg: format === "html" });
+      const answer = lookupPostcode(wards, postcodes, postcode, { svg: format === "html", embedded: true });
       if (answer.structured.status !== "found") {
         return notFound(`${postcode} is not a live postcode in England or Wales.`, answer.structured);
       }
@@ -139,7 +139,7 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
       const code = WardCode.safeParse(input?.toUpperCase());
       if (!code.success) return notFound("That is not a ward code. They look like E05009374 (England) or W05000001 (Wales).");
       if (param !== code.data) return redirect(`/wards/${code.data}${url.search}`, 308);
-      const result = neighbouringWards(wards, code.data, undefined, { svg: format === "html" });
+      const result = neighbouringWards(wards, code.data, undefined, { svg: format === "html", embedded: true });
       if (result.structured.status !== "found") return notFound("No ward has that code. Only wards in England and Wales are covered.", result.structured);
       return format === "html" ? page(wardPage(result, provenance)) : json(result.structured);
     }

@@ -9,14 +9,18 @@
 import { toBng } from "./bng.ts";
 import { WardCode } from "./codes.ts";
 import { parsePostcode, postcodeParts, type Postcode, type PostcodeLookup } from "./postcode.ts";
-import { renderNeighbourMap } from "./render.ts";
+import { renderNeighbourMap, type MapArea } from "./render.ts";
 import type { Ward } from "./ward.ts";
-import type { WardIndex } from "./wards.ts";
+import type { Bounds, WardIndex } from "./wards.ts";
 
 export const MAX_CANDIDATES = 25;
 
 /** Rendering the map costs CPU; JSON callers pass `{ svg: false }`. */
-export type MapOptions = Readonly<{ svg?: boolean }>;
+export type MapOptions = Readonly<{
+  svg?: boolean;
+  /** The page shows the title and attribution itself, so the map leaves them out. */
+  embedded?: boolean;
+}>;
 
 export type WardOut = Readonly<{
   code: string;
@@ -78,10 +82,16 @@ export function findWard(index: WardIndex, query: string, authority?: string): W
   return { status: "found", ward: toWardOut(resolution.ward), ...wardProvenance(index) };
 }
 
+/** Every other ward that overlaps the part of the plane the map shows (the ward and its neighbours are drawn separately). */
+function surroundings(index: WardIndex, ward: Ward, visible: Bounds): readonly MapArea[] {
+  const drawn = new Set<string>([ward.code, ...ward.neighbours]);
+  return index.intersecting(visible).filter((other) => !drawn.has(other.code)).map((other) => ({ name: other.name, outline: index.outline(other.code).geometry }));
+}
+
 export type NeighbourResult = Readonly<{ structured: WardResult; svg?: string }>;
 
 /** A ward, its neighbours and the map of both. `svg` is present only when found and not opted out. */
-export function neighbouringWards(index: WardIndex, query: string, authority?: string, { svg: withSvg = true }: MapOptions = {}): NeighbourResult {
+export function neighbouringWards(index: WardIndex, query: string, authority?: string, { svg: withSvg = true, embedded = false }: MapOptions = {}): NeighbourResult {
   const resolution = resolve(index, query, authority);
   if (resolution.status !== "found") return { structured: unresolved(index, resolution) };
 
@@ -93,8 +103,10 @@ export function neighbouringWards(index: WardIndex, query: string, authority?: s
     title: `${focus.name}, ${focus.authority}`,
     subtitle: `${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"} · boundaries ${provenance.vintage}`,
     focus: { name: focus.name, outline: index.outline(ward.code).geometry },
-    neighbours: ward.neighbours.map((code) => ({ name: index.get(code)!.name, outline: index.outline(code).geometry })),
+    neighbours: ward.neighbours.map((code) => ({ name: index.get(code)!.name, outline: index.outline(code).geometry, href: `/wards/${code}` })),
     attribution: provenance.attribution,
+    context: (visible) => surroundings(index, ward, visible),
+    embedded,
   });
   return { structured: { status: "found", ward: focus, neighbours, ...provenance }, ...(svg === undefined ? {} : { svg }) };
 }
@@ -126,7 +138,7 @@ export const postcodeProvenance = (wards: WardIndex, postcodes: PostcodeLookup) 
 });
 
 /** Where is this postcode (any case or spacing)? */
-export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, input: string, { svg: withSvg = true }: MapOptions = {}): PostcodeAnswer {
+export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, input: string, { svg: withSvg = true, embedded = false }: MapOptions = {}): PostcodeAnswer {
   const provenance = postcodeProvenance(wards, postcodes);
   const postcode = parsePostcode(input);
   if (postcode === undefined) return { structured: { status: "invalid", ...provenance } };
@@ -154,9 +166,11 @@ export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, inpu
     title: postcode,
     subtitle: `${ward.name}, ${ward.ladName} · wards ${provenance.vintage.wards}, postcodes ${provenance.vintage.postcodes}`,
     focus: { name: ward.name, outline: wards.outline(ward.code).geometry },
-    neighbours: ward.neighbours.map((code) => ({ name: wards.get(code)!.name, outline: wards.outline(code).geometry })),
+    neighbours: ward.neighbours.map((code) => ({ name: wards.get(code)!.name, outline: wards.outline(code).geometry, href: `/wards/${code}` })),
     marker: { label: postcode, position: toBng(latitude, longitude) },
     attribution: provenance.attribution,
+    context: (visible) => surroundings(wards, ward, visible),
+    embedded,
   });
   return { structured, svg };
 }
