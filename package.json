@@ -9,6 +9,7 @@
   },
   "files": [
     "dist",
+    "fonts",
     "data/wards.topojson",
     "data/postcodes",
     "LICENSE",
