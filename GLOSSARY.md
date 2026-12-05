@@ -3,12 +3,16 @@
 Every term used in code, data and tool output, defined once. If a word here
 is used differently somewhere in the code, that is a bug in the code.
 
+Links go to the official source for a term. Where the glossary states a
+figure, the linked source is where it comes from.
+
 Scope today: **England and Wales**. Scotland and Northern Ireland are out of
 scope for now (see [Nation](#nation)).
 
 ## Places
 
 ### Postcode unit
+([ONS: postal geography](https://www.ons.gov.uk/methodology/geography/ukgeographies/postalgeography))
 A full postcode, e.g. `E9 5QT`. Always one unit per row in the postcode
 lookup. Written with a single space before the final three characters.
 
@@ -24,19 +28,28 @@ The part before the space, e.g. `E9`.
 The leading letters, e.g. `E`.
 
 ### Output Area (OA)
-The smallest geography used for the 2021 Census (the **OA21** vintage):
-roughly 100 to 600 residents. 188,880 in England and Wales. Each OA sits
-entirely inside one LSOA. OAs were built from postcode units, so **every
+([ONS: Census 2021 geographies](https://www.ons.gov.uk/methodology/geography/ukgeographies/censusgeographies/census2021geographies))
+The lowest level of geography for census statistics (the **OA21** vintage):
+40 to 250 households and 100 to 625 usually resident people, with
+exceptions such as large prisons. 188,880 in the ONS 2021 boundary layer for
+England and Wales. Each OA sits entirely inside one LSOA. For 2021 around
+200 OAs were realigned to ward boundaries, so most, but not all, OA edges
+coincide with ward edges. OAs were built from postcode units, so **every
 postcode unit belongs to exactly one OA**. This is verified in the pipeline,
 not assumed.
 
 ### LSOA (Lower layer Super Output Area)
-A group of OAs, roughly 1,000 to 3,000 residents.
+A group of OAs, usually four or five: 400 to 1,200 households and 1,000 to
+3,000 usually resident people
+([ONS](https://www.ons.gov.uk/methodology/geography/ukgeographies/censusgeographies/census2021geographies)).
 
 ### MSOA (Middle layer Super Output Area)
-A group of LSOAs, roughly 5,000 to 15,000 residents.
+A group of LSOAs, usually four or five: 2,000 to 6,000 households and 5,000
+to 15,000 usually resident people
+([ONS](https://www.ons.gov.uk/methodology/geography/ukgeographies/censusgeographies/census2021geographies)).
 
 ### Ward
+([ONS: administrative geography](https://www.ons.gov.uk/methodology/geography/ukgeographies/administrativegeography))
 An electoral area that elects councillors to a local authority. In some
 areas the official name is "electoral division"; we call them all wards.
 Each ward belongs to exactly one local authority district. Wards are
@@ -44,6 +57,7 @@ redrawn by boundary reviews, mostly taking effect in May, so a ward code
 only means something together with its [vintage](#vintage).
 
 ### Local authority district (LAD)
+([ONS: administrative geography](https://www.ons.gov.uk/methodology/geography/ukgeographies/administrativegeography))
 A tier of local government: district councils, unitary authorities,
 metropolitan districts and London boroughs. We use "LAD" for all of these,
 and keep the kind in the [GSS code](#gss-code) (`E06` unitary, `E07`
@@ -75,6 +89,8 @@ region). Parents come from published lookups, not from geometry.
 ## Identifiers and time
 
 ### GSS code
+([ONS: names, codes and lookups](https://www.ons.gov.uk/methodology/geography/geographicalproducts/namescodesandlookups),
+which links the GSS Coding and Naming Policy)
 The 9-character Government Statistical Service code, e.g. `E05013964`: one
 letter for the nation (`E`, `W`, `S`, `N`), two digits for the kind of
 geography, six digits for the instance. The only identifier we trust.
@@ -104,27 +120,35 @@ has a vintage.
 ## Boundary data (as published by ONS)
 
 ### Resolution codes
-How much a boundary was simplified before ONS published it. All four are
-clipped to the coastline unless stated.
+([ONS: digital boundaries](https://www.ons.gov.uk/methodology/geography/geographicalproducts/digitalboundaries))
+How much a boundary was simplified before ONS published it, and where the
+edge is drawn. These are ONS's own descriptions:
 
-| Code | Meaning | Detail |
+| Code | ONS description | Used here |
 | --- | --- | --- |
-| `BFC` | Full resolution, clipped | Largest files. Most vertices |
-| `BGC` | Generalised, clipped | About 20 m |
-| `BSC` | Super-generalised, clipped | About 200 m. **Not used**: it merges small urban areas |
-| `BUC` | Ultra-generalised, clipped | About 500 m. **Not used**, same reason |
-| `BFE` | Full resolution, extent of the realm | Includes tidal water. **Not used** |
+| `BFC` | Full resolution, clipped to the coastline (Mean High Water mark) | Yes, when no `BGC` exists for the vintage. Largest files |
+| `BFE` | Full resolution, extent of the realm (usually Mean Low Water) | No: includes tidal water |
+| `BGC` | Generalised (20 m), clipped to the coastline | Yes, preferred |
+| `BUC` | Ultra generalised (500 m), clipped to the coastline | No: merges small urban areas and creates false neighbours |
 
-We take the latest vintage, and at that vintage the coarsest of `BGC` then
-`BFC`. Our own [simplification](#simplification) runs afterwards.
+ONS's catalogue also holds `BSC` layers. The ONS boundary page does not
+describe them, so we do not use them.
+
+We take the latest vintage and, at that vintage, `BGC` if it exists,
+otherwise `BFC`. Our own [simplification](#simplification) runs afterwards.
+Boundary products are supplied under the
+[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)
+(see [Attribution](#attribution)).
 
 ### BNG (British National Grid, EPSG:27700)
+([EPSG:27700](https://epsg.io/27700))
 A flat coordinate system in metres, used for every boundary we store.
 Coordinates are `[easting, northing]` metres, not latitude and longitude.
 It gives uniform distances, and an SVG can draw it directly by flipping the
 y axis.
 
 ### NSPL (National Statistics Postcode Lookup)
+([Open Geography portal](https://geoportal.statistics.gov.uk/))
 An ONS table with one row per postcode unit giving the code of the OA,
 LSOA, MSOA, ward, LAD, region and nation it falls in. Published quarterly
 (February, May, August, November). It is our only source of "which
@@ -135,9 +159,19 @@ An NSPL row with no termination date (`doterm` empty). Terminated postcodes
 are dropped.
 
 ### Hosted table / FeatureServer
+([ArcGIS REST: query](https://developers.arcgis.com/rest/services-reference/enterprise/query-feature-service-layer/))
 How ONS exposes data: an ArcGIS web service, paged at 1,000–2,000 rows. For
 tables too large to page, ONS also offers a one-file CSV export through the
 ArcGIS Hub.
+
+### Attribution
+Everything we publish from ONS data must carry ONS's required statements
+([source](https://www.ons.gov.uk/methodology/geography/geographicalproducts/digitalboundaries)):
+
+> Source: Office for National Statistics licensed under the Open Government Licence v.3.0
+> Contains OS data © Crown copyright and database right [year]
+
+Built data records them, and rendered maps print them in their footer.
 
 ## Our derived data
 
@@ -162,12 +196,15 @@ because ONS publishes no region boundaries.
 ## Geometry formats
 
 ### GeoJSON
+([RFC 7946](https://datatracker.ietf.org/doc/html/rfc7946))
 Plain JSON features with coordinates. Our intermediate format, one feature
 per line.
 
 ### TopoJSON
-GeoJSON where each shared boundary is stored once as an [arc] and areas
-refer to arcs. Smaller than GeoJSON, and shared boundaries are exact, so
+([topojson/topojson](https://github.com/topojson/topojson),
+[specification](https://github.com/topojson/topojson-specification))
+An extension of GeoJSON that encodes topology: each shared boundary is
+stored once as an [arc] and areas refer to arcs. Smaller than GeoJSON, and shared boundaries are exact, so
 neighbours can be found without geometry tests.
 
 [arc]: #arc
@@ -178,11 +215,14 @@ areas. The unit that [simplification](#simplification) and
 [quantisation](#quantisation) act on.
 
 ### Quantisation
+([topojson-server](https://github.com/topojson/topojson-server),
+[topojson-client](https://github.com/topojson/topojson-client))
 Rounding every coordinate onto an integer grid, then storing arcs as
 differences between consecutive points. Our own step. The grid size is
 recorded in the output, so a build can be reproduced.
 
 ### Simplification
+([topojson-simplify](https://github.com/topojson/topojson-simplify))
 Removing points from arcs until the shape changes by less than a chosen
 tolerance (in BNG metres). Because arcs are shared, a boundary is
 simplified once for both neighbours, and no gaps appear.
