@@ -165,12 +165,10 @@ tables too large to page, ONS also offers a one-file CSV export through the
 ArcGIS Hub.
 
 ### Attribution
-Everything we publish from ONS data must carry ONS's required statements
-([source](https://www.ons.gov.uk/methodology/geography/geographicalproducts/digitalboundaries)):
-
-> Source: Office for National Statistics licensed under the Open Government Licence v.3.0
-> Contains OS data © Crown copyright and database right [year]
-
+Everything we publish from ONS data must carry ONS's required statements.
+Which statements apply to which data, and the licences for code and data,
+are in [NOTICE.md](NOTICE.md)
+([ONS licences](https://www.ons.gov.uk/methodology/geography/licences)).
 Built data records them, and rendered maps print them in their footer.
 
 ## Our derived data
