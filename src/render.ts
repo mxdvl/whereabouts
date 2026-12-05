@@ -23,11 +23,11 @@ export type MapInput = Readonly<{
 const SIZE = 800;
 const MAP = { left: 24, top: 72, right: 776, bottom: 704 } as const;
 const STYLE = {
-  // mxdvl.com palette (light scheme, sRGB values of its lch() colours).
-  background: "#effcff", // clouds
+  // mxdvl.com palette, light scheme: the sRGB fallbacks in its Layout.svelte (not the lch() values).
+  background: "#eefcff", // clouds
   text: "#002523", // earth
-  muted: "#3f6b6a",
-  neighbour: { fill: "#c9e8ef", stroke: "#effcff" }, // skies
+  muted: "#537070", // not on the site: 65% earth over 35% clouds
+  neighbour: { fill: "#c9e8ef", stroke: "#eefcff" }, // skies
   focus: { fill: "#ff761a", stroke: "#002523" }, // glint
   font: `'${FONT_FAMILY}', sans-serif`,
 } as const;
