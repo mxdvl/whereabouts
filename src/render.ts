@@ -77,28 +77,44 @@ function spansAt(rings: readonly (readonly Position[])[], y: number): readonly (
   return spans;
 }
 
+/** Distance from (px, py) to the nearest edge of any ring: how much room there is around a point. */
+function clearance(rings: readonly (readonly Position[])[], px: number, py: number): number {
+  let best = Infinity;
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
+      const dx = x1! - x0!, dy = y1! - y0!;
+      const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, ((px - x0!) * dx + (py - y0!) * dy) / (dx * dx + dy * dy)));
+      best = Math.min(best, Math.hypot(px - (x0! + t * dx), py - (y0! + t * dy)));
+    }
+  }
+  return best;
+}
+
 /**
- * Where to put a label. Start at the centroid of the largest outer ring, then at
- * that and a few heights above and below it, take the stretch of the area that
- * contains (or is nearest to) the centroid's easting, and centre in it. Of those
- * candidates the widest stretch wins, the nearest to the centroid on ties.
+ * Where to put a label. Start at the centroid of the largest outer ring. At that
+ * northing and at a few heights above and below it, take the stretch of the area
+ * that contains the centroid's easting and centre in it. Of those candidates the one
+ * with the most room all round (the farthest from any edge, so both sideways and
+ * up and down) wins, the nearest to the centroid on ties.
  */
 export function labelPoint(outline: Outline): readonly [number, number] {
   const largest = polygons(outline).reduce((a, b) =>
     Math.abs(ringCentroid(b[0]!).area) > Math.abs(ringCentroid(a[0]!).area) ? b : a,
   );
   const { x: cx, y: cy } = ringCentroid(largest[0]!);
-  let best: { width: number; x: number; y: number; offset: number } | undefined;
+  let best: { room: number; x: number; y: number } | undefined;
   for (const offset of LABEL_OFFSETS) {
     const y = cy + offset;
     const spans = spansAt(largest, y);
     if (spans.length === 0) continue;
     const distance = ([from, to]: readonly [number, number]) => (cx < from ? from - cx : cx > to ? cx - to : 0);
-    const [from, to] = spans.reduce((p, q) => (distance(q) < distance(p) ? q : p));
-    // Off the centroid's easting, only a stretch that really contains it is "the same place".
-    if (offset !== 0 && distance([from, to]) > 0) continue;
-    const width = to - from;
-    if (best === undefined || width > best.width) best = { width, x: (from + to) / 2, y, offset };
+    const span = spans.reduce((p, q) => (distance(q) < distance(p) ? q : p));
+    // Off the centroid's row, only a stretch that really contains its easting is "the same place".
+    if (offset !== 0 && distance(span) > 0) continue;
+    const x = (span[0] + span[1]) / 2;
+    const room = clearance(largest, x, y);
+    if (best === undefined || room > best.room) best = { room, x, y };
   }
   return best === undefined ? [cx, cy] : [best.x, best.y];
 }
