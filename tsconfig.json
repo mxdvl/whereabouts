@@ -23,10 +23,12 @@
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true
   },
   "include": [
     "src",
-    "pipeline"
+    "pipeline",
+    "worker"
   ]
 }

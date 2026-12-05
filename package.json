@@ -29,7 +29,9 @@
     "typecheck": "tsc --noEmit",
     "data": "node --max-old-space-size=8192 pipeline/cli.ts",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
-    "prepack": "pnpm run build"
+    "prepack": "pnpm run build",
+    "worker:dev": "wrangler dev",
+    "worker:deploy": "wrangler deploy"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

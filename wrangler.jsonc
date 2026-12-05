@@ -1,0 +1,13 @@
+{
+  "name": "whereabouts",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "routes": [{ "pattern": "whereabouts.mxdvl.com", "custom_domain": true }],
+  "build": { "command": "node worker/generate.ts" },
+  "rules": [
+    { "type": "Text", "globs": ["**/*.topojson"], "fallthrough": false },
+    { "type": "Data", "globs": ["**/*.br"], "fallthrough": false }
+  ]
+}
