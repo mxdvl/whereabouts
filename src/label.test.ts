@@ -106,9 +106,7 @@ test("context areas are dashed, faded and unlinked; their names show only where 
     ],
   });
   assert.match(svg, /stroke-dasharray="4 3"/);
-  assert.match(svg, /<clipPath id="map">/);
   assert.match(svg, />Near</);
   assert.doesNotMatch(svg, /Far away/);
-  assert.match(svg, /<clipPath id="map"><rect [^>]*height="728"/); // 800 - 72: down to the canvas edge
   assert.doesNotMatch(svg, /ignored/);
 });

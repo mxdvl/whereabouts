@@ -26,7 +26,7 @@ export type MapInput = Readonly<{
   attribution: readonly string[];
   /**
    * Other areas to draw behind the rest as faded, dashed outlines with faded names (not links; `href` is ignored), given the part of the plane the
-   * map shows. Anything outside it is clipped, so returning a few too many is fine.
+   * map shows. Anything outside the canvas is cut off by the SVG itself, so returning a few too many is fine.
    */
   context?: (visible: Bounds) => readonly MapArea[];
 }>;
@@ -73,11 +73,12 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
   const scale = Math.min((MAP.right - MAP.left) / (maxE - minE), (MAP.bottom - MAP.top) / (maxN - minN));
   const offsetX = MAP.left + ((MAP.right - MAP.left) - (maxE - minE) * scale) / 2;
   const offsetY = MAP.top + ((MAP.bottom - MAP.top) - (maxN - minN) * scale) / 2;
+  // Context outlines cover the whole canvas, under the header and footer too.
   const visible: Bounds = {
-    minE: minE - (offsetX - MAP.left) / scale,
-    maxE: minE + (MAP.right - offsetX) / scale,
-    minN: maxN - (SIZE - offsetY) / scale, // outlines run on under the footer, to the canvas edge
-    maxN: maxN + (offsetY - MAP.top) / scale,
+    minE: minE - offsetX / scale,
+    maxE: minE + (SIZE - offsetX) / scale,
+    minN: maxN - (SIZE - offsetY) / scale,
+    maxN: maxN + offsetY / scale,
   };
   const x = (e: number) => offsetX + (e - minE) * scale;
   const y = (nn: number) => offsetY + (maxN - nn) * scale; // north is up
@@ -129,14 +130,13 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" font-family="${STYLE.font}">`,
     `<rect width="${SIZE}" height="${SIZE}" fill="${STYLE.background}"/>`,
-    `<text x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
-    `<text x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
     ...(surroundings.length === 0
       ? []
       : [
-          `<clipPath id="map"><rect x="${MAP.left}" y="${MAP.top}" width="${MAP.right - MAP.left}" height="${SIZE - MAP.top}"/></clipPath>`,
-          `<g clip-path="url(#map)" fill="none" stroke="${STYLE.muted}" stroke-opacity="0.5" stroke-width="1" stroke-dasharray="4 3" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
+          `<g fill="none" stroke="${STYLE.muted}" stroke-opacity="0.5" stroke-width="1" stroke-dasharray="4 3" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
         ]),
+    `<text x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
+    `<text x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
     ...surroundingLabels,
     ...shapes,
     ...labels,
