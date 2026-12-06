@@ -244,7 +244,7 @@ export function createServer({ wards: index, postcodes, rasterise, baseUrl = BAS
         authorities: level("authority").length,
       };
       const text = [
-        `${here.level[0]!.toUpperCase()}${here.level.slice(1)} ${here.code}: ${counts.postcodes} postcodes, ${counts.children} ${links.down[0]?.level ?? "children"}s${counts.wards === undefined ? "" : `, ${counts.wards} wards`}, ${counts.authorities} local authorities.`,
+        `${here.level[0]!.toUpperCase()}${here.level.slice(1)} ${here.code}: ${counts.postcodes} postcodes${here.level === "sector" ? "" : `, ${counts.children} ${links.down[0]?.level ?? "child"}s`}${counts.wards === undefined ? "" : `, ${counts.wards} wards`}, ${counts.authorities} local authorities.`,
         `Page: ${urlFor(baseUrl, here)}`,
         ...(authoritiesIn.length === 0 ? [] : [`Authorities: ${authoritiesIn.slice(0, 10).map((a) => `${a.name} ${a.url}`).join("; ")}`]),
         "",
