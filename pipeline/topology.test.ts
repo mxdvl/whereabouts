@@ -28,7 +28,7 @@ const WARDS = [
 ];
 
 test("neighbours share a boundary, not just a corner", () => {
-  const built = buildWardTopology(WARDS, { minWeight: 0, quantization: 1e4 });
+  const built = buildWardTopology(WARDS, [], { tiers: [0], quantization: 1e4 });
   const islands = checkWardTopology(built, WARDS.length);
   const neighbours = Object.fromEntries(
     // @ts-expect-error: reading our own stored shape
@@ -44,6 +44,6 @@ test("neighbours share a boundary, not just a corner", () => {
 });
 
 test("the checks catch a missing ward", () => {
-  const built = buildWardTopology(WARDS, { minWeight: 0, quantization: 1e4 });
+  const built = buildWardTopology(WARDS, [], { tiers: [0], quantization: 1e4 });
   throws(() => checkWardTopology(built, WARDS.length + 1), /expected 5 wards, built 4/);
 });

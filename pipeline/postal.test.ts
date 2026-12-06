@@ -2,7 +2,7 @@ import { deepEqual, equal, throws } from "node:assert/strict";
 import { test } from "node:test";
 import type { Feature } from "./geo.ts";
 import { areaOf, checkPostal, dissolvePostal, majoritySectors, POSTAL_LEVELS, simplifiedPostal } from "./postal.ts";
-import { area } from "./outlines.ts";
+import { area } from "./geometry.ts";
 
 /** A 10 m square Output Area at column `x`, row `y` of a grid. */
 const oa = (code: string, x: number, y: number): Feature => ({
