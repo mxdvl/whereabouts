@@ -135,12 +135,14 @@ export function landingPage(origin: string, provenance: Provenance): Html {
     "Electoral wards, neighbouring wards and postcodes for England and Wales, with maps.",
     html`<h1>Whereabouts</h1>
 <p>Consistent, structured answers and maps about UK geography (England and Wales so far): which ward a postcode is in, and which wards border which. The same data is available to people here and to AI assistants over MCP.</p>
+<h2>Browse</h2>
+<p>Start from the <a href="/nations">nations</a> (England, Wales) or the <a href="/areas">postcode areas</a>. Every page links up, down, across and between the two hierarchies.</p>
 <h2>Try it</h2>
 <ul>${EXAMPLES.map((e) => html`<li><a href="${e.path}">${e.label}</a>: ${e.note}</li>`)}</ul>
 <p>Every page also answers scripts. Ask for JSON with an <code>Accept</code> header:</p>
 <pre tabindex="0"><code>${jsonExample(origin)}</code></pre>
 <h2>Connect an MCP client</h2>
-<p>Streamable HTTP endpoint: <code>${origin}/mcp</code>. Tools: <code>find_postcode</code>, <code>find_ward</code>, <code>neighbouring_wards</code>.</p>
+<p>Streamable HTTP endpoint: <code>${origin}/mcp</code>. Tools: <code>find_postcode</code>, <code>postcode_area</code>, <code>find_ward</code>, <code>neighbouring_wards</code>.</p>
 <pre tabindex="0"><code>${config}</code></pre>
 `,
     provenance,

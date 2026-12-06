@@ -74,7 +74,7 @@ Scripts get JSON from the same URLs:
   ${jsonExample(origin)}
 
 MCP endpoint (streamable HTTP): ${origin}/mcp
-Tools: find_postcode, find_ward, neighbouring_wards
+Tools: find_postcode, postcode_area, find_ward, neighbouring_wards
 Source and licence: https://github.com/mxdvl/whereabouts
 
 ${provenance.attribution.join("\n")}
