@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import type { PostcodeLookup } from "./postcode.ts";
+import { parseOutlines, type Outlines } from "./outlines.ts";
 import { postcodesFrom, type ReadArea } from "./postcodes.ts";
 import { parseWards, type WardIndex } from "./wards.ts";
 
@@ -29,4 +30,12 @@ let loaded: WardIndex | undefined;
 /** Load and parse the built ward data once. */
 export function loadWards(): WardIndex {
   return (loaded ??= parseWards(JSON.parse(readFileSync(wardsFile(), "utf8"))));
+}
+
+let outlines: Outlines | undefined;
+
+/** Load the dissolved authority, region and nation outlines once. */
+export function loadOutlines(): Outlines {
+  const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../data/outlines/${name}.topojson`, import.meta.url), "utf8"));
+  return (outlines ??= parseOutlines({ nations: read("nations"), regions: read("regions"), authorities: read("authorities") }));
 }
