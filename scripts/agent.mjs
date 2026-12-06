@@ -9,7 +9,8 @@
 //
 // Limits: at most AGENT_MAX agents run at once (default 2; the rest wait as "queued"), because several
 // at once plus the main session can exceed the account's rate limit (HTTP 429). A job that hits a rate
-// limit backs off and RESUMES (up to 6 attempts) instead of dying.
+// limit or loses its network connection (a sleeping laptop does that) backs off and RESUMES (up to 6
+// attempts) instead of dying, and macOS is kept awake while agents run (caffeinate).
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -27,7 +28,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const age = (iso) => { const s = Math.round((Date.now() - Date.parse(iso)) / 1000); return s < 90 ? `${s}s` : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`; };
 const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
-export const isRateLimit = (text) => /\b429\b|rate.?limit|overloaded|\b529\b/i.test(text);
+export const isRetryable = (text) => /\b429\b|rate.?limit|overloaded|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|socket hang up|fetch failed|\bterminated\b|(?:HTTP|status)[ :]+5\d\d/i.test(text);
 const dollars = (n) => `$${n.toFixed(n < 1 ? 3 : 2)}`;
 const NO_USAGE = { turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, attempts: 0 };
 
@@ -58,12 +59,15 @@ function attempt(dir, meta, agent, task, usage) {
     if (agent.prompt) { writeFileSync(join(dir, "prompt.md"), agent.prompt); args.push("--append-system-prompt", join(dir, "prompt.md")); }
     args.push(`Task: ${task}`);
     const err = openSync(join(dir, "err.log"), "a");
-    const child = spawn("pi", args, { cwd: meta.cwd, stdio: ["ignore", "pipe", err] });
+    // caffeinate -is: no idle sleep, and no system sleep on AC power, for as long as pi runs (macOS).
+    const [command, ...commandArgs] = process.platform === "darwin" ? ["caffeinate", "-is", "pi", ...args] : ["pi", ...args];
+    const child = spawn(command, commandArgs, { cwd: meta.cwd, stdio: ["ignore", "pipe", err] });
     let buffer = "", text = "", errorMessage = "";
     const onLine = (line) => {
       if (!line.trim()) return;
       appendFileSync(join(dir, "events.jsonl"), line + "\n");
       let event; try { event = JSON.parse(line); } catch { return; }
+      if (event.type === "auto_retry_end" && event.success === false) errorMessage = event.finalError ?? "retries exhausted";
       const m = event.type === "message_end" ? event.message : undefined;
       if (m?.role !== "assistant") return;
       usage.turns++; usage.input += m.usage?.input ?? 0; usage.output += m.usage?.output ?? 0;
@@ -71,7 +75,7 @@ function attempt(dir, meta, agent, task, usage) {
       usage.model ??= m.model;
       const t = (m.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
       if (t) text = t;
-      errorMessage = m.stopReason === "error" ? (m.errorMessage ?? "error") : "";
+      if (m.stopReason === "error") errorMessage = m.errorMessage ?? "error";
       writeFileSync(join(dir, "usage.json"), JSON.stringify(usage));
     };
     child.stdout.on("data", (chunk) => { buffer += chunk; const lines = buffer.split("\n"); buffer = lines.pop() ?? ""; lines.forEach(onLine); });
@@ -97,8 +101,8 @@ async function run(id) {
     if (!failed) { code = 0; break; }
     const stderr = existsSync(join(dir, "err.log")) ? read(join(dir, "err.log")).slice(-2000) : "";
     code = result.code || 1;
-    if (!isRateLimit(`${result.errorMessage}\n${stderr}`) || n === MAX_ATTEMPTS) break;
-    await sleep(Math.min(60_000 * 2 ** (n - 1), 600_000)); // 1, 2, 4, 8, 10 minutes
+    if (!isRetryable(`${result.errorMessage}\n${stderr}`) || n === MAX_ATTEMPTS) break;
+    await sleep(Math.min(30_000 * 2 ** (n - 1), 600_000)); // 30s, 1, 2, 4, 8, 10 minutes
   }
   writeFileSync(join(dir, "usage.json"), JSON.stringify(usage));
   writeFileSync(join(dir, "exit"), String(code));
