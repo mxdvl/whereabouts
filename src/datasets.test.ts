@@ -36,7 +36,7 @@ test("a dataset parses to Temporal values and encodes back unchanged", () => {
   const dataset = Dataset.parse(record);
   assertEquals(dataset.vintage.toString(), "2021-03-21");
   assertEquals(dataset.lookupVintage?.toString(), "2026-05");
-  assertEquals(dataset.fetchedAt.epochMilliseconds, Date.parse("2026-12-05T10:00:00Z"));
+  assertEquals(dataset.fetchedAt.toString(), "2026-12-05T10:00:00Z");
   assertEquals(encodeDataset(dataset).fetchedAt, "2026-12-05T10:00:00Z");
   assertEquals(JSON.parse(JSON.stringify(encodeDataset(dataset))), record);
 });
@@ -62,7 +62,7 @@ test("ids and keys have a fixed shape", () => {
 
 test("the indicator store allows null (no data) but not negatives or ragged columns", () => {
   const ok = { dataset: "demo", codes: ["E05009374", "E05009289"], columns: { residents: [12310, null] } };
-  assertEquals(IndicatorStore.parse(ok).columns.residents, [12310, null]);
+  assertEquals(Object.values(IndicatorStore.parse(ok).columns), [[12310, null]]);
   throws(() => IndicatorStore.parse({ ...ok, columns: { residents: [-1, null] } }));
   throws(() => IndicatorStore.parse({ ...ok, columns: { residents: [1] } }), /1 values for 2 areas/);
   throws(() => IndicatorStore.parse({ ...ok, codes: ["E05009374", "E05009374"] }), /duplicate/);
