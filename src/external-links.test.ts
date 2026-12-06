@@ -1,5 +1,6 @@
 import { deepEqual as assertEquals, ok } from "node:assert/strict";
 import { test } from "node:test";
+import { WardCode } from "./codes.ts";
 import { bodyProblem, externalLinksFor, NOT_OFFERED, omittedLinks, Place } from "./external-links.ts";
 import { GeographyVintage, NOMIS_WARD_VINTAGE, WARD_VINTAGES } from "./vintage.ts";
 import { type WardHistory, wardHistoryFrom, WardHistoryFile } from "./ward-history.ts";
@@ -8,6 +9,8 @@ const ward = (code: string) => Place.parse({ level: "ward", code });
 const authority = Place.parse({ level: "authority", code: "E09000012", name: "Hackney" });
 const nation = Place.parse({ level: "nation", code: "E92000001" });
 
+const WickCode = WardCode.parse("E05009374");
+const InceCode = WardCode.parse("E05015000");
 const HACKNEY_WICK = ward("E05009374");
 const INCE = ward("E05015000");
 
@@ -134,10 +137,10 @@ const file = WardHistoryFile.decode({
 test("a ward history file answers existsIn, with unknown vintages as undefined", () => {
   const real = wardHistoryFrom(file);
   const v = GeographyVintage.decode;
-  assertEquals(real.existsIn(HACKNEY_WICK.code, v("2022-12")), true);
-  assertEquals(real.existsIn(INCE.code, v("2022-12")), false);
-  assertEquals(real.existsIn(INCE.code, v("2026-12")), true);
-  assertEquals(real.existsIn(INCE.code, v("2024-05")), undefined);
+  assertEquals(real.existsIn(WickCode, v("2022-12")), true);
+  assertEquals(real.existsIn(InceCode, v("2022-12")), false);
+  assertEquals(real.existsIn(InceCode, v("2026-12")), true);
+  assertEquals(real.existsIn(InceCode, v("2024-05")), undefined);
   assertEquals(services(externalLinksFor(HACKNEY_WICK, real)).includes("nomis-data"), true);
   assertEquals(services(externalLinksFor(INCE, real)).includes("nomis-data"), false);
 });
