@@ -28,16 +28,16 @@ test("paths use plural nouns and hyphenated codes", () => {
 test("Hackney Wick sits in Hackney, London, England, and its postcodes in E9 and E15", () => {
   const ward = at("ward", "E05009374");
   deepEqual(ancestors(geo, ward).map((p) => p.name), ["England", "London", "Hackney"]);
-  const { also } = linksFor(geo, ward).links;
-  ok(also.some((l) => l.path === "/districts/E9" && (l.count ?? 0) > 0));
-  ok(also.some((l) => l.path === "/sectors/E9-5"));
+  const { contains } = linksFor(geo, ward).links;
+  ok(contains.districts?.some((l) => l.path === "/districts/E9" && (l.count ?? 0) > 0));
+  ok(contains.sectors?.some((l) => l.path === "/sectors/E9-5"));
 });
 
 test("Wales is its own nation, with authorities directly below", () => {
   const wales = nations(geo).find((n) => n.name === "Wales")!;
-  const { down } = linksFor(geo, wales).links;
+  const down = linksFor(geo, wales).links.contains.authorities!;
   equal(down.length, 22);
-  ok(down.every((l) => l.level === "authority"));
+  deepEqual(Object.keys(linksFor(geo, wales).links.contains), ["authorities"]);
   deepEqual(ancestors(geo, down[0]!).map((p) => p.name), ["Wales"]);
 });
 
@@ -48,7 +48,7 @@ test("every ward resolves to an authority, a region or nation, and a nation", ()
   }
 });
 
-test("up and down agree, and neighbours are mutual, at every level that has them", () => {
+test("parents and contains agree, and neighbours are mutual, at every level that has them", () => {
   const places: Place[] = [...nations(geo), ...areas(geo)];
   const seen = new Set<string>();
   const queue = [...places];
@@ -57,25 +57,27 @@ test("up and down agree, and neighbours are mutual, at every level that has them
     if (seen.has(current.path)) continue;
     seen.add(current.path);
     const { links } = linksFor(geo, current);
-    for (const child of links.down) {
-      ok(linksFor(geo, child).links.up.some((l) => l.path === current.path), `${child.path} has no up to ${current.path}`);
+    for (const child of Object.values(links.contains).flat()) {
       if (child.level !== "postcode" && child.level !== "ward") queue.push(child);
+      const back = linksFor(geo, child).links.parents[current.level];
+      // Natural children name this place as the parent of their level; overlaps (a ward's districts) need not.
+      if (back !== undefined) equal(back.path, current.path, `${child.path} has ${current.path} as ${current.level}`);
     }
-    for (const next of links.across) {
-      ok(linksFor(geo, next).links.across.some((l) => l.path === current.path), `${next.path} is not mutual with ${current.path}`);
+    for (const next of Object.values(links.neighbours).flat()) {
+      ok(Object.values(linksFor(geo, next).links.neighbours).flat().some((l) => l.path === current.path), `${next.path} is not mutual with ${current.path}`);
     }
   }
   ok(seen.size > 1000);
 });
 
 test("authority neighbours cross a boundary and are mutual", () => {
-  const hackney = linksFor(geo, at("authority", "E09000012")).links.across.map((l) => l.name);
+  const hackney = linksFor(geo, at("authority", "E09000012")).links.neighbours.authorities!.map((l) => l.name);
   ok(hackney.includes("Tower Hamlets") && hackney.includes("Haringey"));
 });
 
 test("a sector lists its postcodes, capped", () => {
   const sector = at("sector", "E9 5");
   const set = linksFor(geo, sector);
-  equal(set.downTotal, postcodesIn(geo, sector).length);
-  ok(set.links.down.length <= set.downTotal);
+  equal(set.postcodesTotal, postcodesIn(geo, sector).length);
+  ok(set.links.contains.postcodes!.length <= set.postcodesTotal!);
 });

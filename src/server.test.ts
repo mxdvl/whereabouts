@@ -106,7 +106,7 @@ test("postcode_area: any case or spacing, with page URLs for every place mention
   const district = await call(client, "postcode_area", { code: "e9" });
   equal(district.structuredContent.level, "district");
   ok(district.structuredContent.authorities.some((a: { url: string }) => a.url === "https://whereabouts.mxdvl.com/authorities/E09000012"));
-  ok(district.structuredContent.links.down.length <= 50);
+  ok((district.structuredContent.links.contains.postcodes?.length ?? 0) <= 50);
   equal((await call(client, "postcode_area", { code: "nonsense!" })).structuredContent.status, "invalid");
   equal((await call(client, "postcode_area", { code: "ZZ99" })).structuredContent.status, "notFound");
 });

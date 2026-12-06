@@ -72,8 +72,6 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
 dt { color: var(--muted); }
 dd { margin: 0; }
 pre { overflow-x: auto; padding: 1rem; background: var(--surface); border: 1px solid var(--border); }
-nav[aria-label=Breadcrumb] ol { list-style: none; display: flex; flex-wrap: wrap; gap: 0 .5rem; margin: 0; padding: 0; font-size: .875rem; }
-nav[aria-label=Breadcrumb] li[aria-current] { color: var(--muted); }
 h2 { margin-top: 1.5rem; }
 h3 { margin: 1rem 0 .25rem; font-size: 1rem; color: var(--muted); }
 footer { color: var(--muted); font-size: .875rem; border-top: 1px solid var(--border); }
@@ -136,7 +134,7 @@ export function landingPage(origin: string, provenance: Provenance): Html {
     html`<h1>Whereabouts</h1>
 <p>Consistent, structured answers and maps about UK geography (England and Wales so far): which ward a postcode is in, and which wards border which. The same data is available to people here and to AI assistants over MCP.</p>
 <h2>Browse</h2>
-<p>Start from the <a href="/nations">nations</a> (England, Wales) or the <a href="/areas">postcode areas</a>. Every page links up, down, across and between the two hierarchies.</p>
+<p>Start from the <a href="/nations">nations</a> (England, Wales) or the <a href="/areas">postcode areas</a>. Every page names the places it sits in, the places it holds and its neighbours, each a link.</p>
 <h2>Try it</h2>
 <ul>${EXAMPLES.map((e) => html`<li><a href="${e.path}">${e.label}</a>: ${e.note}</li>`)}</ul>
 <p>Every page also answers scripts. Ask for JSON with an <code>Accept</code> header:</p>
@@ -153,28 +151,19 @@ export function notFoundPage(message: string, provenance: Provenance, heading = 
   return layout(`${heading} · whereabouts`, message, html`<h1>${heading}</h1><p>${message}</p><p><a href="/">Back to the start</a></p>`, provenance);
 }
 
-/** Breadcrumb above the heading and link sections below, built by the caller from the place model. */
-export type Navigation = Readonly<{ crumbs: Html; sections: Html }>;
+/** The details table and link sections, built by the caller from the place model. */
+export type Navigation = Readonly<{ details: Html; sections: Html }>;
 
 export function postcodePage(answer: PostcodeAnswer, provenance: Provenance, nav?: Navigation): Html {
   const r = answer.structured;
   if (r.status !== "found") throw new Error("postcodePage needs a found postcode");
-  const { postcode, ward, wardCode, location, links } = r;
+  const { postcode, ward } = r;
   return layout(
     `${postcode} · whereabouts`,
     ward ? `${postcode} is in ${ward.name} ward, ${ward.authority}.` : `Where ${postcode} is.`,
-    html`${nav?.crumbs}<h1>${postcode}</h1>
+    html`<h1>${postcode}</h1>
 ${answer.svg === undefined ? "" : figure(answer.svg, `Map of ${ward?.name ?? postcode} ward and its neighbouring wards, with ${postcode} marked`)}
-${ward ? html`<p>The neighbouring wards are listed on the <a href="/wards/${ward.code}">${ward.name} ward page</a>.</p>` : ""}
-<dl>
-<dt>Ward</dt><dd>${ward ? wardLink(ward) : `${wardCode} (no boundary in our data)`}</dd>
-<dt>Authority</dt><dd>${ward?.authority ?? "unknown"}</dd>
-<dt>Sector</dt><dd>${r.sector}</dd>
-<dt>District</dt><dd>${r.district}</dd>
-<dt>Area</dt><dd>${r.area}</dd>
-<dt>Location</dt><dd>${location.latitude}, ${location.longitude}</dd>
-<dt>Links</dt><dd><a href="${links.findThatPostcode}">findthatpostcode</a> · <a href="${links.openStreetMap}">OpenStreetMap</a></dd>
-</dl>
+${nav?.details}
 ${nav?.sections}`,
     provenance,
   );
@@ -187,15 +176,9 @@ export function wardPage(result: NeighbourResult, provenance: Provenance, nav?: 
   return layout(
     `${ward.name}, ${ward.authority} · whereabouts`,
     `${ward.name} ward in ${ward.authority} and its ${neighbours.length} neighbouring wards.`,
-    html`${nav?.crumbs}<h1>${ward.name}</h1>
+    html`<h1>${ward.name}</h1>
 ${result.svg === undefined ? "" : figure(result.svg, `Map of ${ward.name} ward and its ${neighbours.length} neighbouring wards`)}
-<dl>
-<dt>Code</dt><dd>${ward.code}</dd>
-${ward.nameCy === undefined ? "" : html`<dt>Welsh name</dt><dd>${ward.nameCy}</dd>`}
-<dt>Authority</dt><dd>${ward.authority} (${ward.authorityCode})</dd>
-</dl>
-<h2>Next to (${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"})</h2>
-${neighbours.length === 0 ? html`<p>No neighbouring wards in the boundary data (for example an island).</p>` : wardList(neighbours)}
+${nav?.details}
 ${nav?.sections}`,
     provenance,
   );

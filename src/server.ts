@@ -214,7 +214,7 @@ export function createServer({ wards: index, postcodes, rasterise, baseUrl = BAS
         counts: z.object({ postcodes: z.number(), children: z.number(), wards: z.number().optional(), authorities: z.number() }).optional(),
         wards: z.array(LinkShape).optional().describe(`Wards its postcodes fall in with postcode counts (first ${MAX_LISTED})`),
         authorities: z.array(LinkShape).optional(),
-        links: z.object({ up: z.array(LinkShape), down: z.array(LinkShape), across: z.array(LinkShape), also: z.array(LinkShape) }).optional().describe(`down is capped at ${MAX_LISTED}; counts.children is the total`),
+        links: z.object({ parents: z.record(z.string(), LinkShape), contains: z.record(z.string(), z.array(LinkShape)), neighbours: z.record(z.string(), z.array(LinkShape)) }).optional().describe(`parents by level, contains by plural level (each list capped at ${MAX_LISTED}; counts.children is the total), neighbours by plural level`),
         vintage: z.object({ wards: z.string(), postcodes: z.string() }),
         attribution: z.array(z.string()),
       },
@@ -231,20 +231,21 @@ export function createServer({ wards: index, postcodes, rasterise, baseUrl = BAS
       if (here === undefined || here.level === "postcode") {
         return { content: [{ type: "text", text: `No postcode ${typed.level} "${code}" in England or Wales.` }], structuredContent: { status: "notFound", ...provenance } };
       }
-      const { links, downTotal } = linksFor(geo, here);
-      const level = (l: string) => links.also.filter((x) => x.level === l);
-      const cap = <T>(list: readonly T[]) => list.slice(0, MAX_LISTED);
-      const out = linksOut(baseUrl, { ...links, down: cap(links.down), also: [] });
-      const wardsIn = linksOut(baseUrl, { up: [], down: cap(level("ward")), across: [], also: [] }).down;
-      const authoritiesIn = linksOut(baseUrl, { up: [], down: cap(level("authority")), across: [], also: [] }).down;
+      const { links, postcodesTotal } = linksFor(geo, here);
+      const cap = <T>(list: readonly T[] | undefined) => (list ?? []).slice(0, MAX_LISTED);
+      const capped = Object.fromEntries(Object.entries(links.contains).map(([key, list]) => [key, cap(list)]));
+      const out = linksOut(baseUrl, { ...links, contains: capped });
+      const wardsIn = out.contains.wards ?? [];
+      const authoritiesIn = out.contains.authorities ?? [];
+      const childKey = here.level === "area" ? "districts" : here.level === "district" ? "sectors" : "postcodes";
       const counts = {
         postcodes: postcodesIn(geo, here).length,
-        children: downTotal,
-        ...(here.level === "area" ? {} : { wards: level("ward").length }),
-        authorities: level("authority").length,
+        children: postcodesTotal ?? links.contains[childKey]?.length ?? 0,
+        ...(here.level === "area" ? {} : { wards: links.contains.wards?.length ?? 0 }),
+        authorities: links.contains.authorities?.length ?? 0,
       };
       const text = [
-        `${here.level[0]!.toUpperCase()}${here.level.slice(1)} ${here.code}: ${counts.postcodes} postcodes${here.level === "sector" ? "" : `, ${counts.children} ${links.down[0]?.level ?? "child"}s`}${counts.wards === undefined ? "" : `, ${counts.wards} wards`}, ${counts.authorities} local authorities.`,
+        `${here.level[0]!.toUpperCase()}${here.level.slice(1)} ${here.code}: ${counts.postcodes} postcodes${here.level === "sector" ? "" : `, ${counts.children} ${childKey}`}${counts.wards === undefined ? "" : `, ${counts.wards} wards`}, ${counts.authorities} local authorities.`,
         `Page: ${urlFor(baseUrl, here)}`,
         ...(authoritiesIn.length === 0 ? [] : [`Authorities: ${authoritiesIn.slice(0, 10).map((a) => `${a.name} ${a.url}`).join("; ")}`]),
         "",

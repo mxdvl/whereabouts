@@ -6,9 +6,11 @@
  * Two hierarchies meet at the ward and the postcode:
  *   administrative: nation > region > authority > ward   (Wales: nation > authority)
  *   postal:         area > district > sector > postcode
- * Parents (`up`) and children (`down`) stay inside one hierarchy, so a breadcrumb
- * is just the chain of first parents. `across` is a neighbour at the same level.
- * `also` crosses between hierarchies (a postcode's ward, a ward's sectors).
+ * Relations are named by what they are, never a generic bucket:
+ *   parents:    the places this one sits in, keyed by level (a postcode has all seven)
+ *   contains:   the places it holds or whose postcodes it overlaps, keyed by plural level
+ *   neighbours: the same kind of place next to it (wards, authorities)
+ * The breadcrumb is the chain of first parents within one hierarchy.
  *
  * No I/O and no `node:*`, so it runs on Workers.
  */
@@ -29,12 +31,25 @@ export type Place = Readonly<{ level: Level; code: string; name: string; path: s
 export type Link = Place & Readonly<{ count?: number; unit?: Unit }>;
 export type Unit = "postcodes" | "wards" | "authorities" | "regions" | "districts" | "sectors";
 
+export type Plural = "nations" | "regions" | "authorities" | "wards" | "areas" | "districts" | "sectors" | "postcodes";
+
+/** `parents` by the level of the parent; `contains` by the plural level of the children; `neighbours` likewise. */
 export type Links = Readonly<{
-  up: readonly Link[];
-  down: readonly Link[];
-  across: readonly Link[];
-  also: readonly Link[];
+  parents: Readonly<Partial<Record<Level, Link>>>;
+  contains: Readonly<Partial<Record<Plural, readonly Link[]>>>;
+  neighbours: Readonly<Partial<Record<"wards" | "authorities", readonly Link[]>>>;
 }>;
+
+export const PLURAL_OF: Readonly<Record<Level, Plural>> = {
+  nation: "nations", region: "regions", authority: "authorities", ward: "wards", area: "areas", district: "districts", sector: "sectors", postcode: "postcodes",
+};
+
+/** Every link in a set, in a stable order: parents, then what it contains, then neighbours. */
+export const allLinks = ({ parents, contains, neighbours }: Links): readonly Link[] => [
+  ...Object.values(parents),
+  ...Object.values(contains).flat(),
+  ...Object.values(neighbours).flat(),
+];
 
 /** Lists of postcodes are capped; a sector has up to a few hundred. */
 export const MAX_POSTCODES = 300;
@@ -231,9 +246,25 @@ export function postcodesIn(geo: Geography, target: Place): readonly PostcodeRec
 
 // --- the single source of links ---
 
-export type LinkSet = Readonly<{ links: Links; /** How many children there are in all, when `links.down` was capped. */ downTotal: number }>;
+/** `postcodesTotal` is how many postcodes there are in all, when `contains.postcodes` was capped. */
+export type LinkSet = Readonly<{ links: Links; postcodesTotal?: number }>;
 
-const EMPTY: Links = { up: [], down: [], across: [], also: [] };
+/** The parents a place has, in level order. */
+const parentsOf = (...found: readonly (Place | undefined)[]): Links["parents"] =>
+  Object.fromEntries(LEVELS.flatMap((level) => found.filter((p) => p?.level === level).slice(0, 1).map((p) => [level, p!])));
+
+/** Contains and neighbours without empty lists, apart from the lists a page must explain when empty. */
+const trimmed = <K extends string>(lists: Partial<Record<K, readonly Link[]>>, keep: readonly K[] = []): Partial<Record<K, readonly Link[]>> =>
+  Object.fromEntries(Object.entries<readonly Link[] | undefined>(lists).filter(([key, list]) => list !== undefined && (list.length > 0 || keep.includes(key as K)))) as Partial<Record<K, readonly Link[]>>;
+
+/** The administrative parents of an authority: itself, its region (England) and its nation. */
+function authorityChain(geo: Geography, lad: string): readonly (Place | undefined)[] {
+  const authority = authorityPlace(geo, lad);
+  const parent = geo.postcodes.hierarchy.authorities.get(lad);
+  const region = parent === undefined ? undefined : placeAt(geo, "region", parent);
+  const nation = region === undefined ? (parent === undefined ? undefined : placeAt(geo, "nation", parent)) : nationOf(geo, region.code);
+  return [nation, region, authority];
+}
 
 /** Wards (with a boundary) and authorities that postcodes fall in, with counts. */
 function wardsAndAuthorities(geo: Geography, counts: ReadonlyMap<string, number>): Readonly<{ wards: readonly Link[]; authorities: readonly Link[] }> {
@@ -255,13 +286,14 @@ function wardCounts(stats: AreaStats, sectors: readonly string[]): Map<string, n
   return counts;
 }
 
-/** Every link from a place: where it sits, what it holds, what is next to it, and where else it appears. */
+/** Every link from a place: what it sits in, what it holds or overlaps, and what is next to it. */
 export function linksFor(geo: Geography, target: Place): LinkSet {
   const { wards, postcodes } = geo;
-  const only = (links: Partial<Links>, downTotal?: number): LinkSet => {
-    const full = { ...EMPTY, ...links };
-    return { links: full, downTotal: downTotal ?? full.down.length };
-  };
+  const made = (links: Partial<{ parents: Links["parents"]; contains: Links["contains"]; neighbours: Links["neighbours"] }>, postcodesTotal?: number, keep: readonly ("wards" | "authorities")[] = []): LinkSet => ({
+    links: { parents: links.parents ?? {}, contains: trimmed(links.contains ?? {}), neighbours: trimmed(links.neighbours ?? {}, keep) },
+    ...(postcodesTotal === undefined ? {} : { postcodesTotal }),
+  });
+  const wardCount = (p: Place) => link(p, admin(wards).byAuthority.get(p.code)?.length ?? 0, "wards");
 
   switch (target.level) {
     case "nation": {
@@ -269,50 +301,47 @@ export function linksFor(geo: Geography, target: Place): LinkSet {
       const regionLinks = [...regions].filter(([code]) => code[0] === target.code[0]).map(([code, name]) => place("region", code, name));
       if (regionLinks.length > 0) {
         const wardsIn = (region: string) => sum([...authorities].filter(([, parent]) => parent === region).map(([lad]) => admin(wards).byAuthority.get(lad)?.length ?? 0));
-        return only({ down: regionLinks.toSorted(byName).map((r) => link(r, wardsIn(r.code), "wards")) });
+        return made({ contains: { regions: regionLinks.toSorted(byName).map((r) => link(r, wardsIn(r.code), "wards")) } });
       }
       const direct = [...authorities].filter(([, parent]) => parent === target.code).map(([lad]) => authorityPlace(geo, lad)).filter((p) => p !== undefined);
-      return only({ down: direct.toSorted(byName).map((p) => link(p, admin(wards).byAuthority.get(p.code)!.length, "wards")) });
+      return made({ contains: { authorities: direct.toSorted(byName).map(wardCount) } });
     }
     case "region": {
-      const nation = nationOf(geo, target.code);
       const children = [...postcodes.hierarchy.authorities].filter(([, parent]) => parent === target.code).map(([lad]) => authorityPlace(geo, lad)).filter((p) => p !== undefined);
-      return only({
-        up: nation === undefined ? [] : [nation],
-        down: children.toSorted(byName).map((p) => link(p, admin(wards).byAuthority.get(p.code)!.length, "wards")),
-      });
+      return made({ parents: parentsOf(nationOf(geo, target.code)), contains: { authorities: children.toSorted(byName).map(wardCount) } });
     }
     case "authority": {
-      const parentCode = postcodes.hierarchy.authorities.get(target.code);
-      const parent = parentCode === undefined ? undefined : (placeAt(geo, "region", parentCode) ?? placeAt(geo, "nation", parentCode));
       const members = admin(wards).byAuthority.get(target.code) ?? [];
-      const counts = new Map<string, number>();
       const districts = new Map<string, number>();
       const areaSet = new Set(members.flatMap((w) => [...postcodes.wardAreas(w.code).keys()]));
       for (const area of areaSet) {
-        const stats = areaStats(geo, area);
-        for (const [sector, byWard] of stats.sectors) {
+        for (const [sector, byWard] of areaStats(geo, area).sectors) {
           for (const ward of members) {
             const n = byWard.get(ward.code);
             if (n !== undefined) bump(districts, districtOf(sector), n);
           }
         }
       }
-      for (const ward of members) counts.set(ward.code, sum(postcodes.wardAreas(ward.code).values()));
       const neighbours = (admin(wards).authorityNeighbours.get(target.code) ?? []).map((lad) => authorityPlace(geo, lad)).filter((p) => p !== undefined);
-      return only({
-        up: parent === undefined ? [] : [parent],
-        down: members.map((w) => link(wardPlace(w), counts.get(w.code), "postcodes")).toSorted(byName),
-        across: neighbours.toSorted(byName),
-        also: [...districts].map(([code, n]) => link(place("district", code), n, "postcodes")).toSorted(byCode),
-      });
+      return made(
+        {
+          parents: parentsOf(...authorityChain(geo, target.code).filter((p) => p?.level !== "authority")),
+          contains: {
+            wards: members.map((w) => link(wardPlace(w), sum(postcodes.wardAreas(w.code).values()), "postcodes")).toSorted(byName),
+            districts: [...districts].map(([code, n]) => link(place("district", code), n, "postcodes")).toSorted(byCode),
+          },
+          neighbours: { authorities: neighbours.toSorted(byName) },
+        },
+        undefined,
+        ["authorities"],
+      );
     }
     case "ward": {
       const ward = wards.get(WardCode.parse(target.code))!;
-      const authority = authorityPlace(geo, ward.lad);
       const districts = new Map<string, number>();
       const sectors = new Map<string, number>();
-      for (const area of postcodes.wardAreas(ward.code).keys()) {
+      const areaCounts = postcodes.wardAreas(ward.code);
+      for (const area of areaCounts.keys()) {
         for (const [sector, byWard] of areaStats(geo, area).sectors) {
           const n = byWard.get(ward.code);
           if (n === undefined) continue;
@@ -320,42 +349,51 @@ export function linksFor(geo: Geography, target: Place): LinkSet {
           bump(districts, districtOf(sector), n);
         }
       }
-      return only({
-        up: authority === undefined ? [] : [authority],
-        across: ward.neighbours.map((code) => wards.get(code)).filter((w) => w !== undefined).map(wardPlace).toSorted(byCode),
-        also: [
-          ...[...districts].map(([code, n]) => link(place("district", code), n, "postcodes")).toSorted(byCode),
-          ...[...sectors].map(([code, n]) => link(place("sector", code), n, "postcodes")).toSorted(byCode),
-        ],
-      });
+      return made(
+        {
+          parents: parentsOf(...authorityChain(geo, ward.lad)),
+          contains: {
+            areas: [...areaCounts].map(([code, n]) => link(place("area", code), n, "postcodes")).toSorted(byCode),
+            districts: [...districts].map(([code, n]) => link(place("district", code), n, "postcodes")).toSorted(byCode),
+            sectors: [...sectors].map(([code, n]) => link(place("sector", code), n, "postcodes")).toSorted(byCode),
+          },
+          neighbours: { wards: ward.neighbours.map((code) => wards.get(code)).filter((w) => w !== undefined).map(wardPlace).toSorted(byCode) },
+        },
+        undefined,
+        ["wards"],
+      );
     }
     case "area": {
       const stats = areaStats(geo, target.code);
       const { authorities } = wardsAndAuthorities(geo, wardCounts(stats, [...stats.sectors.keys()]));
-      return only({
-        down: [...stats.districts].map(([code, sectors]) => link(place("district", code), sum(sectors.map((s) => sum(stats.sectors.get(s)!.values()))), "postcodes")).toSorted(byCode),
-        also: authorities,
+      return made({
+        contains: {
+          districts: [...stats.districts].map(([code, sectors]) => link(place("district", code), sum(sectors.map((s) => sum(stats.sectors.get(s)!.values()))), "postcodes")).toSorted(byCode),
+          authorities,
+        },
       });
     }
     case "district": {
       const stats = areaStats(geo, areaOf(target.code));
       const sectors = stats.districts.get(target.code) ?? [];
       const { wards: inWards, authorities } = wardsAndAuthorities(geo, wardCounts(stats, sectors));
-      return only({
-        up: [place("area", areaOf(target.code))],
-        down: sectors.map((s) => link(place("sector", s), sum(stats.sectors.get(s)!.values()), "postcodes")).toSorted(byCode),
-        also: [...inWards, ...authorities],
+      return made({
+        parents: parentsOf(place("area", areaOf(target.code))),
+        contains: {
+          sectors: sectors.map((s) => link(place("sector", s), sum(stats.sectors.get(s)!.values()), "postcodes")).toSorted(byCode),
+          wards: inWards,
+          authorities,
+        },
       });
     }
     case "sector": {
       const stats = areaStats(geo, areaOf(target.code));
       const { wards: inWards, authorities } = wardsAndAuthorities(geo, stats.sectors.get(target.code) ?? new Map());
       const all = postcodesIn(geo, target);
-      return only(
+      return made(
         {
-          up: [place("district", districtOf(target.code))],
-          down: all.slice(0, MAX_POSTCODES).map((r) => place("postcode", r.postcode)),
-          also: [...inWards, ...authorities],
+          parents: parentsOf(place("area", areaOf(target.code)), place("district", districtOf(target.code))),
+          contains: { postcodes: all.slice(0, MAX_POSTCODES).map((r) => place("postcode", r.postcode)), wards: inWards, authorities },
         },
         all.length,
       );
@@ -363,10 +401,14 @@ export function linksFor(geo: Geography, target: Place): LinkSet {
     case "postcode": {
       const record = postcodes.find(Postcode.parse(target.code))!;
       const ward = wards.get(record.ward);
-      const authority = ward === undefined ? undefined : authorityPlace(geo, ward.lad);
-      return only({
-        up: [place("sector", target.code.slice(0, -2))],
-        also: [...(ward === undefined ? [] : [wardPlace(ward)]), ...(authority === undefined ? [] : [authority])],
+      const sector = target.code.slice(0, -2);
+      return made({
+        parents: parentsOf(
+          ...(ward === undefined ? [] : [...authorityChain(geo, ward.lad), wardPlace(ward)]),
+          place("area", areaOf(sector)),
+          place("district", districtOf(sector)),
+          place("sector", sector),
+        ),
       });
     }
   }
@@ -420,11 +462,14 @@ export function linkOut(base: string, target: Link) {
 }
 export type LinkOut = ReturnType<typeof linkOut>;
 
-export const linksOut = (base: string, { up, down, across, also }: Links) => ({
-  up: up.map((l) => linkOut(base, l)),
-  down: down.map((l) => linkOut(base, l)),
-  across: across.map((l) => linkOut(base, l)),
-  also: also.map((l) => linkOut(base, l)),
+const mapValues = <K extends string, V, W>(record: Partial<Record<K, V>>, f: (v: V) => W): Partial<Record<K, W>> =>
+  Object.fromEntries(Object.entries<V>(record as Record<string, V>).map(([k, v]) => [k, f(v)])) as Partial<Record<K, W>>;
+
+/** `links` as JSON: `parents`, `contains` and `neighbours`, each entry a `LinkOut`. */
+export const linksOut = (base: string, { parents, contains, neighbours }: Links) => ({
+  parents: mapValues(parents, (l: Link) => linkOut(base, l)),
+  contains: mapValues(contains, (list: readonly Link[]) => list.map((l) => linkOut(base, l))),
+  neighbours: mapValues(neighbours, (list: readonly Link[]) => list.map((l) => linkOut(base, l))),
 });
 
 export const BASE_URL = "https://whereabouts.mxdvl.com";

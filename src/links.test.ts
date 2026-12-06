@@ -7,7 +7,7 @@ import { deepEqual, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { handle } from "./http.ts";
 import { loadWards, openPostcodes } from "./node.ts";
-import { ancestors, linksFor, placeAt, type Level, type Link, type Place } from "./places.ts";
+import { allLinks, ancestors, linksFor, placeAt, type Level, type Link, type Place } from "./places.ts";
 
 const geo = { wards: loadWards(), postcodes: openPostcodes() };
 const HTML = { accept: "text/html" };
@@ -49,19 +49,28 @@ function exists(path: string): boolean {
 
 const hrefs = (body: string): string[] => [...body.matchAll(/ href="([^"]*)"/g)].map((m) => m[1]!.replaceAll("&amp;", "&")).filter((h) => h.startsWith("/") && !h.startsWith("/search") && !h.startsWith("/fonts"));
 
-const crumbs = (body: string): string[] => {
-  const nav = /<nav aria-label="Breadcrumb">([\s\S]*?)<\/nav>/.exec(body)?.[1];
-  return nav === undefined ? [] : hrefs(nav);
+/** The page's `<dl>` as label/value rows; values keep their markup. */
+const rows = (body: string): { label: string; value: string }[] => {
+  const dl = /<dl>([\s\S]*?)<\/dl>/.exec(body)?.[1] ?? "";
+  return [...dl.matchAll(/<dt>([\s\S]*?)<\/dt><dd>([\s\S]*?)<\/dd>/g)].map((m) => ({ label: m[1]!, value: m[2]! }));
+};
+const LEVEL_LABELS = ["Nation", "Region", "Local authority", "Ward", "Postcode area", "Postcode district", "Postcode sector"];
+/** Own facts that are not places: the page's own code, a Welsh name, a count, a location row links out. */
+const FACTS = new Set(["Code", "Welsh name", "Postcodes"]);
+const headings = (body: string): string[] => [...body.matchAll(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, "").trim());
+/** The hrefs of the details table and the contains and neighbours sections: everything below the map. */
+const placeHrefs = (body: string): string[] => {
+  const main = body.slice(body.indexOf("<dl>"));
+  const end = main.indexOf("</main>");
+  return hrefs(end < 0 ? main : main.slice(0, end));
 };
 
-const fromJson = (page: any): { all: Set<string>; crumbs: string[] } => ({
-  all: new Set([...(page.breadcrumb as Link[]).map((b) => b.path), ...Object.values(page.links as Record<string, Link[]>).flat().map((l) => l.path)]),
-  crumbs: (page.breadcrumb as Link[]).map((b) => b.path),
-});
+const fromJson = (page: any): Set<string> =>
+  new Set([...Object.values(page.links.parents as Record<string, Link>), ...Object.values(page.links.contains as Record<string, Link[]>).flat(), ...Object.values(page.links.neighbours as Record<string, Link[]>).flat()].map((l) => l.path));
 
 type Visited = { path: string; depth: number; links: string[] };
 
-test("crawl from /: every link resolves, pages have breadcrumbs, HTML and JSON agree", async () => {
+test("crawl from /: every link resolves, named relations, linked details, HTML and JSON agree", async () => {
   const seen = new Map<string, Visited>();
   const queue: { path: string; depth: number }[] = [{ path: "/", depth: 0 }, ...SEEDS.map((path) => ({ path, depth: 99 }))];
   const unfetched = new Set<string>();
@@ -75,12 +84,37 @@ test("crawl from /: every link resolves, pages have breadcrumbs, HTML and JSON a
     const links = [...new Set(hrefs(body))];
     seen.set(path, { path, depth, links });
 
-    // Every page but / has a breadcrumb that starts at /, ends at itself, and whose links are real pages.
+    // No page is generic or has a breadcrumb; the header links home.
+    for (const heading of headings(body)) ok(!/^(also|other|more|related)$/i.test(heading), `${path}: generic heading "${heading}"`);
+    ok(!/<nav[^>]*breadcrumb/i.test(body), `${path} has no breadcrumb nav`);
+    ok(links.includes("/") || path === "/", `${path} links to /`);
+    ok(body.includes('href="/"'), `${path} header links to /`);
     if (path !== "/") {
-      const trail = crumbs(body);
-      equal(trail[0], "/", `${path} breadcrumb starts at /`);
-      ok(body.includes('<li aria-current="page">'), `${path} breadcrumb ends at the page itself`);
-      for (const step of trail) ok(exists(step), `${path}: breadcrumb link ${step} exists`);
+      const table = rows(body);
+      // Every details value that names a place or code is a link; only plain facts are not.
+      for (const { label, value } of table) {
+        if (FACTS.has(label)) continue;
+        ok(/<a href="[^"]+">/.test(value), `${path}: row ${label} is a link`);
+        ok(label === "Elsewhere" || label === "Location" || LEVEL_LABELS.includes(label), `${path}: row label ${label} names a level`);
+      }
+      // Parent rows run largest first, and each is a link to a real page.
+      const parents = table.filter((r) => LEVEL_LABELS.includes(r.label));
+      const order = parents.map((r) => LEVEL_LABELS.indexOf(r.label));
+      deepEqual(order, order.toSorted((x, y) => x - y), `${path} rows are largest first`);
+      for (const r of parents) ok(exists(hrefs(r.value)[0]!), `${path}: ${r.label} link exists`);
+      // Following the nearest parent row climbs to a nation (administrative pages) or a postcode area (postal pages).
+      const postal = ["areas", "districts", "sectors"].includes(kind(path)) || kind(path) === "postcodes";
+      const ladder = postal ? ["Postcode area", "Postcode district", "Postcode sector"] : ["Nation", "Region", "Local authority"];
+      let current = path;
+      for (let steps = 0; steps < 8; steps++) {
+        const up = rows(current === path ? body : await (await get(current, HTML)).text()).filter((r) => ladder.includes(r.label)).at(-1);
+        if (up === undefined) break;
+        current = hrefs(up.value)[0]!;
+      }
+      if (!["nations index", "areas index"].includes(kind(path)) && kind(path) !== "nations" && kind(path) !== "areas") ok(current.startsWith(postal ? "/areas/" : "/nations/"), `${path} climbs to ${postal ? "an area" : "a nation"}, not ${current}`);
+      // No place appears twice in the details table, contains and neighbours.
+      const shown = placeHrefs(body).filter((h) => !h.startsWith("/search"));
+      equal(new Set(shown).size, shown.length, `${path}: a link appears twice: ${shown.find((h, i) => shown.indexOf(h) !== i)}`);
     }
 
     // The same page as JSON offers the same links.
@@ -91,14 +125,13 @@ test("crawl from /: every link resolves, pages have breadcrumbs, HTML and JSON a
       const page = kind(path);
       const chrome = new Set(["/", "/areas", "/nations"]);
       const inHtml = new Set(links.filter((l) => l !== path && !chrome.has(l)));
-      const inJson = new Set([...shown.all].filter((l) => l !== path && !chrome.has(l)));
-      {
-        for (const l of inJson) ok(inHtml.has(l), `${path}: JSON link ${l} is also in the HTML`);
-        const extra = [...inHtml].filter((l) => !inJson.has(l));
-        // The only HTML-only links are the neighbours drawn on a postcode's map.
-        ok(extra.every((l) => page === "postcodes" && l.startsWith("/wards/")), `${path}: HTML-only links ${extra.slice(0, 3)}`);
-      }
-      deepEqual(crumbs(body).filter((c) => c !== "/" && !c.endsWith("/areas")), shown.crumbs.filter((c) => c !== "/" && c !== "/areas"), `${path} breadcrumbs agree`);
+      const inJson = new Set([...shown].filter((l) => l !== path && !chrome.has(l)));
+      for (const l of inJson) ok(inHtml.has(l), `${path}: JSON link ${l} is also in the HTML`);
+      const extra = [...inHtml].filter((l) => !inJson.has(l));
+      // The only HTML-only links are the neighbours drawn on a postcode's map.
+      ok(extra.every((l) => page === "postcodes" && l.startsWith("/wards/")), `${path}: HTML-only links ${extra.slice(0, 3)}`);
+      ok(!("breadcrumb" in json) && !("also" in json.links) && !("other" in json.links), `${path} JSON has only parents, contains, neighbours`);
+      deepEqual(Object.keys(json.links).toSorted(), ["contains", "neighbours", "parents"]);
     }
 
     for (const sub of sample(links, path)) {
@@ -116,7 +149,7 @@ test("crawl from /: every link resolves, pages have breadcrumbs, HTML and JSON a
   console.log(`crawled ${seen.size} pages, ${[...seen.values()].reduce((n, v) => n + v.links.length, 0)} links, kinds: ${[...kinds].join(", ")}`);
 });
 
-/** At most SAMPLE links per kind of page, but always the seeds and anything in a seed's breadcrumb. */
+/** At most SAMPLE links per kind of page, but always the seeds. */
 function sample(links: readonly string[], from: string): string[] {
   const counts = new Map<string, number>();
   return links.filter((l) => {
@@ -155,26 +188,23 @@ test("relations are symmetric", () => {
   let checked = 0;
   for (const here of places) {
     const { links } = linksFor(geo, here);
-    for (const child of links.down) {
-      ok(linksFor(geo, child).links.up.some((u) => u.path === here.path), `${child.path} has ${here.path} above it`);
-      checked++;
-    }
-    for (const parent of links.up) {
-      const down = linksFor(geo, parent).links.down;
-      // A sector shows only the first postcodes, so a postcode may be absent from a capped list.
-      ok(down.some((d) => d.path === here.path) || parent.level === "sector", `${parent.path} lists ${here.path}`);
-      checked++;
-    }
-    for (const next of links.across) {
-      ok(linksFor(geo, next).links.across.some((a) => a.path === here.path), `${next.path} is next to ${here.path}`);
-      checked++;
-    }
-    for (const other of links.also) {
-      const pair = new Set([here.level, other.level]);
+    for (const child of Object.values(links.contains).flat()) {
+      const back = linksFor(geo, child).links;
+      const pair = new Set([here.level, child.level]);
       const mutual = (pair.has("ward") && (pair.has("sector") || pair.has("district"))) || (pair.has("district") && pair.has("authority"));
-      if (!mutual) continue;
-      const back = linksFor(geo, other).links;
-      ok([...back.also, ...back.down, ...back.up].some((b) => b.path === here.path), `${other.path} links back to ${here.path}`);
+      if (back.parents[here.level] !== undefined) equal(back.parents[here.level]!.path, here.path, `${child.path} has ${here.path} above it`);
+      else if (mutual) ok(allLinks(back).some((b) => b.path === here.path), `${child.path} links back to ${here.path}`);
+      checked++;
+    }
+    for (const parent of Object.values(links.parents)) {
+      const lists = Object.values(linksFor(geo, parent).links.contains).flat();
+      // A sector shows only the first postcodes, so a postcode may be absent from a capped list.
+      const direct = (parent.level === "authority" && here.level === "ward") || (parent.level === "region" && here.level === "authority") || (parent.level === "district" && here.level === "sector") || (parent.level === "area" && here.level === "district");
+      ok(!direct || lists.some((d) => d.path === here.path), `${parent.path} lists ${here.path}`);
+      checked++;
+    }
+    for (const next of Object.values(links.neighbours).flat()) {
+      ok(Object.values(linksFor(geo, next).links.neighbours).flat().some((a) => a.path === here.path), `${next.path} is next to ${here.path}`);
       checked++;
     }
   }

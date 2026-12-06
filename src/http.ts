@@ -5,12 +5,12 @@
  */
 import { EXAMPLES, jsonExample } from "./examples.ts";
 import { WardCode } from "./codes.ts";
-import { toString, type Html } from "./html.ts";
-import { breadcrumb, indexPage, placePage, sections } from "./pages-places.ts";
-import { ancestors, areas, linksFor, linksOut, nations, placeAt, toSegment, urlFor, type Level, type Place } from "./places.ts";
+import { html, toString, type Html } from "./html.ts";
+import { details, type Row, indexPage, placePage, sections } from "./pages-places.ts";
+import { areas, linksFor, linksOut, nations, placeAt, PLURAL_OF, toSegment, urlFor, type Geography, type Level, type Place } from "./places.ts";
 import { landingPage, notFoundPage, postcodePage, searchPage, wardPage, type Provenance } from "./pages.ts";
 import { parsePostcode, type PostcodeLookup } from "./postcode.ts";
-import { findWard, lookupPostcode, neighbouringWards, postcodeProvenance } from "./queries.ts";
+import { findWard, lookupPostcode, neighbouringWards, postcodeProvenance, type PostcodeResult, type WardResult } from "./queries.ts";
 import type { WardIndex } from "./wards.ts";
 
 export type Deps = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup }>;
@@ -101,6 +101,27 @@ function decode(segment: string): string | undefined {
   }
 }
 
+/** The postcode page's details: every parent, its location (a link to OpenStreetMap) and the external services under "Elsewhere". */
+function postcodeDetails(geo: Geography, here: Place, answer: PostcodeResult & { status: "found" }): Html {
+  const { location, links, ward, wardCode } = answer;
+  const rows = [
+    ...(ward === undefined ? [{ label: "Ward", value: html`${wardCode} (no boundary in our data)` }] : []),
+    { label: "Location", value: html`<a href="${links.openStreetMap}">${location.latitude}, ${location.longitude}</a>` },
+  ];
+  // New external services (findthatpostcode, OpenStreetMap, ...) are listed here and appear together in one row.
+  const elsewhere = [
+    { name: "findthatpostcode", url: links.findThatPostcode },
+    { name: "OpenStreetMap", url: links.openStreetMap },
+  ];
+  return details(geo, here, { rows, elsewhere });
+}
+
+/** A ward page's own facts, ahead of its parents: its code and, in Wales, its Welsh name. */
+function wardFacts(result: WardResult): readonly Row[] {
+  if (result.status !== "found") return [];
+  return [{ label: "Code", value: html`${result.ward.code}` }, ...(result.ward.nameCy === undefined ? [] : [{ label: "Welsh name", value: html`${result.ward.nameCy}` }])];
+}
+
 /** Strip the body for HEAD, keeping status and headers. */
 export async function handle(request: Request, deps: Deps): Promise<Response> {
   const response = await route(request, deps);
@@ -116,18 +137,17 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
   const format = preferredFormat(request.headers.get("accept"));
   const provenance = postcodeProvenance(wards, postcodes);
   const geo = { wards, postcodes };
-  /** What every JSON page adds: where it is, its breadcrumb, and every link out. */
+  /** What every JSON page adds: where it is and every link out. */
   const placed = (target: Place) => {
-    const { links, downTotal } = linksFor(geo, target);
+    const { links, postcodesTotal } = linksFor(geo, target);
     return {
       level: target.level,
       code: target.code,
       name: target.name,
       path: target.path,
       url: urlFor(url.origin, target),
-      breadcrumb: ancestors(geo, target).map((a) => linksOut(url.origin, { up: [a], down: [], across: [], also: [] }).up[0]!),
       links: linksOut(url.origin, links),
-      ...(downTotal > links.down.length ? { downTotal } : {}),
+      ...(postcodesTotal !== undefined && postcodesTotal > (links.contains.postcodes?.length ?? 0) ? { postcodesTotal } : {}),
     };
   };
   const fail = (message: string, body: unknown, status: 400 | 404): Response =>
@@ -160,7 +180,7 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
       }
       const here = placeAt(geo, "postcode", postcode)!;
       return format === "html"
-        ? page(postcodePage(answer, provenance, { crumbs: breadcrumb(geo, here), sections: sections(geo, here) }))
+        ? page(postcodePage(answer, provenance, { details: postcodeDetails(geo, here, answer.structured), sections: sections(geo, here) }))
         : json({ ...answer.structured, ...placed(here) });
     }
 
@@ -173,7 +193,7 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
       if (result.structured.status !== "found") return notFound("No ward has that code. Only wards in England and Wales are covered.", result.structured);
       const here = placeAt(geo, "ward", code.data)!;
       return format === "html"
-        ? page(wardPage(result, provenance, { crumbs: breadcrumb(geo, here), sections: sections(geo, here, ["across"]) }))
+        ? page(wardPage(result, provenance, { details: details(geo, here, { first: wardFacts(result.structured) }), sections: sections(geo, here) }))
         : json({ ...result.structured, ...placed(here) });
     }
 
@@ -187,8 +207,8 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
         const list = section === "areas" ? areas(geo) : nations(geo);
         const title = section === "areas" ? "Postcode areas" : "Nations";
         return format === "html"
-          ? page(indexPage(geo, title, list, provenance))
-          : json({ status: "found", title, path: `/${section}`, url: `${url.origin}/${section}`, breadcrumb: [], links: linksOut(url.origin, { up: [], down: list, across: [], also: [] }), ...provenance });
+          ? page(indexPage(title, list, provenance))
+          : json({ status: "found", title, path: `/${section}`, url: `${url.origin}/${section}`, links: linksOut(url.origin, { parents: {}, contains: { [PLURAL_OF[list[0]!.level]]: list }, neighbours: {} }), ...provenance });
       }
       const level = LEVEL_OF[section]!;
       const input = decode(param ?? "");
