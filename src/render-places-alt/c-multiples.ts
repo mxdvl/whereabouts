@@ -85,6 +85,9 @@ export function renderMultiples(input: AltInput, options: Options = {}): string 
     `<g id="pg"><path class="cx" d="${sharedGround}" fill="none" stroke-width="0.6" stroke-opacity="0.55" stroke-linejoin="round"/>${faint === "" ? "" : `<path class="ink" d="${faint}" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.22"/>`}</g>`,
   ].join("");
 
+  // One format for every caption: the longest that fits them all.
+  const roomFor = Math.floor((grid.width - 18) / 5.6);
+  const captions = input.items.every((it) => `${it.name}${countText(it.count, input.itemCountUnit)}`.length <= roomFor) ? "full" : input.items.every((it) => `${it.name}${it.count === undefined ? "" : ` — ${it.count.toLocaleString("en-GB")}`}`.length <= roomFor) ? "counts" : "names";
   const cells = Array.from({ length: grid.columns * grid.rows }, (_, i) => ({ c: i % grid.columns, r: Math.floor(i / grid.columns) })).filter(({ c, r }) => !(c < BLOCK && r < BLOCK));
   const panels = input.items.map((item, i) => {
     const { c, r } = cells[i]!;
@@ -100,8 +103,8 @@ export function renderMultiples(input: AltInput, options: Options = {}): string 
     const label = `${i + 1}`, name = item.name;
     const room = Math.floor((grid.width - 18) / 5.6);
     const text = `${name}${countText(item.count, input.itemCountUnit)}`;
-    const short = `${name}${item.count === undefined ? "" : ` — ${item.count.toLocaleString("en-GB")}`}`;
-    const cut = text.length <= room ? text : short.length <= room ? short : name.length <= room ? name : `${name.slice(0, Math.max(2, room - 1))}…`;
+    const cut = captions === "full" ? text : captions === "counts" ? `${name}${item.count === undefined ? "" : ` — ${item.count.toLocaleString("en-GB")}`}` : name;
+    const shown = cut.length <= room ? cut : `${cut.slice(0, Math.max(2, room - 1))}…`;
     const title = `${i + 1}. ${text}`;
     return link(item.href, `${i + 1}. ${name}`, [
       `<title>${escape(title)}</title>`,
@@ -109,7 +112,7 @@ export function renderMultiples(input: AltInput, options: Options = {}): string 
       `<rect class="pb" width="${n(grid.width)}" height="${n(grid.height - CAPTION)}" stroke-width="0.8" pointer-events="all"/>`,
       `<g clip-path="url(#pc)"><use href="#pg"/>${mine}</g>`,
       `<text class="k" x="1" y="${n(grid.height - 4)}" font-size="11" font-weight="700">${label}</text>`,
-      `<text class="k" x="${n(6 + label.length * 6.4)}" y="${n(grid.height - 4)}" font-size="11">${escape(cut)}</text>`,
+      `<text class="k" x="${n(6 + label.length * 6.4)}" y="${n(grid.height - 4)}" font-size="11">${escape(shown)}</text>`,
       `</g>`,
     ].join(""));
   });
