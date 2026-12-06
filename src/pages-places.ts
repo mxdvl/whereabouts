@@ -1,6 +1,7 @@
 /** HTML for the place pages and the link sections every page shares. Pure: no I/O. */
 import { html, type Html } from "./html.ts";
 import { layout, type Provenance } from "./pages.ts";
+import { placeMap } from "./place-maps.ts";
 import { LEVELS, linksFor, type Geography, type Link, type Place, type Plural } from "./places.ts";
 
 const LABEL = {
@@ -98,6 +99,7 @@ export function placePage(geo: Geography, target: Place, provenance: Provenance)
     `${target.name} · ${LABEL[target.level]} · whereabouts`,
     `${LABEL[target.level]} ${target.name}${parent === undefined ? "" : ` in ${parent.name}`}.`,
     html`<h1>${target.name}</h1>
+${placeMap(geo, target)}
 ${details(geo, target, { first: [{ label: "Code", value: html`${target.code}` }] })}
 ${sections(geo, target)}`,
     provenance,
@@ -105,11 +107,12 @@ ${sections(geo, target)}`,
 }
 
 /** `/areas` and `/nations`: the entry points to each hierarchy. */
-export function indexPage(title: string, places: readonly Place[], provenance: Provenance): Html {
+export function indexPage(title: string, places: readonly Place[], provenance: Provenance, map?: Html): Html {
   return layout(
     `${title} · whereabouts`,
     `${title} in England and Wales.`,
     html`<h1>${title}</h1>
+${map}
 <ol>${places.map((p) => html`<li><a href="${p.path}">${p.name}</a></li>`)}</ol>`,
     provenance,
   );
