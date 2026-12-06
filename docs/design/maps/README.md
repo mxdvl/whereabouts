@@ -33,8 +33,7 @@ Light and dark come from one stylesheet of classes (`prefers-color-scheme`), as 
 
 ## The alternatives
 
-Sizes and times below are for the heaviest case, the area BN with 22,566 postcodes (SVG bytes, gzipped in
-brackets is avoided here: gzip is given after a slash). Time is the render of the SVG on a warm process, **excluding**
+Sizes and times below are for the heaviest case, the area BN with 22,566 postcodes (SVG bytes, then gzipped). Time is the render of the SVG on a warm process, **excluding**
 building the input (about 80 ms for BN, mostly projecting 22,566 postcodes to metres), so the whole map is under
 the 150 ms budget at 90 to 100 ms. The current design for BN is 71 KB / 20 KB gzipped and about 14 ms, because it
 draws at most 2,000 sampled dots.
