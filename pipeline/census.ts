@@ -31,14 +31,41 @@ import { loadWards } from "../src/node.ts";
 export const DATASET_ID = "census2021";
 
 /**
- * Small-number rule, proposed default for the human to confirm. A ratio whose
- * denominator is under 100 is flagged `smallNumbers`: Census 2021 counts carry
- * random noise of a few counts per cell (small counts most often), which on a
- * denominator of 100 is already several percentage points. Percentages are
- * shown to whole numbers: with noise of that size a decimal is false precision.
- * Both go in the registry so every consumer applies the same rule.
+ * The small-number rule: a ratio whose denominator is under 100 is flagged
+ * `smallNumbers`, and percentages are shown as whole numbers.
+ *
+ * Why. Census 2021 is protected by targeted record swapping and a cell-key
+ * method that adds random noise to cell counts, and ONS says small counts
+ * "were more likely to have been perturbed than large counts". So the smaller
+ * the count, the larger the share of it that may be noise: on a denominator of
+ * 100 a shift of just three people is three percentage points, and the same
+ * shift on 20 people is fifteen. Whole percentages avoid claiming a precision
+ * the noise does not allow.
+ *
+ * Where 100 comes from. ONS gives NO numeric threshold for "small", so 100 and
+ * 0 decimals are OUR OWN conservative choice (confirmed by the human), not an
+ * ONS rule. Our sums add up to dozens of Output Areas, whose noise is
+ * independent, so ward and authority totals are noisier in absolute terms than
+ * one ONS table but not in relative terms; we did not try to model that.
+ *
+ * What it means for a reader. Under 100 (typically a tiny ward, or a
+ * denominator such as households in a ward of one or two Output Areas) a percentage is shown with a "small numbers"
+ * warning and should not be ranked or compared closely. At 100 or more it is
+ * shown, but a one-point difference between two areas is still within noise.
+ * Counts themselves are always shown as stored. Both numbers live in the
+ * registry so every consumer (tools, pages, maps) applies the same rule;
+ * change them here, not in a consumer.
  */
 export const SMALL_NUMBERS = { denominatorBelow: 100, percentDecimals: 0 } as const;
+
+/** Shown with every Census 2021 number (registry record, then tools and pages). Keep in step with GLOSSARY.md and NOTICE.md. */
+export const CENSUS_CAVEATS: readonly string[] = [
+  `Small numbers: ratios with a denominator under ${SMALL_NUMBERS.denominatorBelow} are flagged and percentages are shown as whole numbers. Census 2021 uses record swapping and cell-key noise, and small counts are the most affected. ONS gives no numeric threshold; ${SMALL_NUMBERS.denominatorBelow} is our own conservative choice.`,
+  "Ward and authority values are sums of 2021 Output Areas assigned by a best fit lookup to the Dec 2026 wards (May 2026 authorities), so they approximate the ward or authority on census day and can differ from published figures by a few counts (Hackney Wick: 12,310 against 12,306 published for the 2022 ward).",
+  "Differences of a percentage point or two between areas are within noise; do not rank on them. Totals differ slightly between tables for the same area.",
+  "Wards with no Output Area in the lookup (15 in the City of London, St Agnes in the Isles of Scilly) have no data, not zero. Use the authority.",
+  "The City of London (about 8,600 residents in 25 wards) and the Isles of Scilly (about 2,000 in 5 wards) have wards of a few hundred people or fewer, built from one to a few Output Areas: read those wards, and any ward under 1,000 residents, with caution.",
+];
 
 /** Nation codes: wards starting with E and W, and England and Wales together. */
 const ENGLAND = "E92000001";
@@ -87,8 +114,8 @@ export function resolveLookupColumns(names: readonly string[]): Record<keyof typ
   return { oa: find("oa"), ward: find("ward"), lad: find("lad") };
 }
 
-/** `wd26cd` -> `WD26`. */
-const geographyOf = (column: string) => column.slice(0, 4).toUpperCase();
+/** `wd26cd` -> `WD26`, `lad26cd` -> `LAD26`. */
+const geographyOf = (column: string) => column.replace(/cd$/i, "").toUpperCase();
 
 const sum = (column: string) => `sum(${sqlIdentifier(column)})::bigint as ${sqlIdentifier(column)}`;
 
@@ -240,6 +267,7 @@ export async function writeCensus(input: CensusInput): Promise<CensusStats> {
     licence: { name: "Open Government Licence v3.0", url: "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" },
     attribution: boundaryAttribution(input.lookup.year),
     smallNumbers: SMALL_NUMBERS,
+    caveats: CENSUS_CAVEATS,
     data: { file, areas: store.codes.length, columns: CENSUS_COLUMNS, noData, sha256: sha256(text) },
     indicators: CENSUS_INDICATORS,
   });

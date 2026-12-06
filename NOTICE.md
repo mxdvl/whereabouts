@@ -61,6 +61,13 @@ also say: "You shall not use products to attempt to obtain or derive
 information relating specifically to an identified person, household or
 business, nor claim to have obtained or derived such information."
 
+Small numbers. Because small counts are the most affected by this noise, we
+flag every ratio whose denominator is under 100 (`smallNumbers`) and show
+percentages as whole numbers. ONS gives no numeric threshold: 100 and zero
+decimals are our own conservative choice, recorded in the dataset record and
+explained in [GLOSSARY.md](GLOSSARY.md) ("Small numbers"). Never show a ratio
+on a small denominator without the flag, and never present a count as exact.
+
 ## Northern Ireland
 
 ONS postcode products include Northern Ireland (`BT`) postcodes that need a

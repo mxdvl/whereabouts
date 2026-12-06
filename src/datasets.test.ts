@@ -18,6 +18,7 @@ const record = {
   licence: { name: "OGL v3.0", url: "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" },
   attribution: ["Source: Office for National Statistics licensed under the Open Government Licence v.3.0"],
   smallNumbers: { denominatorBelow: 100, percentDecimals: 0 },
+  caveats: [],
   data: { file: "indicators/demo.json", areas: 1, columns: ["residents"], noData: [], sha256: "0".repeat(64) },
   indicators: [
     {

@@ -288,9 +288,28 @@ them to another geography (`OA21_WD26_LAD26_EW_LU`: May 2026). The two differ
 by design; changing the lookup changes the sums, so both are recorded.
 
 ### Small numbers
-Census 2021 counts are protected (record swapping and small random "noise" on
-cell counts, see [NOTICE.md](NOTICE.md)), so small counts and ratios on small
-denominators are unreliable. Each dataset names a `denominatorBelow`
-threshold below which a ratio is flagged `smallNumbers`, and a
-`percentDecimals` limit on the precision shown. Totals can differ between
-tables and from published ward figures by a few counts, and that is expected.
+Census 2021 is protected by targeted record swapping and by a cell-key method
+that adds random noise to cell counts; ONS says small counts "were more likely
+to have been perturbed than large counts" (wording in [NOTICE.md](NOTICE.md)).
+The smaller the count, the larger the share of it that may be noise: three
+people of noise is three percentage points on 100 and fifteen on 20.
+
+Our rule, stored in every dataset record (`smallNumbers`) so every tool, page
+and map applies it the same way:
+
+- **`denominatorBelow: 100`**: a ratio whose denominator (its total) is under
+  100 is flagged `smallNumbers`. Show it with a warning and do not rank or
+  compare it closely. Counts are always shown as stored.
+- **`percentDecimals: 0`**: percentages are whole numbers. A decimal would claim
+  precision the noise does not allow, and even at 100 or more a difference of a
+  point or two between areas is within noise.
+
+**This is our own conservative choice.** ONS gives no numeric threshold for
+"small"; 100 and 0 decimals were proposed here and accepted by the maintainer.
+Change them in `SMALL_NUMBERS` in `pipeline/census.ts` and re-run the step; do
+not special-case a consumer. In the real data it affects the nine wards under
+500 residents (mostly City of London and Isles of Scilly) and three wards with
+under 100 households.
+
+Totals differ between tables and from published ward figures by a few counts,
+and that is expected.

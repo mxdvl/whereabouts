@@ -92,6 +92,8 @@ export const Dataset = z
         percentDecimals: z.number().int().min(0).max(2),
       })
       .readonly(),
+    /** What a reader must know before trusting or comparing the numbers, shown wherever they are. */
+    caveats: z.array(z.string().min(1)).readonly(),
     /** The stored file, relative to `data/`. */
     data: z
       .object({

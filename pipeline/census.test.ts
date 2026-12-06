@@ -75,6 +75,9 @@ test("the registry record is stamped with method, vintages, lookup and attributi
   assertEquals(dataset?.method, "oa21-sum-to-wd26");
   assertEquals(dataset?.sourceGeography, "OA21");
   assertEquals(dataset?.outputGeography, "WD26");
+  assertEquals(dataset?.aggregatedTo, ["LAD26", "CTRY", "EW"]);
+  ok(dataset?.caveats.some((c) => c.includes("small numbers") || c.includes("Small numbers")), "the small-number rule is in the caveats");
+  ok(dataset?.caveats.some((c) => c.includes("best fit")), "best-fit geography is in the caveats");
   assertEquals(dataset?.vintage.toString(), "2021-03-21");
   assertEquals(dataset?.lookupVintage?.toString(), "2026-05");
   assertEquals(dataset?.attribution[0], "Source: Office for National Statistics licensed under the Open Government Licence v.3.0");
