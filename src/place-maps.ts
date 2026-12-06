@@ -21,7 +21,7 @@ export type PlaceMap = Readonly<{
 export type MapOptions = Readonly<{ embedded?: boolean }>;
 
 const drawn = (input: AltInput | undefined, options: MapOptions, caption?: string): PlaceMap | undefined =>
-  input === undefined || (input.ground.length === 0 && input.points.length === 0)
+  input === undefined || (input.ground.length === 0)
     ? undefined
     : { svg: renderPlaceMap(input, options), name: input.name, ...(caption === undefined ? {} : { caption }) };
 
@@ -43,9 +43,9 @@ export function placeMap(geo: Geography, target: Place): Html | undefined {
   return html`${figure(map.svg, map.name)}${map.caption === undefined ? "" : html`<p class="caption">${map.caption}</p>`}`;
 }
 
-/** The map of an index page: the nations (England and Wales) or the postcode areas, each a link. */
+/** The map of the nations index: England and Wales, each a link. The postcode areas index has no map: areas have no boundary yet. */
 export function indexMap(geo: Geography, kind: "nations" | "areas", { embedded = false }: MapOptions = {}): PlaceMap | undefined {
-  return kind === "areas" ? undefined : drawn(indexInputFor(geo, kind), { embedded });
+  return kind === "areas" ? undefined : drawn(indexInputFor(geo), { embedded });
 }
 
 /** `indexMap` for a page. */

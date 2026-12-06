@@ -28,9 +28,8 @@ boundary.
 ### Postcode area
 The leading letters, e.g. `E`. Areas have no official boundary either: Royal Mail
 publishes no boundaries for areas, districts or sectors, only the postcodes
-themselves. So our maps of them never draw a boundary: they show postcode locations
-as tiny dots and a [marker](#marker) for each district or sector, over the real
-boundaries (wards, authorities).
+themselves. Our shapes for them are therefore derived, never official: see
+[postal outline](#postal-outline).
 
 ### Output Area (OA)
 ([ONS: Census 2021 geographies](https://www.ons.gov.uk/methodology/geography/ukgeographies/censusgeographies/census2021geographies))

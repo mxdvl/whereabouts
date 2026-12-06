@@ -1,11 +1,9 @@
 /**
  * What the place map is made of: colours for light and dark (checked for contrast in the tests),
- * the canvas, a view that fits a trimmed extent, markers (circles and pills) nudged apart with
- * leader lines, and the SVG shell with its title, description, scale bar and attribution.
+ * the canvas, a view that fits the areas, and the SVG shell with its title, description, scale bar and attribution.
  * Pure and deterministic.
  */
 import { escape, labelSpot, n, polygons, roundLength, STYLE } from "../render.ts";
-import { MARKER_R, markerFont, markerWidth } from "./identity.ts";
 import { clipPolygons, colour, pathOf, ringBox, thin, type Polygon, type Rect } from "./geometry.ts";
 import { PALETTE } from "../theme.ts";
 import type { Bounds } from "../wards.ts";
@@ -45,8 +43,8 @@ export function contrast(a: string, b: string): number {
 function rules(scheme: "light" | "dark"): string {
   const c = COLOURS[scheme];
   return [
-    [".bg", `fill:${c.bg}`], [".k", `fill:${c.ink}`], [".m", `fill:${c.muted}`], [".nt", `fill:${c.bg}`],
-    [".ln", `stroke:${c.line}`], [".ink", `stroke:${c.ink}`], [".rule", `stroke:${c.ink}`], [".mk", `fill:${c.ink};stroke:${c.bg}`], [".t", `fill:${c.ink};stroke:${c.bg}`],
+    [".bg", `fill:${c.bg}`], [".k", `fill:${c.ink}`], [".m", `fill:${c.muted}`], 
+    [".ln", `stroke:${c.line}`], [".ink", `stroke:${c.ink}`], [".rule", `stroke:${c.ink}`], [".t", `fill:${c.ink};stroke:${c.bg}`],
     [".gd", `fill:${c.ground};stroke:${c.bg}`], [".cx", `stroke:${c.line}`], [".sg", `stroke:${c.line}`],
   ].map(([selector, declaration]) => `${selector}{${declaration}}`).join("");
 }
@@ -78,18 +76,7 @@ export function makeView(extent: Bounds, frame: Rect, canvas = SIZE): View {
   };
 }
 
-// --- the extent: robust to outliers ---
-
-/**
- * The share of postcodes left out at each end of the view, by easting and by northing, so the view is the
- * central 97%: a few far-off postcodes (an island, a mis-coded one) must not shrink the dense core into a corner.
- * The map's note says how many fall outside. Not applied below `TRIM_FROM` postcodes, where every one counts.
- */
-export const EXTENT_TRIM = 0.015;
-/** Fewer postcodes than this and nothing is trimmed. */
-export const TRIM_FROM = 40;
-
-export type Extent = Readonly<{ bounds: Bounds; outside: number }>;
+// --- the extent ---
 
 const boxOf = (outline: Outline): Bounds => {
   let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
@@ -97,26 +84,11 @@ const boxOf = (outline: Outline): Bounds => {
   return { minE, minN, maxE, maxN };
 };
 
-/** The central part of the postcodes, padded; or all the areas when there are no postcodes. `outside` counts the postcodes left out. */
-export function extentOf(input: AltInput, pad = 0.07): Extent {
-  const pts = input.points;
-  if (pts.length === 0) {
-    const boxes = input.ground.map((g) => boxOf(g.outline));
-    return { bounds: { minE: Math.min(...boxes.map((b) => b.minE)), maxE: Math.max(...boxes.map((b) => b.maxE)), minN: Math.min(...boxes.map((b) => b.minN)), maxN: Math.max(...boxes.map((b) => b.maxN)) }, outside: 0 };
-  }
-  const quantile = (values: ArrayLike<number>, q: number) => values[Math.min(values.length - 1, Math.max(0, Math.round(q * (values.length - 1))))]!;
-  const es = Float64Array.from(pts.map((p) => p.e)).sort(), ns = Float64Array.from(pts.map((p) => p.n)).sort();
-  const trim = pts.length < TRIM_FROM ? 0 : EXTENT_TRIM;
-  const lo = { e: quantile(es, trim), n: quantile(ns, trim) }, hi = { e: quantile(es, 1 - trim), n: quantile(ns, 1 - trim) };
-  const dE = Math.max((hi.e - lo.e) * pad, 120), dN = Math.max((hi.n - lo.n) * pad, 120);
-  const bounds = { minE: lo.e - dE, maxE: hi.e + dE, minN: lo.n - dN, maxN: hi.n + dN };
-  const outside = pts.filter((p) => p.e < bounds.minE || p.e > bounds.maxE || p.n < bounds.minN || p.n > bounds.maxN).length;
-  return { bounds, outside };
+/** The bounds of all the areas. */
+export function extentOf(input: AltInput): Bounds {
+  const boxes = input.ground.map((g) => boxOf(g.outline));
+  return { minE: Math.min(...boxes.map((b) => b.minE)), maxE: Math.max(...boxes.map((b) => b.maxE)), minN: Math.min(...boxes.map((b) => b.minN)), maxN: Math.max(...boxes.map((b) => b.maxN)) };
 }
-
-/** The honest sentence about what the view leaves out; empty when it leaves nothing out. */
-export const outsideNote = (outside: number, total: number): string =>
-  outside === 0 ? "" : `The view is centred on where most postcodes are: ${outside.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} postcodes lie outside it.`;
 
 // --- drawing shapes ---
 
@@ -143,62 +115,8 @@ export const link = (href: string, name: string, inner: string) => `<a href="${e
 /** A ground area as a quiet link: the boundary, with the name as a tooltip. */
 export const countText = (count: number | undefined, unit: string | undefined) => (count === undefined || unit === undefined ? "" : ` — ${count.toLocaleString("en-GB")} ${count === 1 ? unit.replace(/s$/, "") : unit}`);
 
-const overlaps = (a: Rect, b: Rect) => !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
-const inside = (a: Rect, f: Rect) => a.left >= f.left && a.right <= f.right && a.top >= f.top && a.bottom <= f.bottom;
 
 export type Taken = Rect[];
-
-// --- markers: circles and pills, nudged apart ---
-
-export type Marker = Readonly<{ index: number; label: string; x: number; y: number; ax: number; ay: number; moved: boolean; r: number; width: number }>;
-export type Spot = Readonly<{ index: number; label: string; x: number; y: number }>;
-
-/** The box a marker covers, with half a pixel of air so two never touch. */
-export const markerBox = (m: Pick<Marker, "x" | "y" | "r" | "width">): Rect => ({ left: m.x - m.width / 2 - 1, right: m.x + m.width / 2 + 1, top: m.y - m.r - 1, bottom: m.y + m.r + 1 });
-
-const STEP = 3;
-const ANGLES = Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12);
-
-/**
- * Markers for `spots`, in the order given: each at its true position if that is free, otherwise at the nearest free place
- * round it, found by walking outwards in 3 px rings and 24 directions (so the same input always gives the same map). A moved
- * marker keeps a thin leader to its true position, drawn under the markers. A marker never overlaps another, so every one stays
- * readable; one that cannot be placed inside the frame is left out (the note names it).
- */
-export function placeMarkers(spots: readonly Spot[], { frame, taken }: Readonly<{ frame: Rect; taken: Taken }>, r = MARKER_R): readonly Marker[] {
-  const reach = Math.hypot(frame.right - frame.left, frame.bottom - frame.top);
-  return spots.flatMap((spot) => {
-    const width = markerWidth(spot.label, r);
-    const at = (x: number, y: number): Marker => ({ index: spot.index, label: spot.label, x, y, ax: spot.x, ay: spot.y, moved: x !== spot.x || y !== spot.y, r, width });
-    for (let radius = 0; radius <= reach; radius += STEP) {
-      for (const angle of radius === 0 ? [0] : ANGLES) {
-        const marker = at(spot.x + radius * Math.cos(angle), spot.y + radius * Math.sin(angle));
-        const box = markerBox(marker);
-        if (!inside(box, frame) || taken.some((t) => overlaps(box, t))) continue;
-        taken.push(box);
-        return [marker];
-      }
-    }
-    return [];
-  });
-}
-
-/** The leader (thin line and a dot at the true position) of a moved marker; empty when it is where it belongs. */
-export const leaderMarkup = (m: Marker): string =>
-  m.moved ? `<path class="ln" d="M${n(m.ax)} ${n(m.ay)}L${n(m.x)} ${n(m.y)}" fill="none" stroke-width="1"/><circle class="k" cx="${n(m.ax)}" cy="${n(m.ay)}" r="2"/>` : "";
-
-/** A circle for a one-character label, a pill (same height, as wide as the text) for more. The text is the page's background on its ink. */
-export function markerShape(label: string, x: number, y: number, r: number = MARKER_R): string {
-  const width = markerWidth(label, r);
-  const shape = label.length <= 1
-    ? `<circle class="mk" cx="${n(x)}" cy="${n(y)}" r="${r}" stroke-width="1.5"/>`
-    : `<rect class="mk" x="${n(x - width / 2)}" y="${n(y - r)}" width="${width}" height="${2 * r}" rx="${r}" stroke-width="1.5"/>`;
-  const size = markerFont(r);
-  return `${shape}<text class="nt" x="${n(x)}" y="${n(y + size * 0.36)}" text-anchor="middle" font-size="${size}" font-weight="700" pointer-events="none">${escape(label)}</text>`;
-}
-
-/** A marker as a link to its place's page, named for assistive technology (`BN1, 1,578 postcodes`). */
-export const markerMarkup = (m: Marker, href: string, name: string): string => link(href, name, `<title>${escape(name)}</title>${markerShape(m.label, m.x, m.y, m.r)}`);
 
 // --- the page around the map ---
 
@@ -278,48 +196,3 @@ export function spotOf(polys: readonly Polygon[], frame: Rect): Readonly<{ x: nu
   if (thinned.length === 0) return undefined;
   return labelSpot({ type: "Polygon", coordinates: thinned.map((r) => r.map((q) => [...q])) as never });
 }
-
-/** The compact numbered key of a standalone map whose markers are positions: a number and a name per item, in columns, each a link. */
-export function numberedKey(items: readonly Readonly<{ name: string; href: string; label: string; count?: number }>[], unit: string | undefined, width: number): Readonly<{ height: number; draw: (x: number, y: number) => string }> {
-  const full = (item: (typeof items)[number], counted: boolean) => `${item.name}${!counted || item.count === undefined || unit === undefined ? "" : ` — ${item.count.toLocaleString("en-GB")}`}`;
-  const longest = Math.max(...items.map((i) => full(i, true).length)) * 11 * 0.55 + 30;
-  // As many columns as keep it to about ten rows, at most six; counts only when the columns are wide enough for them.
-  const cols = Math.max(1, Math.min(items.length, 6, Math.max(Math.floor(width / longest), Math.ceil(items.length / 10))));
-  const rows = Math.ceil(items.length / cols), colWidth = width / cols;
-  const counted = colWidth >= longest;
-  const fit = (text: string) => (text.length * 11 * 0.55 > colWidth - 34 ? `${text.slice(0, Math.max(3, Math.floor((colWidth - 34) / 6.05) - 1))}…` : text);
-  return {
-    height: rows * 14 + 4,
-    draw: (x, y) => items.map((item, i) => {
-      const c = Math.floor(i / rows), r = i % rows;
-      const tx = x + c * colWidth, ty = y + r * 14 + 11;
-      return link(item.href, `${item.label}. ${item.name}`, `<text class="k" x="${n(tx + 20)}" y="${n(ty)}" text-anchor="end" font-size="11" font-weight="700">${escape(item.label)}</text><text class="k" x="${n(tx + 26)}" y="${n(ty)}" font-size="11">${escape(fit(full(item, counted)))}</text>`);
-    }).join(""),
-  };
-}
-
-/** `Brighton, 5,000 postcodes`: a count in words for a name read aloud. */
-export const spoken = (count: number | undefined, unit: string | undefined): string => (count === undefined || unit === undefined ? "" : `, ${count.toLocaleString("en-GB")} ${count === 1 ? unit.replace(/ies$/, "y").replace(/s$/, "") : unit}`);
-
-/** The markers of a map: each item's label at its centre (the middle of its ward, or of its postcodes), nudged clear of the others. */
-export function numbering(input: AltInput, view: View, taken: Taken, r = MARKER_R): Readonly<{ leaders: string; marks: readonly string[]; markers: readonly Marker[]; missing: readonly string[] }> {
-  const { frame } = view;
-  const spots = input.items.flatMap((item, i): Spot[] => {
-    // Made of postcodes: at the middle of its postcodes. Otherwise in the middle of its own area.
-    const owner = input.ground.find((g) => g.item === i);
-    const at = item.position !== undefined ? { x: view.x(item.position[0]), y: view.y(item.position[1]) } : owner === undefined ? undefined : spotOf(project(owner.outline, view), frame);
-    return at === undefined || at.x < frame.left || at.x > frame.right || at.y < frame.top || at.y > frame.bottom ? [] : [{ index: i, label: item.label, x: at.x, y: at.y }];
-  });
-  // Biggest first, so the small places are the ones nudged; ties in list order.
-  const markers = placeMarkers(spots.toSorted((a, b) => (input.items[b.index]!.count ?? 0) - (input.items[a.index]!.count ?? 0) || a.index - b.index), { frame, taken }, r).toSorted((a, b) => a.index - b.index);
-  const name = (m: Marker) => {
-    const item = input.items[m.index]!;
-    return `${input.identity ? "" : `${item.label}. `}${item.name}${spoken(item.count, input.itemCountUnit)}`;
-  };
-  const marks = markers.map((m) => markerMarkup(m, input.items[m.index]!.href, name(m)));
-  const shown = new Set(markers.map((m) => m.index));
-  return { leaders: markers.map(leaderMarkup).join(""), marks, markers, missing: input.items.flatMap((item, i) => (shown.has(i) ? [] : [item.label])) };
-}
-
-export const missingNote = (missing: readonly string[], identity: boolean): string =>
-  missing.length === 0 ? "" : `${identity ? "Marker" : "Number"}${missing.length === 1 ? "" : "s"} ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} outside the view.`;
