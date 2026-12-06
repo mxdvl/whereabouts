@@ -63,20 +63,23 @@ Every page names how it relates to other places, in HTML and in JSON (`links: { 
 
 ### Maps
 
-Every place page has one map in the same style (IBM Plex, the mxdvl.com palette, light by default for images, following the page theme in HTML). Every place on a map is a link; the faint places behind are not. `src/place-maps.ts` decides what each level shows, `src/render-places.ts` draws it, `src/render.ts` is the ward map they share their labels and colours with.
+Every place page has one map in one design (IBM Plex, the mxdvl.com palette, light by default for images, following the page theme in HTML). `src/place-maps.ts` decides what each level shows, `src/place-map/` draws it (`identity.ts` says what each marker reads, `kit.ts` places them), `src/render.ts` is the ward map. The numbered list on the page carries the same marker before each item as the map does, so you can go from one to the other by sight.
 
-| Page | Map |
-| --- | --- |
-| Nation | Its regions (England) or local authorities (Wales), each a link; the other nation faint |
-| Region | Its local authorities, neighbouring regions faint |
-| Local authority | Its wards, neighbouring authorities faint |
-| Ward, postcode | The ward and its neighbours, a postcode marked |
-| Postcode area | Local authorities shaded by how many of its postcodes fall in them, a linked dot for each district |
-| Postcode district | Wards shaded by postcode count, postcode dots coloured by sector, a key that links to the sectors |
-| Postcode sector | Its postcodes as linked dots over the wards they fall in |
-| `/nations` | England and Wales |
+| Page | Markers | What they say |
+| --- | --- | --- |
+| Nation | Its regions (England) or local authorities (Wales) | Their position in the list: 1, 2, 3 |
+| Region | Its local authorities | Their position |
+| Local authority | Its wards | Their position |
+| Ward, postcode | The ward and its neighbours, a postcode marked | Unchanged |
+| Postcode area | Its districts, over its postcodes | The code after the area: `BN1` is 1, `EC1A` is 1A |
+| Postcode district | Its sectors | The last digit: `BN1 1` is 1 |
+| Postcode sector | Its wards | Their position |
+| `/areas` | Every postcode area | The area's code, `BN`, `EC` |
+| `/nations` | England and Wales | 1, 2 |
 
-Postcode areas, districts and sectors have no official boundary, so their maps never draw one: they show where the postcodes are, shade real boundaries by how many postcodes fall in each (the key says what the shades mean and how many places have each), and say so in a caption. A district or area map shows at most 2,000 dots and a sector at most 300, chosen at even spacing so the sample is the same every time; the caption states the cap. The MCP tools `postcode_area` and `find_place` (when it finds exactly one place) return the same map as a PNG; the JSON never carries SVG.
+A marker is a circle for one character and a pill, as high and as wide as its text, for more. Every marker links to its page and is named for assistive technology (`BN1, 1,578 postcodes`). Postcodes are tiny single-ink dots with no label and no link; real boundaries (wards, authorities) are the outlined or shaded layer. Markers that would overlap are nudged to the nearest free place with a thin leader to the true position. The view is the central 97% of the postcodes (`EXTENT_TRIM`, 1.5% at each end) and a note says how many fall outside. Where markers say a code the key is one sentence (`Markers show the part of the code after BN`); where they are positions, a standalone map (the PNG of an MCP tool) carries the numbered key and in a page the list is the key. The decision and how the alternatives were weighed are in [docs/design/maps](docs/design/maps/README.md).
+
+Postcode areas, districts and sectors have no official boundary, so their maps never draw one, and a caption says so. The MCP tools `postcode_area` and `find_place` (when it finds exactly one place) return the same map as a PNG; the JSON never carries SVG.
 
 Authority, region and nation outlines are dissolved from the ward boundaries by `mise run data -- outlines` (offline, from `data/wards.topojson` and the postcode manifest; checked so that wards partition into authorities, authorities into regions and Wales into the nations) into `data/outlines/`, about 0.5 MB, each level simplified to the detail its map needs. They are precomputed because dissolving is cheap but drawing the result at ward detail is not: a nation is about 900,000 points.
 
