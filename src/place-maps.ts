@@ -2,15 +2,8 @@
  * The map of a place, for its page and its PNG: one design for every level (GitHub issue 37, pull
  * request 38), drawn by `place-map/`. No I/O, so it runs on Workers.
  *
- *   nation     its regions (England) or authorities (Wales), marked 1, 2, 3 as in the page's list
- *   region     its authorities, marked by position
- *   authority  its wards, marked by position
- *   area       its districts, marked by the part of the code after the area (BN1 is 1, EC1A is 1A)
- *   district   its sectors, marked by their last digit
- *   sector     its postcodes as tiny dots over the wards, a marker per ward
- *
- * Postcode areas, districts and sectors have no official boundary: no map draws one. The caption
- * under such a map says so.
+ * Administrative maps name their real areas with collision handling. Postal boundaries
+ * are deliberately behind the `postalMap` extension point until OA21 outlines are built.
  */
 import { figure } from "./pages.ts";
 import { html, type Html } from "./html.ts";
@@ -27,20 +20,20 @@ export type PlaceMap = Readonly<{
 
 export type MapOptions = Readonly<{ embedded?: boolean }>;
 
-const CAPTIONS: Readonly<Record<string, string>> = {
-  area: "A postcode area has no official boundary, so none is drawn: each dot is a postcode, and each marker is a district, at the middle of its postcodes.",
-  district: "A postcode district has no official boundary, so none is drawn: each dot is a postcode, and each marker is a sector, at the middle of its postcodes.",
-  sector: "A postcode sector has no official boundary, so none is drawn: each dot is a postcode, and each marker is a ward, at the middle of this sector's postcodes in it.",
-};
-
 const drawn = (input: AltInput | undefined, options: MapOptions, caption?: string): PlaceMap | undefined =>
   input === undefined || (input.ground.length === 0 && input.points.length === 0)
     ? undefined
     : { svg: renderPlaceMap(input, options), name: input.name, ...(caption === undefined ? {} : { caption }) };
 
 /** The map of a place and what to say under it, or `undefined` when the level has none (a ward and a postcode already have theirs). */
+function postalMap(_geo: Geography, _target: Place, _options: MapOptions): PlaceMap | undefined {
+  // OA-derived postal outlines will be rendered here. Until then, do not invent a boundary or show interim dots.
+  return undefined;
+}
+
 export function placeMapFor(geo: Geography, target: Place, { embedded = false }: MapOptions = {}): PlaceMap | undefined {
-  return drawn(altInputFor(geo, target), { embedded }, CAPTIONS[target.level]);
+  if (target.level === "area" || target.level === "district" || target.level === "sector") return postalMap(geo, target, { embedded });
+  return drawn(altInputFor(geo, target), { embedded });
 }
 
 /** The map for a page: the figure, with its caption when it has one. `undefined` for levels that show no extra map. */
@@ -52,7 +45,7 @@ export function placeMap(geo: Geography, target: Place): Html | undefined {
 
 /** The map of an index page: the nations (England and Wales) or the postcode areas, each a link. */
 export function indexMap(geo: Geography, kind: "nations" | "areas", { embedded = false }: MapOptions = {}): PlaceMap | undefined {
-  return drawn(indexInputFor(geo, kind), { embedded });
+  return kind === "areas" ? undefined : drawn(indexInputFor(geo, kind), { embedded });
 }
 
 /** `indexMap` for a page. */

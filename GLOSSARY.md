@@ -256,22 +256,8 @@ Combining many areas into one by removing the shared boundaries between
 them, e.g. LADs into a region. Regions and nations are made this way
 because ONS publishes no region boundaries.
 
-### Marker
-The circle or pill on a place map, and before the same place in the page's list. A marker
-is a place's **identity** where it has a code and its **position** in the list where it
-has none:
-
-| Place | Marker | Examples |
-| --- | --- | --- |
-| Postcode area | its code | `BN`, `EC` |
-| Postcode district | its code without the area letters | `BN1` is 1, `BN41` is 41, `EC1A` is 1A, `SW1A` is 1A |
-| Postcode sector | its last digit | `BN1 1` is 1 |
-| Ward, authority, region, nation | its place in the list, counted from 1 | 1, 2, 3 |
-
-One character is a circle; more is a pill, as high as the circle and as wide as its text.
-The number in the list of a map of BN is a district's real code, so marker 4 is never
-BN5. Markers sit at the middle of the place's postcodes (or in the ward), and are nudged
-apart with a thin leader to the true position when they would overlap.
+### Postal outline
+A derived, approximate shape for a postcode sector, district or area. Each OA is assigned to its [majority sector](#majority-sector); sector shapes are unions of those OAs, district shapes unions of sectors, and area shapes unions of districts. A sector view is the lowest denominator and may additionally show tiny unlabelled postcode-unit dots. No identity markers or pills are used.
 
 ### Real boundary
 A shape published by ONS: wards, and the local authorities, regions and nations
