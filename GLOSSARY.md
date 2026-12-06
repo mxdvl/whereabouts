@@ -253,3 +253,44 @@ cached **fails** and tells you which flag to pass:
 | *(none)* | Use the cache only. A missing file is an error |
 | `--fetch` | Fetch what is **missing**. Never touches existing files |
 | `--refetch` | Replace files that already exist. Implies `--fetch` |
+
+## Datasets and indicators (enrichment)
+
+### Dataset
+One source of numbers joined to areas by [GSS code](#gss-code), with a record
+in `data/datasets.json`: its publisher, the source tables, `sourceGeography`
+(what it was published at, e.g. `OA21`), `outputGeography` (what we store, e.g.
+`WD26`), `vintage`, `method`, `lookupVintage`, `fetchedAt`, licence,
+attribution and indicators. The numbers live in `data/indicators/<id>.json`:
+integer counts only, columnar, keyed by GSS code.
+
+### Indicator
+A named measure derived from stored columns: a plain count (`population`) or
+parts over a denominator (`noCar` is no-car households over all households).
+Percentages are never stored, they are computed at run time. An indicator is
+neutral: `higherIs` is always `neutral`, because a rank is not a quality ranking.
+
+### Rank scope
+A rank only means something against a stated group: the wards of the same
+local authority, or all wards in England and Wales. Output always names the
+scope next to the rank (`rankScope`).
+
+### Best-fit
+How a lookup assigns an Output Area to a ward that it does not sit wholly
+inside: the whole OA goes to the ward holding most of it (or its population
+centroid). Numbers summed from OAs to wards by a best-fit lookup are an
+approximation of that ward, and say so (`method`, flag `approximateGeography`).
+
+### Vintage vs lookup vintage
+The `vintage` of a dataset is the date its numbers describe (Census 2021:
+21 March 2021). The `lookupVintage` is the vintage of the lookup used to move
+them to another geography (`OA21_WD26_LAD26_EW_LU`: May 2026). The two differ
+by design; changing the lookup changes the sums, so both are recorded.
+
+### Small numbers
+Census 2021 counts are protected (record swapping and small random "noise" on
+cell counts, see [NOTICE.md](NOTICE.md)), so small counts and ratios on small
+denominators are unreliable. Each dataset names a `denominatorBelow`
+threshold below which a ratio is flagged `smallNumbers`, and a
+`percentDecimals` limit on the precision shown. Totals can differ between
+tables and from published ward figures by a few counts, and that is expected.
