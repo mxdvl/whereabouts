@@ -14,7 +14,7 @@ export type Ladder = Readonly<{
   children: readonly Node[];
   childrenLevel?: Level;
   /** A capped postcode list stays useful without making a huge HTML tree. */
-  showing?: Readonly<{ shown: number; total: number; narrower: string }>;
+  showing?: Readonly<{ shown: number; total: number }>;
   related?: Readonly<{ title: "Related postcodes" | "Related administrative areas"; tree: readonly Node[] }>;
 }>;
 
@@ -60,17 +60,20 @@ export function ladderOf(geo: Geography, target: Place): Ladder {
   const childrenLevel = childList[0]?.level;
   // Start below the subject: a nation and region therefore expose their complete
   // administrative subtree, while a postal area exposes districts then sectors.
+  // Descend within the subject's own slice only, and never to a place already shown: a nation or region
+  // lists authorities (their wards are one click down), an area lists districts and their sectors.
+  const stop: Level = target.level === "nation" || target.level === "region" ? "authority" : slice === "administrative" ? "ward" : "sector";
   const ownTree = (link: Link): Node => {
     const place = placeAt(geo, link.level, link.code);
-    if (place === undefined || link.level === "ward" || link.level === "postcode" || link.level === "sector") return fromLink(link);
+    if (place === undefined || link.level === stop || link.level === "ward" || link.level === "postcode" || link.level === "sector") return fromLink(link);
     const nested = linksFor(geo, place).links.contains;
-    const descendants = nested.regions ?? nested.authorities ?? nested.wards ?? nested.districts ?? nested.sectors ?? [];
+    const descendants = slice === "administrative" ? (nested.regions ?? nested.authorities ?? nested.wards ?? []) : (nested.districts ?? nested.sectors ?? []);
     return fromLink(link, descendants.map(ownTree));
   };
   const related = target.level === "ward" || target.level === "authority"
     ? { title: "Related postcodes" as const, tree: postalTree(geo, target) }
-    : target.level === "area" || target.level === "district" || target.level === "sector" || target.level === "postcode"
+    : target.level === "area" || target.level === "district" || target.level === "sector"
       ? { title: "Related administrative areas" as const, tree: administrativeTree(geo, target) }
       : undefined;
-  return { slice, children: childList.map(ownTree), ...(childrenLevel === undefined ? {} : { childrenLevel }), ...(target.level === "sector" && postcodesTotal !== undefined && postcodesTotal > childList.length ? { showing: { shown: childList.length, total: postcodesTotal, narrower: target.path } } : {}), ...(related === undefined ? {} : { related }) };
+  return { slice, children: childList.map(ownTree), ...(childrenLevel === undefined ? {} : { childrenLevel }), ...(target.level === "sector" && postcodesTotal !== undefined && postcodesTotal > childList.length ? { showing: { shown: childList.length, total: postcodesTotal } } : {}), ...(related === undefined ? {} : { related }) };
 }

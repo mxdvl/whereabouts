@@ -1,6 +1,7 @@
 /** HTML pages: pure functions from structured query results to markup. No I/O. */
 import { EXAMPLES, jsonExample } from "./examples.ts";
 import { PALETTE } from "./theme.ts";
+import { LADDER_CSS } from "./ladder/l3-details.ts";
 import { html, raw, type Html } from "./html.ts";
 import type { NeighbourResult, PostcodeAnswer } from "./queries.ts";
 import type { SearchResult } from "./search.ts";
@@ -76,6 +77,7 @@ dd { margin: 0; }
 pre { overflow-x: auto; padding: 1rem; background: var(--surface); border: 1px solid var(--border); }
 h2 { margin-top: 1.5rem; }
 .muted { color: var(--muted); }
+${LADDER_CSS}
 h3 { margin: 1rem 0 .25rem; font-size: 1rem; color: var(--muted); }
 footer { color: var(--muted); font-size: .875rem; border-top: 1px solid var(--border); }
 footer p { margin: .25rem 0; }
