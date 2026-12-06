@@ -41,6 +41,7 @@ and subagents can run at once.
   - **Tool names are `snake_case`** (`find_postcode`). pi exposes tools as `mcp__<server>__<tool>` and rewrites every character other than letters, digits and `_` to `_`, so kebab-case and dots get mangled or collide; snake_case and camelCase survive. The MCP spec restricts characters, not style, and Cloudflare's MCP server uses snake_case for its multi-word tools. Tool names are our API once published: never rename one without keeping the old name as an alias for a release.
   - **Keys inside `structuredContent` and our JSON are `camelCase`** (`ladName`), because JavaScript reads them.
   - **URLs:** lowercase plural nouns (`/postcodes`, `/wards`); postcodes are upper case with `-` (`/postcodes/E15-2GW`).
+- UI text: no parentheses around numbers or codes. A list you can count is a numbered list (`<ol>`; the numbering is the count, so headings carry no count); a per-item quantity is plain muted text beside the link. Every place or code shown is a link.
 - Keep tool output small: short text, structured data, a PNG map. SVG only when asked.
 - Every output carries its vintage and the attribution from NOTICE.md.
 

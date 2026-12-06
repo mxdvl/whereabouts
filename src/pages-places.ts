@@ -16,9 +16,10 @@ const LABEL = {
 
 export const levelLabel = (level: Place["level"]): string => LABEL[level];
 
-const count = (l: Link): string => (l.count === undefined ? "" : ` (${l.count.toLocaleString("en-GB")} ${l.unit ?? ""})`.replace(" )", ")"));
+const count = (l: Link): Html => (l.count === undefined ? html`` : html` <span class="muted">${l.count.toLocaleString("en-GB")} ${l.unit ?? ""}</span>`);
 
-const linkList = (links: readonly Link[]): Html => html`<ul>${links.map((l) => html`<li><a href="${l.path}">${l.name}</a>${count(l)}</li>`)}</ul>`;
+/** A numbered list: the numbering tells you how many there are, so headings carry no count. */
+const linkList = (links: readonly Link[]): Html => html`<ol>${links.map((l) => html`<li><a href="${l.path}">${l.name}</a>${count(l)}</li>`)}</ol>`;
 
 /** Headings for lists of children, named by what the children are. */
 const CONTAINS_HEADING: Readonly<Record<Plural, string>> = {
@@ -73,14 +74,14 @@ export function sections(geo: Geography, target: Place): Html {
     const list = links.contains[key];
     if (list === undefined) return [];
     const capped = key === "postcodes" && postcodesTotal !== undefined && postcodesTotal > list.length;
-    return [html`<h2>${CONTAINS_HEADING[key]} in ${target.name} (${list.length.toLocaleString("en-GB")})</h2>
+    return [html`<h2>${CONTAINS_HEADING[key]} in ${target.name}</h2>
 ${capped ? html`<p>Showing the first ${list.length.toLocaleString("en-GB")} of ${postcodesTotal.toLocaleString("en-GB")} postcodes.</p>` : ""}
 ${linkList(list)}`];
   });
   const neighbours = (["wards", "authorities"] as const).flatMap((key) => {
     const list = links.neighbours[key];
     if (list === undefined) return [];
-    return [html`<h2>${NEIGHBOUR_HEADING[key]} (${list.length})</h2>
+    return [html`<h2>${NEIGHBOUR_HEADING[key]}</h2>
 ${list.length === 0 ? html`<p>No ${NEIGHBOUR_HEADING[key].toLowerCase()} in the boundary data (for example an island).</p>` : linkList(list)}`];
   });
   return html`${[...contains, ...neighbours]}`;
