@@ -10,7 +10,7 @@ import { parseWards, type WardIndex } from "./wards.ts";
 
 /** Files sit beside the ward data, one level above both `src/` and `dist/`. */
 const postcodesDir = () => new URL("../data/postcodes/", import.meta.url);
-const wardsFile = () => new URL("../data/wards.topojson", import.meta.url);
+const wardsFile = () => new URL("../data/england-wales.topojson", import.meta.url);
 
 /** Open the postcode files on disk (Node). */
 export function openPostcodes(dir: URL = postcodesDir()): PostcodeLookup {
@@ -34,8 +34,7 @@ export function loadWards(): WardIndex {
 
 let outlines: Outlines | undefined;
 
-/** Load the dissolved authority, region and nation outlines once. */
+/** Load the authority, region and nation outlines (they share the ward topology file) once. */
 export function loadOutlines(): Outlines {
-  const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../data/outlines/${name}.topojson`, import.meta.url), "utf8"));
-  return (outlines ??= parseOutlines({ nations: read("nations"), regions: read("regions"), authorities: read("authorities") }));
+  return (outlines ??= parseOutlines(JSON.parse(readFileSync(wardsFile(), "utf8"))));
 }

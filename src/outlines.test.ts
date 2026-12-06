@@ -1,13 +1,20 @@
 /** The dissolved outlines on real data, offline: every place is there, nothing is empty, the levels partition. */
 import { equal, ok } from "node:assert/strict";
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
-import { area } from "../pipeline/outlines.ts";
 import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
 
 const outlines = loadOutlines();
 const wards = loadWards();
 const { hierarchy } = openPostcodes();
+const FILE = new URL("../data/england-wales.topojson", import.meta.url);
+
+/** Shoelace area of a polygon's rings (holes subtract), in m². */
+function area(geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon): number {
+  const ring = (r: readonly (readonly number[])[]) => Math.abs(r.slice(1).reduce((sum, [x1, y1], i) => sum + (r[i]![0]! * y1! - x1! * r[i]![1]!), 0)) / 2;
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  return polygons.reduce((sum, [outer, ...holes]) => sum + ring(outer!) - holes.reduce((h, hole) => h + ring(hole), 0), 0);
+}
 const total = (list: readonly { outline: GeoJSON.Polygon | GeoJSON.MultiPolygon }[]) => list.reduce((sum, s) => sum + area(s.outline), 0);
 
 test("every authority, region and nation is present with a real geometry", () => {
@@ -28,7 +35,7 @@ test("wards partition into authorities, authorities into regions, regions and Wa
     ok(outlines.get("region", shape.parent!) ?? outlines.get("nation", shape.parent!), `${shape.code} has no region or nation`);
   }
   for (const shape of outlines.all("region")) equal(shape.parent, [...hierarchy.nations.keys()].find((n) => n[0] === shape.code[0]));
-  // The simplification is per level, so the levels agree on area only to within the detail kept.
+  // Coarser maps keep fewer points, so the levels agree on area only to within the detail kept.
   const near = (a: number, b: number) => Math.abs(a - b) / b < 0.01;
   const wales = outlines.all("authority").filter((s) => s.parent![0] === "W");
   ok(near(total(outlines.all("region")) + total(wales), total(outlines.all("nation"))), "regions and Wales cover the nations");
@@ -38,7 +45,22 @@ test("wards partition into authorities, authorities into regions, regions and Wa
   }
 });
 
-test("the outline files stay within the size budget", () => {
-  const bytes = ["nations", "regions", "authorities"].reduce((sum, name) => sum + statSync(new URL(`../data/outlines/${name}.topojson`, import.meta.url)).size, 0);
-  ok(bytes < 600_000, `${bytes} bytes`);
+function arcsOf(value: unknown, into = new Set<number>()): Set<number> {
+  if (Array.isArray(value)) for (const child of value) arcsOf(child, into);
+  else if (typeof value === "number") into.add(value < 0 ? ~value : value);
+  return into;
+}
+
+test("every level is made of the ward arcs, so edges coincide at every precision", () => {
+  const topology = JSON.parse(readFileSync(FILE, "utf8")) as { objects: Record<string, { geometries: { arcs: unknown }[] }> };
+  const used = (name: string) => arcsOf(topology.objects[name]!.geometries.map((g) => g.arcs));
+  const wardArcs = used("wards");
+  for (const name of ["authorities", "regions", "nations"]) for (const arc of used(name)) ok(wardArcs.has(arc), `${name} arc ${arc} is not a ward arc`);
+  const authorityArcs = used("authorities");
+  for (const name of ["regions", "nations"]) for (const arc of used(name)) ok(authorityArcs.has(arc), `${name} arc ${arc} is not an authority arc`);
+});
+
+test("the shared topology stays within the size budget", () => {
+  const bytes = statSync(FILE).size;
+  ok(bytes < 12_000_000, `${bytes} bytes`);
 });

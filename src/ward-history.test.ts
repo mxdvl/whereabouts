@@ -24,8 +24,8 @@ test("shape: nine ascending vintages, attribution, and a size budget", () => {
   ok(Buffer.byteLength(text) < 300_000, `ward-history.json is ${Buffer.byteLength(text)} bytes`);
 });
 
-test("every ward in data/wards.topojson is in the latest vintage", () => {
-  const topology = JSON.parse(readFileSync(new URL("../data/wards.topojson", import.meta.url), "utf8")) as {
+test("every ward in data/england-wales.topojson is in the latest vintage", () => {
+  const topology = JSON.parse(readFileSync(new URL("../data/england-wales.topojson", import.meta.url), "utf8")) as {
     objects: { wards: { geometries: { properties: { code: string } }[] } };
   };
   const codes = topology.objects.wards.geometries.map((g) => g.properties.code);

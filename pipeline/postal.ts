@@ -23,7 +23,7 @@ import { z } from "zod";
 import { type Cached, OFFLINE } from "./cache.ts";
 import { count, query, sqlIdentifier, sqlString, withDuckDB } from "./duckdb.ts";
 import { OA_NDJSON, fetchOutputAreas } from "./oa.ts";
-import { area, outlineFile } from "./outlines.ts";
+import { area, outlineFile } from "./geometry.ts";
 import { DATA_DIR } from "./paths.ts";
 import { NSPL_CSV } from "./nspl.ts";
 import type { Feature } from "./geo.ts";

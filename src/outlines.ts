@@ -1,9 +1,11 @@
 /**
- * Outlines of authorities, regions and nations as GeoJSON in BNG metres, from the files
- * `pipeline/outlines.ts` dissolves out of the ward boundaries. No I/O and no `node:*`.
+ * Outlines of authorities, regions and nations as GeoJSON in BNG metres, decoded from the one
+ * shared-arc topology (`data/england-wales.topojson`) that also holds the wards. Each level
+ * keeps only the points its map scale needs (`atTier`). No I/O and no `node:*`.
  */
 import { feature } from "topojson-client";
 import type { Topology } from "topojson-specification";
+import { atTier } from "./tiers.ts";
 import { z } from "zod";
 import type { Bounds } from "./wards.ts";
 
@@ -28,11 +30,11 @@ export type Outlines = Readonly<{
   vintage: string;
 }>;
 
-export type OutlineTexts = Readonly<Record<"nations" | "regions" | "authorities", unknown>>;
+const File = z.object({ type: z.literal("Topology"), vintage: z.string(), params: z.object({ tiers: z.array(z.number()) }) }).loose();
 
-const File = z.object({ type: z.literal("Topology"), vintage: z.string() }).loose();
-
-const FILE_OF = { nation: "nations", region: "regions", authority: "authorities" } as const;
+const OBJECT_OF = { nation: "nations", region: "regions", authority: "authorities" } as const;
+/** The detail tier of each level's map (see `tiers` in pipeline/topology.ts). */
+const TIER_OF = { nation: 0, region: 1, authority: 2 } as const;
 
 function boundsOf(outline: Outline): Bounds {
   let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
@@ -45,15 +47,17 @@ function boundsOf(outline: Outline): Bounds {
   return { minE, minN, maxE, maxN };
 }
 
-/** Parse the three outline files (as parsed JSON), decoding each level on first use. */
-export function parseOutlines(files: OutlineTexts): Outlines {
+/** Parse the shared topology (as parsed JSON), decoding each level on first use. */
+export function parseOutlines(json: unknown): Outlines {
+  const file = File.parse(json);
+  const source = json as Topology;
   const decoded = new Map<OutlineLevel, readonly Shape[]>();
   const byCode = new Map<OutlineLevel, ReadonlyMap<string, Shape>>();
   const all = (level: OutlineLevel): readonly Shape[] => {
     const known = decoded.get(level);
     if (known !== undefined) return known;
-    const name = FILE_OF[level];
-    const topology = files[name] as Topology;
+    const name = OBJECT_OF[level];
+    const topology = atTier(source, TIER_OF[level], file.params.tiers.length - 1);
     const collection = feature(topology, topology.objects[name] as never) as unknown as GeoJSON.FeatureCollection<Outline, { code: string; parent?: string }>;
     const shapes = collection.features.map((f) => ({ code: f.properties.code, parent: f.properties.parent, outline: f.geometry, bounds: boundsOf(f.geometry) }));
     decoded.set(level, shapes);
@@ -64,6 +68,6 @@ export function parseOutlines(files: OutlineTexts): Outlines {
     all,
     get: (level, code) => (all(level), byCode.get(level)!.get(code)),
     intersecting: (level, b) => all(level).filter((s) => s.bounds.minE <= b.maxE && s.bounds.maxE >= b.minE && s.bounds.minN <= b.maxN && s.bounds.maxN >= b.minN),
-    vintage: File.parse(files.nations).vintage,
+    vintage: file.vintage,
   };
 }

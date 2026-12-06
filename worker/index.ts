@@ -6,10 +6,7 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm";
 import regular from "../fonts/IBMPlexSans-Regular.ttf";
 import bold from "../fonts/IBMPlexSans-Bold.ttf";
-import wardsText from "../data/wards.topojson";
-import nationsText from "../data/outlines/nations.topojson";
-import regionsText from "../data/outlines/regions.topojson";
-import authoritiesText from "../data/outlines/authorities.topojson";
+import topologyText from "../data/england-wales.topojson";
 import manifest from "../data/postcodes/manifest.json" with { type: "json" };
 import { FONT_FAMILY } from "../src/fonts.ts";
 import { handle, type Deps } from "../src/http.ts";
@@ -41,12 +38,12 @@ const CORS = {
 } as const;
 
 function load(): Deps & { outlines: Outlines } {
-  wards ??= parseWards(JSON.parse(wardsText));
+  wards ??= parseWards(JSON.parse(topologyText));
   postcodes ??= postcodesFrom(manifest, (area) => {
     const bytes = AREAS[area];
     return bytes === undefined ? undefined : new Uint8Array(bytes);
   });
-  outlines ??= parseOutlines({ nations: JSON.parse(nationsText), regions: JSON.parse(regionsText), authorities: JSON.parse(authoritiesText) });
+  outlines ??= parseOutlines(JSON.parse(topologyText));
   return { wards, postcodes, outlines };
 }
 
