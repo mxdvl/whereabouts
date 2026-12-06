@@ -89,3 +89,26 @@ mise run data -- wards  # pipeline steps; offline unless --fetch or --refetch
 
 Cloudflare Workers Builds is connected to the repository: pushes to `main` deploy to production, and
 other branches get a Preview URL (with a pull request comment). `mise run preview` makes one by hand.
+
+## Versioning and releases
+
+The package version covers both the code and the data shipped with it. For each user-facing
+change, run `pnpm exec changeset` and commit the resulting file with the PR. Write the note for
+users; Changesets collects these notes into `CHANGELOG.md`. Documentation-only and internal
+changes that do not affect users need no changeset.
+
+Use semantic versioning: breaking tool or output-shape changes are major, backwards-compatible
+features are minor, and fixes are patch. A data refresh is **minor** because answers can change;
+state the old and new vintage for each changed dataset in its changeset (for example, NSPL
+2026-08 to 2026-11). If a refresh also breaks the API, use major. NSPL is published quarterly
+and ward boundaries change mostly in May. Data vintages remain in responses independently of
+the package version; see [GLOSSARY.md](GLOSSARY.md#vintage).
+
+On pushes to `main`, the release workflow opens or updates a Version Packages PR that bumps
+the package version and generates the changelog. Enable **Allow GitHub Actions to create and
+approve pull requests** in repository Actions settings. Review and merge that PR when ready;
+PRs opened with `GITHUB_TOKEN` do not trigger the usual PR checks, so run `mise run ci` on
+the release PR before merging. The workflow does not publish to npm. When explicitly authorised
+to publish, run `pnpm exec changeset publish` from the merged `main` with npm authentication
+configured, and push the generated tag through the normal authorised release process. The Worker
+deployment is separate and follows the Cloudflare configuration above.
