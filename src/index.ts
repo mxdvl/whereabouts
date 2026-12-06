@@ -10,4 +10,4 @@ const { createServer } = await import("./server.ts");
 const { loadWards, openPostcodes } = await import("./node.ts");
 const { toPng } = await import("./png.ts");
 
-await createServer({ wards: loadWards(), postcodes: openPostcodes(), rasterise: toPng }).connect(new StdioServerTransport());
+await createServer({ wards: loadWards(), postcodes: openPostcodes(), rasterise: toPng, ...(process.env['WHEREABOUTS_BASE_URL'] === undefined ? {} : { baseUrl: process.env['WHEREABOUTS_BASE_URL'] }) }).connect(new StdioServerTransport());

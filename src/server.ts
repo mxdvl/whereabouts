@@ -1,12 +1,15 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { BASE_URL, findTyped, linksFor, linksOut, parseTyped, placeAt, postcodesIn, urlFor } from "./places.ts";
 import type { PostcodeLookup } from "./postcode.ts";
-import { findWard, lookupPostcode, neighbouringWards, type WardOut, type WardResult } from "./queries.ts";
+import { findWard, lookupPostcode, neighbouringWards, postcodeProvenance, type WardOut, type WardResult } from "./queries.ts";
 import type { WardIndex } from "./wards.ts";
 
 const INSTRUCTIONS = `UK geography for England and Wales: electoral wards, which wards border which, and which ward a postcode is in.
 Ward names are not unique ("Abbey" is 12 wards): if a name is ambiguous the tools return candidates; call again with authority (the local authority name) or the ward code.
 Neighbours are wards whose boundaries share a stretch of edge in ONS boundary data; wards separated by water are not neighbours.
+Every place a result mentions comes with a page URL (url fields): show these to people so they can open the page and follow links to neighbouring, parent and child places.
+Postcode areas (E), districts (E9) and sectors (E9 5) are described by postcode_area.
 Postcodes are matched to wards from the ONS postcode lookup; use find_postcode for "where is this postcode".
 Every result states the boundary vintage and the attribution that must accompany it.`;
 
@@ -16,6 +19,8 @@ const WardShape = z.object({
   nameCy: z.string().optional().describe("Welsh name, if any"),
   authority: z.string().describe("Local authority district the ward is in"),
   authorityCode: z.string(),
+  url: z.string().optional().describe("Page for this ward"),
+  authorityUrl: z.string().optional().describe("Page for its local authority"),
 });
 
 const outputSchema = {
@@ -24,6 +29,7 @@ const outputSchema = {
   neighbours: z.array(WardShape).optional().describe("Neighbouring wards, sorted by code"),
   candidates: z.array(WardShape).optional().describe("Matching wards when the query was ambiguous"),
   totalCandidates: z.number().optional(),
+  url: z.string().optional().describe("Page for the ward found"),
   vintage: z.string().describe("Boundary vintage, YYYY-MM"),
   attribution: z.array(z.string()).describe("Statements that must accompany any use of this data"),
 };
@@ -33,7 +39,15 @@ const describe = (ward: WardOut) => `${ward.name} (${ward.authority}, ${ward.cod
 /** SVG text to PNG bytes: native resvg on Node, resvg-wasm on Workers. */
 export type Rasterise = (svg: string) => Uint8Array;
 
-export type ServerOptions = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup; rasterise: Rasterise }>;
+export type ServerOptions = Readonly<{
+  wards: WardIndex;
+  postcodes: PostcodeLookup;
+  rasterise: Rasterise;
+  /** Where the pages live, for the URLs in results. Defaults to the public site. */
+  baseUrl?: string;
+}>;
+
+const MAX_LISTED = 50;
 
 /** Text for a ward result that is not a single ward. */
 function unresolvedText(query: string, result: Exclude<WardResult, { status: "found" }>): string {
@@ -51,7 +65,19 @@ const png = (rasterise: Rasterise, svg: string) => ({
   mimeType: "image/png",
 });
 
-export function createServer({ wards: index, postcodes, rasterise }: ServerOptions): McpServer {
+export function createServer({ wards: index, postcodes, rasterise, baseUrl = BASE_URL }: ServerOptions): McpServer {
+  const geo = { wards: index, postcodes };
+  const wardUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}/wards/${code}`;
+  const authorityUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}/authorities/${code}`;
+  const withUrls = (ward: WardOut): WardOut & { url: string; authorityUrl: string } => ({ ...ward, url: wardUrl(ward.code), authorityUrl: authorityUrl(ward.authorityCode) });
+  /** Add page URLs to every ward a ward result mentions. */
+  const linked = (result: WardResult): WardResult & { url?: string } =>
+    result.status === "found"
+      ? { ...result, ward: withUrls(result.ward), url: wardUrl(result.ward.code), ...(result.neighbours === undefined ? {} : { neighbours: result.neighbours.map(withUrls) }) }
+      : result.status === "ambiguous"
+        ? { ...result, candidates: result.candidates.map(withUrls) }
+        : result;
+
   const server = new McpServer({ name: "whereabouts", version: "0.0.1" }, { instructions: INSTRUCTIONS });
   const annotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
 
@@ -69,8 +95,8 @@ export function createServer({ wards: index, postcodes, rasterise }: ServerOptio
     },
     async ({ name, authority }) => {
       const result = findWard(index, name, authority);
-      const text = result.status === "found" ? describe(result.ward) : unresolvedText(name, result);
-      return { content: [{ type: "text", text }], structuredContent: result };
+      const text = result.status === "found" ? `${describe(result.ward)}\n${wardUrl(result.ward.code)}` : unresolvedText(name, result);
+      return { content: [{ type: "text", text }], structuredContent: linked(result) };
     },
   );
 
@@ -88,18 +114,19 @@ export function createServer({ wards: index, postcodes, rasterise }: ServerOptio
       annotations,
     },
     async ({ ward: query, authority, svg }) => {
-      const { structured, svg: markup } = neighbouringWards(index, query, authority);
-      if (structured.status !== "found") {
-        return { content: [{ type: "text", text: unresolvedText(query, structured) }], structuredContent: structured };
+      const { structured: plain, svg: markup } = neighbouringWards(index, query, authority);
+      if (plain.status !== "found") {
+        return { content: [{ type: "text", text: unresolvedText(query, plain) }], structuredContent: linked(plain) };
       }
+      const structured = linked(plain) as typeof plain & { url: string };
       if (markup === undefined) throw new Error("neighbouringWards returned no map for a found ward");
       const { ward, neighbours = [], attribution } = structured;
       const list = neighbours.length === 0
         ? `${describe(ward)} has no neighbouring wards in the boundary data (for example an island).`
-        : `${describe(ward)} has ${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"}:\n${neighbours.map((w) => `- ${describe(w)}`).join("\n")}`;
+        : `${describe(ward)} has ${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"}:\n${neighbours.map((w) => `- ${describe(w)} ${wardUrl(w.code)}`).join("\n")}`;
       return {
         content: [
-          { type: "text", text: `${list}\n\n${attribution.join("\n")}` },
+          { type: "text", text: `${structured.url}\n${list}\n\n${attribution.join("\n")}` },
           png(rasterise, markup),
           ...(svg ? [{ type: "text" as const, text: markup }] : []),
         ],
@@ -117,6 +144,7 @@ export function createServer({ wards: index, postcodes, rasterise }: ServerOptio
     ward: WardShape.optional(),
     wardCode: z.string().optional().describe("Ward code, when the ward has no boundary in our data"),
     location: z.object({ latitude: z.number(), longitude: z.number() }).optional().describe("WGS84, 5 decimal places (about 1 m)"),
+    pages: z.record(z.string(), z.string()).optional().describe("Page URLs: postcode, sector, district, area, ward, authority; or for a bare area/district/sector typed by mistake, the postcode_area page"),
     links: z.object({ findThatPostcode: z.string(), openStreetMap: z.string() }).optional(),
     vintage: z.object({ wards: z.string(), postcodes: z.string() }).describe("Boundary and postcode lookup vintages, YYYY-MM"),
     attribution: z.array(z.string()),
@@ -134,6 +162,11 @@ export function createServer({ wards: index, postcodes, rasterise }: ServerOptio
     async ({ postcode: input }) => {
       const { structured, svg } = lookupPostcode(index, postcodes, input);
       if (structured.status === "invalid") {
+        const typed = findTyped(geo, input);
+        if (typed !== undefined && typed.level !== "postcode") {
+          const text = `"${input}" is a postcode ${typed.level}, not a full postcode. Use postcode_area with "${typed.code}" for its breakdown. Page: ${urlFor(baseUrl, typed)}`;
+          return { content: [{ type: "text", text }], structuredContent: { ...structured, pages: { [typed.level]: urlFor(baseUrl, typed) } } };
+        }
         const text = `"${input}" is not a valid UK postcode. It looks like E9 5QT or SW1A 1AA.`;
         return { content: [{ type: "text", text }], structuredContent: structured };
       }
@@ -142,18 +175,84 @@ export function createServer({ wards: index, postcodes, rasterise }: ServerOptio
         return { content: [{ type: "text", text }], structuredContent: structured };
       }
 
-      const { postcode, ward, wardCode, location, links, sector, district, attribution } = structured;
+      const { postcode, ward, wardCode, location, links, sector, district, area, attribution } = structured;
+      const pages = {
+        postcode: urlFor(baseUrl, placeAt(geo, "postcode", postcode)!),
+        sector: urlFor(baseUrl, placeAt(geo, "sector", sector)!),
+        district: urlFor(baseUrl, placeAt(geo, "district", district)!),
+        area: urlFor(baseUrl, placeAt(geo, "area", area)!),
+        ...(ward === undefined ? {} : { ward: wardUrl(ward.code), authority: authorityUrl(ward.authorityCode) }),
+      };
       const where = ward ? `${ward.name} ward, ${ward.authority} (${ward.code})` : `ward ${wardCode}`;
       const text = [
         `${postcode} is in ${where}.`,
         `Sector ${sector}, district ${district}. Location ${location.latitude}, ${location.longitude}.`,
+        `Page: ${pages.postcode}`,
         `More: ${links.findThatPostcode}`,
         "",
         ...attribution,
       ].join("\n");
       return {
         content: [{ type: "text", text }, ...(svg === undefined ? [] : [png(rasterise, svg)])],
-        structuredContent: structured,
+        structuredContent: { ...structured, pages },
+      };
+    },
+  );
+
+  const LinkShape = z.object({ level: z.string(), code: z.string(), name: z.string(), path: z.string(), url: z.string(), count: z.number().optional(), unit: z.string().optional() });
+  server.registerTool(
+    "postcode_area",
+    {
+      title: "Postcode area, district or sector",
+      description: "Describe a postcode area (E), district (E9) or sector (E9 5), in any case or spacing: how many postcodes, districts or sectors it holds, which wards and local authorities it covers, and links (page URLs) to its parent, children and related places. England and Wales only.",
+      inputSchema: { code: z.string().min(1).describe("An area, district or sector, e.g. 'E', 'e9' or 'E9 5'") },
+      outputSchema: {
+        status: z.enum(["found", "notFound", "invalid"]),
+        level: z.enum(["area", "district", "sector"]).optional(),
+        code: z.string().optional().describe("Canonical form, e.g. E9 5"),
+        url: z.string().optional(),
+        counts: z.object({ postcodes: z.number(), children: z.number(), wards: z.number().optional(), authorities: z.number() }).optional(),
+        wards: z.array(LinkShape).optional().describe(`Wards its postcodes fall in with postcode counts (first ${MAX_LISTED})`),
+        authorities: z.array(LinkShape).optional(),
+        links: z.object({ up: z.array(LinkShape), down: z.array(LinkShape), across: z.array(LinkShape), also: z.array(LinkShape) }).optional().describe(`down is capped at ${MAX_LISTED}; counts.children is the total`),
+        vintage: z.object({ wards: z.string(), postcodes: z.string() }),
+        attribution: z.array(z.string()),
+      },
+      annotations,
+    },
+    async ({ code }) => {
+      const provenance = postcodeProvenance(index, postcodes);
+      const typed = parseTyped(code);
+      if (typed === undefined || typed.level === "postcode") {
+        const text = typed?.level === "postcode" ? `"${code}" is a full postcode: use find_postcode.` : `"${code}" is not a postcode area, district or sector. It looks like E, E9 or E9 5.`;
+        return { content: [{ type: "text", text }], structuredContent: { status: "invalid", ...provenance } };
+      }
+      const here = findTyped(geo, code);
+      if (here === undefined || here.level === "postcode") {
+        return { content: [{ type: "text", text: `No postcode ${typed.level} "${code}" in England or Wales.` }], structuredContent: { status: "notFound", ...provenance } };
+      }
+      const { links, downTotal } = linksFor(geo, here);
+      const level = (l: string) => links.also.filter((x) => x.level === l);
+      const cap = <T>(list: readonly T[]) => list.slice(0, MAX_LISTED);
+      const out = linksOut(baseUrl, { ...links, down: cap(links.down), also: [] });
+      const wardsIn = linksOut(baseUrl, { up: [], down: cap(level("ward")), across: [], also: [] }).down;
+      const authoritiesIn = linksOut(baseUrl, { up: [], down: cap(level("authority")), across: [], also: [] }).down;
+      const counts = {
+        postcodes: postcodesIn(geo, here).length,
+        children: downTotal,
+        ...(here.level === "area" ? {} : { wards: level("ward").length }),
+        authorities: level("authority").length,
+      };
+      const text = [
+        `${here.level[0]!.toUpperCase()}${here.level.slice(1)} ${here.code}: ${counts.postcodes} postcodes, ${counts.children} ${links.down[0]?.level ?? "children"}s${counts.wards === undefined ? "" : `, ${counts.wards} wards`}, ${counts.authorities} local authorities.`,
+        `Page: ${urlFor(baseUrl, here)}`,
+        ...(authoritiesIn.length === 0 ? [] : [`Authorities: ${authoritiesIn.slice(0, 10).map((a) => `${a.name} ${a.url}`).join("; ")}`]),
+        "",
+        ...provenance.attribution,
+      ].join("\n");
+      return {
+        content: [{ type: "text", text }],
+        structuredContent: { status: "found", level: here.level, code: here.code, url: urlFor(baseUrl, here), counts, wards: wardsIn, authorities: authoritiesIn, links: out, ...provenance },
       };
     },
   );
