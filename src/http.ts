@@ -7,6 +7,8 @@ import { EXAMPLES, jsonExample } from "./examples.ts";
 import { WardCode } from "./codes.ts";
 import { html, toString, type Html } from "./html.ts";
 import { details, type Row, indexPage, placePage, sections } from "./pages-places.ts";
+import { indexMapHtml } from "./place-maps.ts";
+import type { Outlines } from "./outlines.ts";
 import { areas, linksFor, linksOut, nations, placeAt, PLURAL_OF, toSegment, urlFor, type Geography, type Level, type Place } from "./places.ts";
 import { landingPage, notFoundPage, postcodePage, searchPage, wardPage, type Provenance } from "./pages.ts";
 import { parsePostcode, type PostcodeLookup } from "./postcode.ts";
@@ -14,7 +16,7 @@ import { lookupPostcode, neighbouringWards, postcodeProvenance, type PostcodeRes
 import { levelShown, onlyMatch, searchPlaces } from "./search.ts";
 import type { WardIndex } from "./wards.ts";
 
-export type Deps = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup }>;
+export type Deps = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup; outlines?: Outlines }>;
 
 const SECURITY = {
   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -129,7 +131,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
 }
 
-async function route(request: Request, { wards, postcodes }: Deps): Promise<Response> {
+async function route(request: Request, { wards, postcodes, outlines }: Deps): Promise<Response> {
   const url = new URL(request.url);
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
@@ -137,7 +139,7 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
 
   const format = preferredFormat(request.headers.get("accept"));
   const provenance = postcodeProvenance(wards, postcodes);
-  const geo = { wards, postcodes };
+  const geo = { wards, postcodes, ...(outlines === undefined ? {} : { outlines }) };
   /** What every JSON page adds: where it is and every link out. */
   const placed = (target: Place) => {
     const { links, postcodesTotal } = linksFor(geo, target);
@@ -208,7 +210,7 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
         const list = section === "areas" ? areas(geo) : nations(geo);
         const title = section === "areas" ? "Postcode areas" : "Nations";
         return format === "html"
-          ? page(indexPage(title, list, provenance))
+          ? page(indexPage(title, list, provenance, indexMapHtml(geo, section)))
           : json({ status: "found", title, path: `/${section}`, url: `${url.origin}/${section}`, links: linksOut(url.origin, { parents: {}, contains: { [PLURAL_OF[list[0]!.level]]: list }, neighbours: {} }), ...provenance });
       }
       const level = LEVEL_OF[section]!;

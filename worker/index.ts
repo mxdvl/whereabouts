@@ -7,9 +7,13 @@ import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm";
 import regular from "../fonts/IBMPlexSans-Regular.ttf";
 import bold from "../fonts/IBMPlexSans-Bold.ttf";
 import wardsText from "../data/wards.topojson";
+import nationsText from "../data/outlines/nations.topojson";
+import regionsText from "../data/outlines/regions.topojson";
+import authoritiesText from "../data/outlines/authorities.topojson";
 import manifest from "../data/postcodes/manifest.json" with { type: "json" };
 import { FONT_FAMILY } from "../src/fonts.ts";
 import { handle, type Deps } from "../src/http.ts";
+import { parseOutlines, type Outlines } from "../src/outlines.ts";
 import type { PostcodeLookup } from "../src/postcode.ts";
 import { postcodesFrom } from "../src/postcodes.ts";
 import { createServer, type Rasterise } from "../src/server.ts";
@@ -19,6 +23,7 @@ import { AREAS } from "./postcode-files.ts";
 // Parsed on first request, not at startup (Workers allow ~1 s to start).
 let wards: WardIndex | undefined;
 let postcodes: PostcodeLookup | undefined;
+let outlines: Outlines | undefined;
 let wasmReady: Promise<void> | undefined;
 
 /** No system fonts exist on Workers, so the bundled IBM Plex Sans is loaded explicitly. */
@@ -35,22 +40,23 @@ const CORS = {
   "access-control-expose-headers": "mcp-session-id",
 } as const;
 
-function load(): Deps {
+function load(): Deps & { outlines: Outlines } {
   wards ??= parseWards(JSON.parse(wardsText));
   postcodes ??= postcodesFrom(manifest, (area) => {
     const bytes = AREAS[area];
     return bytes === undefined ? undefined : new Uint8Array(bytes);
   });
-  return { wards, postcodes };
+  outlines ??= parseOutlines({ nations: JSON.parse(nationsText), regions: JSON.parse(regionsText), authorities: JSON.parse(authoritiesText) });
+  return { wards, postcodes, outlines };
 }
 
 async function mcp(request: Request): Promise<Response> {
   wasmReady ??= initWasm(resvgWasm);
   await wasmReady;
-  const { wards, postcodes } = load();
+  const { wards, postcodes, outlines } = load();
 
   // Stateless (no sessionIdGenerator): a fresh server per request, JSON responses, no sessions.
-  const server = createServer({ wards, postcodes, rasterise, baseUrl: new URL(request.url).origin });
+  const server = createServer({ wards, postcodes, outlines, rasterise, baseUrl: new URL(request.url).origin });
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
   await server.connect(transport);
   return transport.handleRequest(request);

@@ -22,10 +22,15 @@ A postcode unit without its last two characters, e.g. `E9 5`. Sectors are
 know which postcodes belong to a sector, not where its edge is.
 
 ### Postcode district
-The part before the space, e.g. `E9`.
+The part before the space, e.g. `E9`. Like sectors, districts have no official
+boundary.
 
 ### Postcode area
-The leading letters, e.g. `E`.
+The leading letters, e.g. `E`. Areas have no official boundary either: Royal Mail
+publishes no boundaries for areas, districts or sectors, only the postcodes
+themselves. So our maps of them never draw a boundary: they show postcode locations
+as tiny dots and a [marker](#marker) for each district or sector, over the real
+boundaries (wards, authorities).
 
 ### Output Area (OA)
 ([ONS: Census 2021 geographies](https://www.ons.gov.uk/methodology/geography/ukgeographies/censusgeographies/census2021geographies))
@@ -193,6 +198,35 @@ Berwick North and Berwick West with Ord). We accept this for now.
 Combining many areas into one by removing the shared boundaries between
 them, e.g. LADs into a region. Regions and nations are made this way
 because ONS publishes no region boundaries.
+
+### Marker
+The circle or pill on a place map, and before the same place in the page's list. A marker
+is a place's **identity** where it has a code and its **position** in the list where it
+has none:
+
+| Place | Marker | Examples |
+| --- | --- | --- |
+| Postcode area | its code | `BN`, `EC` |
+| Postcode district | its code without the area letters | `BN1` is 1, `BN41` is 41, `EC1A` is 1A, `SW1A` is 1A |
+| Postcode sector | its last digit | `BN1 1` is 1 |
+| Ward, authority, region, nation | its place in the list, counted from 1 | 1, 2, 3 |
+
+One character is a circle; more is a pill, as high as the circle and as wide as its text.
+The number in the list of a map of BN is a district's real code, so marker 4 is never
+BN5. Markers sit at the middle of the place's postcodes (or in the ward), and are nudged
+apart with a thin leader to the true position when they would overlap.
+
+### Real boundary
+A shape published by ONS: wards, and the local authorities, regions and nations
+[dissolved](#dissolve-merge) from them. Maps outline or shade these and draw no other
+boundary. Postcode areas, districts and sectors are never drawn as shapes.
+
+### Outlines
+The shapes of local authorities, regions and nations, [dissolved](#dissolve-merge) from
+the ward boundaries and then simplified separately for each level (about 1 km² of detail
+for nations, 0.3 km² for regions, 0.1 km² for authorities). They sit in `data/outlines/`
+and are built by `mise run data -- outlines`. In Wales, which has no regions, the
+authorities are the next level down from the nation.
 
 ## Geometry formats
 

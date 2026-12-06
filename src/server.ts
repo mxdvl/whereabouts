@@ -1,7 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { BASE_URL, findTyped, linksFor, linksOut, parseTyped, placeAt, postcodesIn, urlFor } from "./places.ts";
-import { searchPlaces } from "./search.ts";
+import { searchPlaces, onlyMatch } from "./search.ts";
+import type { Outlines } from "./outlines.ts";
+import { placeMapFor } from "./place-maps.ts";
 import type { PostcodeLookup } from "./postcode.ts";
 import { findWard, lookupPostcode, neighbouringWards, postcodeProvenance, type WardOut, type WardResult } from "./queries.ts";
 import type { WardIndex } from "./wards.ts";
@@ -44,6 +46,8 @@ export type ServerOptions = Readonly<{
   wards: WardIndex;
   postcodes: PostcodeLookup;
   rasterise: Rasterise;
+  /** Authority, region and nation outlines, for the maps of those places and of postcode areas, districts and sectors. */
+  outlines?: Outlines;
   /** Where the pages live, for the URLs in results. Defaults to the public site. */
   baseUrl?: string;
 }>;
@@ -66,8 +70,8 @@ const png = (rasterise: Rasterise, svg: string) => ({
   mimeType: "image/png",
 });
 
-export function createServer({ wards: index, postcodes, rasterise, baseUrl = BASE_URL }: ServerOptions): McpServer {
-  const geo = { wards: index, postcodes };
+export function createServer({ wards: index, postcodes, rasterise, outlines, baseUrl = BASE_URL }: ServerOptions): McpServer {
+  const geo = { wards: index, postcodes, ...(outlines === undefined ? {} : { outlines }) };
   const wardUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}/wards/${code}`;
   const authorityUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}/authorities/${code}`;
   const withUrls = (ward: WardOut): WardOut & { url: string; authorityUrl: string } => ({ ...ward, url: wardUrl(ward.code), authorityUrl: authorityUrl(ward.authorityCode) });
@@ -226,7 +230,10 @@ export function createServer({ wards: index, postcodes, rasterise, baseUrl = BAS
       const text = result.total === 0
         ? `Nothing matches "${query}". Try a postcode, a postcode area like BN, a ward or a local authority in England or Wales.`
         : [`${result.total} matches for "${query}":`, ...groups.map((g) => `${g.label}${g.total > g.shown ? `, first ${g.shown} of ${g.total}` : ""}:\n${g.items.slice(0, 5).map((i) => `- ${i.name} ${i.url}`).join("\n")}`)].join("\n");
-      return { content: [{ type: "text", text }], structuredContent: { status: result.total === 0 ? "notFound" : "found", query, groups, ...provenance } };
+      const only = onlyMatch(result);
+      const found = only === undefined ? undefined : placeAt(geo, only.level, only.code);
+      const map = found === undefined ? undefined : placeMapFor(geo, found);
+      return { content: [{ type: "text", text: map?.caption === undefined ? text : `${text}\n${map.caption}` }, ...(map === undefined ? [] : [png(rasterise, map.svg)])], structuredContent: { status: result.total === 0 ? "notFound" : "found", query, groups, ...provenance } };
     },
   );
 
@@ -275,15 +282,17 @@ export function createServer({ wards: index, postcodes, rasterise, baseUrl = BAS
         ...(here.level === "area" ? {} : { wards: links.contains.wards?.length ?? 0 }),
         authorities: links.contains.authorities?.length ?? 0,
       };
+      const map = placeMapFor(geo, here);
       const text = [
         `${here.level[0]!.toUpperCase()}${here.level.slice(1)} ${here.code}: ${counts.postcodes} postcodes${here.level === "sector" ? "" : `, ${counts.children} ${childKey}`}${counts.wards === undefined ? "" : `, ${counts.wards} wards`}, ${counts.authorities} local authorities.`,
         `Page: ${urlFor(baseUrl, here)}`,
         ...(authoritiesIn.length === 0 ? [] : [`Authorities: ${authoritiesIn.slice(0, 10).map((a) => `${a.name} ${a.url}`).join("; ")}`]),
+        ...(map?.caption === undefined ? [] : [map.caption]),
         "",
         ...provenance.attribution,
       ].join("\n");
       return {
-        content: [{ type: "text", text }],
+        content: [{ type: "text", text }, ...(map === undefined ? [] : [png(rasterise, map.svg)])],
         structuredContent: { status: "found", level: here.level, code: here.code, url: urlFor(baseUrl, here), counts, wards: wardsIn, authorities: authoritiesIn, links: out, ...provenance },
       };
     },
