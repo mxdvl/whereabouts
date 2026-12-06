@@ -5,6 +5,7 @@
 //   mise run agents -- show <id>                         print a job's final answer and usage
 //   mise run agents -- stop <id>                         stop a job (and everything it started)
 //   mise run agents -- resume <id>|--all [--force]       restart jobs that stopped on a usage limit
+// Agents themselves may not start, stop or resume agents (AGENT_CHILD guard below).
 // Unlike the `subagent` tool this never blocks the session, and a new message cannot cancel it.
 // Agents are the markdown files in ~/.pi/agent/agents (tools, model and system prompt come from there).
 //
@@ -113,7 +114,7 @@ function attempt(dir, meta, agent, task, usage, stopIf) {
     const err = openSync(join(dir, "err.log"), "a");
     // caffeinate -is: no idle sleep, and no system sleep on AC power, for as long as pi runs (macOS).
     const [command, ...commandArgs] = process.platform === "darwin" ? ["caffeinate", "-is", "pi", ...args] : ["pi", ...args];
-    const child = spawn(command, commandArgs, { cwd: meta.cwd, stdio: ["ignore", "pipe", err], detached: true });
+    const child = spawn(command, commandArgs, { cwd: meta.cwd, stdio: ["ignore", "pipe", err], detached: true, env: { ...process.env, AGENT_CHILD: "1" } });
     writeFileSync(join(dir, "child.pid"), String(child.pid));
     let buffer = "", text = "", errorMessage = "", stopped = false;
     const onLine = (line) => {
@@ -199,6 +200,13 @@ const refuse = (why) => {
 };
 
 const [command, ...rest] = process.argv.slice(2);
+
+// An agent must never manage agents. It shares this repo's shell, and one that "tidied up" by running
+// `stop` killed the job beside it and itself. Reading (the list, show) stays allowed.
+if (process.env.AGENT_CHILD && ["start", "stop", "resume"].includes(command ?? "")) {
+  console.error(`Refused: agents may not ${command} agents (you are an agent). Other jobs are not yours to manage; the human or the main thread does that.`);
+  process.exit(4);
+}
 if (import.meta.url !== `file://${process.argv[1]}`) {
   // imported for testing: export only
 } else if (command === "run") {

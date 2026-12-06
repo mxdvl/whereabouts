@@ -1,5 +1,6 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
+import { spawnSync } from "node:child_process";
 import { classifyError, isRetryable } from "./agent.mjs";
 
 // The limit wording below is the API's DOCUMENTED wording; no live limit error has been captured yet.
@@ -26,4 +27,15 @@ test("network drops and 5xx are transient; ordinary failures are not", () => {
   equal(classifyError("tests failed on line 503: assertion").kind, "other");
   equal(classifyError("ENOENT: no such file").kind, "other");
   ok(isRetryable("socket hang up"));
+});
+
+test("an agent may not start, stop or resume agents, but may still read", () => {
+  const run = (command, env) => spawnSync(process.execPath, [new URL("./agent.mjs", import.meta.url).pathname, command, "nothing"], { env: { ...process.env, ...env }, encoding: "utf8" });
+  for (const command of ["start", "stop", "resume"]) {
+    const refused = run(command, { AGENT_CHILD: "1" });
+    equal(refused.status, 4, command);
+    ok(/agents may not/.test(refused.stderr), command);
+  }
+  ok(run("stop", { AGENT_CHILD: "" }).status !== 4, "the main thread is not blocked");
+  ok(run("show", { AGENT_CHILD: "1" }).status !== 4, "reading is allowed for agents");
 });
