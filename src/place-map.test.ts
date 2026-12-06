@@ -10,7 +10,7 @@ const at = (level: Parameters<typeof placeAt>[1], code: string) => placeAt(geo, 
 test("administrative maps retain collision-aware names and links", () => {
   const map = placeMapFor(geo, at("authority", "E06000043"), { embedded: true })!;
   assert.ok(map.svg.includes("Brighton"));
-  assert.ok(map.svg.includes('href="/wards/'));
+  assert.ok(map.svg.includes('href="/administrative/'));
   assert.ok(!map.svg.includes('class="mk"'));
 });
 

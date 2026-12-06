@@ -134,7 +134,7 @@ export function landingPage(origin: string, provenance: Provenance): Html {
     html`<h1>Whereabouts</h1>
 <p>Consistent, structured answers and maps about UK geography (England and Wales so far): which ward a postcode is in, and which wards border which. The same data is available to people here and to AI assistants over MCP.</p>
 <h2>Browse</h2>
-<p>Start from the <a href="/nations">nations</a> (England, Wales) or the <a href="/areas">postcode areas</a>. Every page names the places it sits in, the places it holds and its neighbours, each a link.</p>
+<p>Start from the <a href="/administrative">nations</a> (England, Wales) or the <a href="/postal">postcode areas</a>. Every page names the places it sits in, the places it holds and its neighbours, each a link.</p>
 <h2>Search</h2>
 <p>Search for a postcode, a postcode area like BN, a ward or a local authority. Every place that matches is listed, whatever its level, except places inside another match; a query with one match left goes straight to it.</p>
 <h2>Try it</h2>

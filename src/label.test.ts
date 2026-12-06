@@ -77,10 +77,10 @@ test("areas with an href become links around their shape; the PNG still renders"
     title: "T",
     subtitle: "S",
     focus: { name: "Focus", outline: poly([0, 0], [100, 0], [100, 100], [0, 100]) },
-    neighbours: [{ name: "A & B", href: "/wards/E05000001", outline: poly([100, 0], [200, 0], [200, 100], [100, 100]) }],
+    neighbours: [{ name: "A & B", href: "/administrative/E05000001", outline: poly([100, 0], [200, 0], [200, 100], [100, 100]) }],
     attribution: [],
   });
-  assert.match(svg, /<a href="\/wards\/E05000001" aria-label="A &amp; B"><path /);
+  assert.match(svg, /<a href="\/administrative\/E05000001" aria-label="A &amp; B"><path /);
   assert.equal(svg.match(/<a /g)?.length, 1);
   assert.ok(toPng(svg).length > 1000);
 });

@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { BASE_URL, findTyped, linksFor, linksOut, parseTyped, placeAt, postcodesIn, urlFor } from "./places.ts";
+import { BASE_URL, findTyped, linksFor, linksOut, parseTyped, pathFor, placeAt, postcodesIn, urlFor } from "./places.ts";
 import { searchPlaces, onlyMatch } from "./search.ts";
 import type { Outlines } from "./outlines.ts";
 import { placeMapFor } from "./place-maps.ts";
@@ -72,8 +72,8 @@ const png = (rasterise: Rasterise, svg: string) => ({
 
 export function createServer({ wards: index, postcodes, rasterise, outlines, baseUrl = BASE_URL }: ServerOptions): McpServer {
   const geo = { wards: index, postcodes, ...(outlines === undefined ? {} : { outlines }) };
-  const wardUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}/wards/${code}`;
-  const authorityUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}/authorities/${code}`;
+  const wardUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}${pathFor("ward", code)}`;
+  const authorityUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}${pathFor("authority", code)}`;
   const withUrls = (ward: WardOut): WardOut & { url: string; authorityUrl: string } => ({ ...ward, url: wardUrl(ward.code), authorityUrl: authorityUrl(ward.authorityCode) });
   /** Add page URLs to every ward a ward result mentions. */
   const linked = (result: WardResult): WardResult & { url?: string } =>

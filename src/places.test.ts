@@ -19,9 +19,9 @@ test("typed codes are told apart whatever the case or spacing", () => {
 });
 
 test("paths use plural nouns and hyphenated codes", () => {
-  equal(pathFor("sector", "E9 5"), "/sectors/E9-5");
-  equal(placeAt(geo, "sector", "e9-5")?.path, "/sectors/E9-5");
-  equal(placeAt(geo, "postcode", "e15-2gw")?.path, "/postcodes/E15-2GW");
+  equal(pathFor("sector", "E9 5"), "/postal/e9-5");
+  equal(placeAt(geo, "sector", "e9-5")?.path, "/postal/e9-5");
+  equal(placeAt(geo, "postcode", "e15-2gw")?.path, "/postal/e15-2gw");
   equal(placeAt(geo, "district", "ZZ99"), undefined);
 });
 
@@ -29,8 +29,8 @@ test("Hackney Wick sits in Hackney, London, England, and its postcodes in E9 and
   const ward = at("ward", "E05009374");
   deepEqual(ancestors(geo, ward).map((p) => p.name), ["England", "London", "Hackney"]);
   const { contains } = linksFor(geo, ward).links;
-  ok(contains.districts?.some((l) => l.path === "/districts/E9" && (l.count ?? 0) > 0));
-  ok(contains.sectors?.some((l) => l.path === "/sectors/E9-5"));
+  ok(contains.districts?.some((l) => l.path === "/postal/e9" && (l.count ?? 0) > 0));
+  ok(contains.sectors?.some((l) => l.path === "/postal/e9-5"));
 });
 
 test("Wales is its own nation, with authorities directly below", () => {

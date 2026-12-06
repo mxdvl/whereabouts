@@ -15,7 +15,7 @@ test("Abbey has one nested postal tree and no repeated subject heading", () => {
   assert.equal((markup.match(/Related postcodes/g) ?? []).length, 1);
   assert.match(markup, /HP10 8··/);
   assert.ok(!markup.includes("Postcode districts in Abbey"));
-  assert.match(markup, /<details open><summary><a href="\/areas\/HP" aria-label="HP">HP<\/a> <span class="muted">—/);
+  assert.match(markup, /<details open><summary><a href="\/postal\/hp" aria-label="HP">HP<\/a> <span class="muted">—/);
 });
 
 test("tree open rule opens the first level, then only a small or single-child depth", () => {

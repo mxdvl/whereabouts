@@ -43,10 +43,10 @@ The deployed Worker also serves people. One rule everywhere: a URL returns HTML 
 | URL | Shows |
 | --- | --- |
 | `/` | What this is, a search box, how to connect an MCP client (plain text for non-browsers) |
-| `/postcodes/E15-2GW` | Ward, map, location, links. `E152GW`, `e15 2gw` redirect (308) here |
-| `/wards/E05009374` | Ward details, map, neighbouring wards |
-| `/nations`, `/nations/E92000001` | Entry to the administrative hierarchy: nation, then `/regions/E12000007` (England only), then `/authorities/E09000012`, then wards. Wales has authorities directly under it |
-| `/areas`, `/areas/E`, `/districts/E9`, `/sectors/E9-5` | The postal hierarchy: area, district, sector, postcode. Codes are upper case; the space in a sector is `-`; other spellings redirect (308) |
+| `/postal/e15-2gw` | A postcode: ward, map, location, links. The code shape tells the level: `/postal/hp` area, `/postal/hp11` district, `/postal/hp11-1` sector, `/postal/hp11-1aa` postcode. Lower case, `-` for the space; no other spelling resolves |
+| `/administrative/E05009374` | Ward details, map, neighbouring wards. The GSS code tells the level: `E05` ward, `E06`-`E09` authority, `E12` region, `E92` nation |
+| `/administrative` | The nations: England and Wales, then regions, authorities and wards |
+| `/postal` | The postcode areas: then districts, sectors and postcodes |
 | `/search?q=` | A postcode, a name or a code: redirects to the page when one result remains, or lists results by level. `&show=wards` lists every ward of a capped group |
 | `/mcp` | The MCP endpoint (streamable HTTP) |
 

@@ -8,6 +8,7 @@
  */
 import { toBng } from "./bng.ts";
 import { WardCode } from "./codes.ts";
+import { pathFor } from "./places.ts";
 import { parsePostcode, postcodeParts, type Postcode, type PostcodeLookup } from "./postcode.ts";
 import { renderNeighbourMap, type MapArea } from "./render.ts";
 import type { Ward } from "./ward.ts";
@@ -103,7 +104,7 @@ export function neighbouringWards(index: WardIndex, query: string, authority?: s
     title: `${focus.name}, ${focus.authority}`,
     subtitle: `${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"} · boundaries ${provenance.vintage}`,
     focus: { name: focus.name, outline: index.outline(ward.code).geometry },
-    neighbours: ward.neighbours.map((code) => ({ name: index.get(code)!.name, outline: index.outline(code).geometry, href: `/wards/${code}` })),
+    neighbours: ward.neighbours.map((code) => ({ name: index.get(code)!.name, outline: index.outline(code).geometry, href: pathFor("ward", code) })),
     attribution: provenance.attribution,
     context: (visible) => surroundings(index, ward, visible),
     embedded,
@@ -166,7 +167,7 @@ export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, inpu
     title: postcode,
     subtitle: `${ward.name}, ${ward.ladName} · wards ${provenance.vintage.wards}, postcodes ${provenance.vintage.postcodes}`,
     focus: { name: ward.name, outline: wards.outline(ward.code).geometry },
-    neighbours: ward.neighbours.map((code) => ({ name: wards.get(code)!.name, outline: wards.outline(code).geometry, href: `/wards/${code}` })),
+    neighbours: ward.neighbours.map((code) => ({ name: wards.get(code)!.name, outline: wards.outline(code).geometry, href: pathFor("ward", code) })),
     marker: { label: postcode, position: toBng(latitude, longitude) },
     attribution: provenance.attribution,
     context: (visible) => surroundings(wards, ward, visible),
