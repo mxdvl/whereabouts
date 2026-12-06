@@ -76,6 +76,9 @@ dd { margin: 0; }
 pre { overflow-x: auto; padding: 1rem; background: var(--surface); border: 1px solid var(--border); }
 h2 { margin-top: 1.5rem; }
 .muted { color: var(--muted); }
+/* The marker of a list item is the marker on the map: a circle for one character, a pill for more; the page's ink and background. */
+ol.marked { list-style: none; padding-left: 0; }
+.mk { display: inline-block; box-sizing: border-box; min-width: 1.5rem; height: 1.5rem; padding: 0 .45rem; border-radius: .75rem; line-height: 1.5rem; text-align: center; font-size: .8125rem; font-weight: 700; color: var(--background); background: var(--text); margin-right: .25rem; }
 h3 { margin: 1rem 0 .25rem; font-size: 1rem; color: var(--muted); }
 footer { color: var(--muted); font-size: .875rem; border-top: 1px solid var(--border); }
 footer p { margin: .25rem 0; }

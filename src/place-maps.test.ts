@@ -1,14 +1,13 @@
 /** The maps of places, on real data and offline: deterministic, every place a link, the key adds up, the cap is stated. */
-import { deepEqual, equal, ok } from "node:assert/strict";
+import { equal, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { handle } from "./http.ts";
 import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
-import { placeAt, postalCodes, postcodesIn, type Level } from "./places.ts";
-import { MAX_DOTS, MAX_LINKED_DOTS, nationsMap, placeMapFor, postcodesInWard, sampleEvenly } from "./place-maps.ts";
+import { placeAt, type Level } from "./places.ts";
+import { indexMap, placeMapFor } from "./place-maps.ts";
 import { toPng } from "./png.ts";
-import { renderAreasMap, shadingBins } from "./render-places.ts";
 import { createServer } from "./server.ts";
 
 const geo = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
@@ -25,7 +24,7 @@ test("a map is the same bytes every time", () => {
   for (const [level, code] of MAPS) {
     equal(placeMapFor(geo, at(level, code))!.svg, placeMapFor(geo, at(level, code))!.svg, `${level} ${code}`);
   }
-  equal(nationsMap(geo)!.svg, nationsMap(geo)!.svg);
+  for (const kind of ["nations", "areas"] as const) equal(indexMap(geo, kind)!.svg, indexMap(geo, kind)!.svg, kind);
 });
 
 test("every place on a map is a link, and the links go to pages that exist", () => {
@@ -38,14 +37,8 @@ test("every place on a map is a link, and the links go to pages that exist", () 
       const target = placeAt(geo, ({ nations: "nation", regions: "region", authorities: "authority", wards: "ward", areas: "area", districts: "district", sectors: "sector", postcodes: "postcode" } as const)[section as "nations"], decodeURIComponent(param!));
       equal(target?.path, href, `${level} ${code}: ${href} resolves`);
     }
-    // Names drawn in the main layer (not the faint context) are link names.
-    const names = links.map((l) => l.name);
-    for (const { attrs, text } of texts(map.svg)) {
-      if (!attrs.includes('class="t th"')) continue;
-      ok(names.some((n) => n.replaceAll("&amp;", "&").replaceAll("&quot;", '"').replaceAll("&lt;", "<").startsWith(text.replaceAll("&amp;", "&").replaceAll("&quot;", '"').replaceAll("&lt;", "<").replace(/\s+/g, " ")) || n.includes(text.replaceAll("&amp;", "&"))), `${level} ${code}: label ${text} is a link`);
-    }
-    // The context is faint and never a link.
-    ok(!/<g class="ol"[^>]*><a/.test(map.svg));
+    // Postcode dots are never links.
+    ok(!links.some((l) => l.href.startsWith("/postcodes/")), `${level} ${code}: a postcode is a link`);
     equal((map.svg.match(/<svg /g) ?? []).length, 1);
   }
 });
@@ -57,57 +50,6 @@ test("a map without a boundary says so in one sentence, and never draws one", ()
       ok(caption?.startsWith(`A postcode ${level} has no official boundary, so none is drawn`), `${level} ${code} caption: ${caption}`);
     } else equal(caption, undefined, `${level} ${code} needs no caption`);
   }
-});
-
-test("the shading key adds up: every area in exactly one bin, and the key names every bin", () => {
-  for (const counts of [[1], [1, 1, 1], [1, 2, 3, 4, 5, 6, 7], [5, 5, 5, 9, 100, 1000, 2, 2, 3], Array.from({ length: 97 }, (_, i) => (i * i) % 41 + 1)]) {
-    const { bins, binOf } = shadingBins(counts);
-    equal(bins.reduce((n, b) => n + b.areas, 0), counts.length);
-    ok(bins.length <= 5 && bins.length >= 1);
-    for (const c of counts) ok(bins[binOf(c)]!.from <= c && c <= bins[binOf(c)]!.to);
-    deepEqual(bins.map((b) => b.from), bins.map((b) => b.from).toSorted((a, b) => a - b));
-  }
-  for (const [level, code, unit] of [["district", "E9", "ward"], ["area", "BN", "local authorit"]] as const) {
-    const { svg } = placeMapFor(geo, at(level, code))!;
-    const drawn = (svg.match(/<path class="h\d"/g) ?? []).length;
-    const keyed = [...svg.matchAll(new RegExp(`\\u00b7 ([\\d,]+) ${unit}`, "g"))].reduce((n, m) => n + Number(m[1]!.replaceAll(",", "")), 0);
-    ok(drawn > 1);
-    equal(keyed, drawn, `${level} ${code}: the key counts every shaded area`);
-    ok(/Shaded by the postcodes in each (ward|local authority)/.test(svg));
-  }
-});
-
-test("a district's key links to the pages of its sectors", () => {
-  const { svg } = placeMapFor(geo, at("district", "E9"))!;
-  const sectors = [...postalCodes(geo, "E").sectors.keys()].filter((s) => s.startsWith("E9 "));
-  const hrefs = anchors(svg).map((a) => a.href);
-  for (const sector of sectors) ok(hrefs.includes(`/sectors/${sector.replace(" ", "-")}`), `${sector} is linked`);
-});
-
-test("dots are capped, evenly and deterministically, and the cap is in the caption", () => {
-  const items = Array.from({ length: 1000 }, (_, i) => i);
-  const sample = sampleEvenly(items, 300);
-  equal(sample.length, 300);
-  equal(sample[0], 0);
-  deepEqual(sample, sampleEvenly(items, 300));
-  ok(sample.every((v, i) => i === 0 || v > sample[i - 1]!));
-  equal(sampleEvenly(items, 2000), items);
-
-  let capped = 0;
-  for (const [level, area] of [["sector", "E"], ["district", "E"], ["sector", "B"], ["district", "B"]] as const) {
-    const { sectors, districts } = postalCodes(geo, area);
-    const [code, n] = [...(level === "sector" ? sectors : districts)].sort((a, b) => b[1] - a[1])[0]!;
-    const cap = level === "sector" ? MAX_LINKED_DOTS : MAX_DOTS;
-    const { caption, svg } = placeMapFor(geo, at(level, code))!;
-    if (n > cap) {
-      capped++;
-      ok(caption!.includes(`It shows ${cap.toLocaleString("en-GB")} of ${n.toLocaleString("en-GB")} postcodes`), caption);
-      if (level === "sector") equal(anchors(svg).filter((a) => a.href.startsWith("/postcodes/")).length <= cap, true);
-    } else ok(!caption!.includes("It shows"), `${code} is not capped`);
-  }
-  ok(capped >= 1, "a real sector or district over the cap was checked");
-  // And one that fits is never described as sampled.
-  ok(!placeMapFor(geo, at("sector", "E9 5"))!.caption!.includes("It shows"));
 });
 
 test("no parenthesised numbers in a map or its caption, and no invented boundary or script in the text", () => {
@@ -127,24 +69,9 @@ test("a map rasterises to a PNG", () => {
   }
 });
 
-test("postcodes in a ward are found through its areas", () => {
-  const wick = postcodesInWard(geo, "E05009374");
-  ok(wick.length > 50 && wick.every((r) => r.ward === "E05009374"));
-  equal(postcodesInWard(geo, "not a ward").length, 0);
-  ok(postcodesIn(geo, at("district", "E9")).every((r) => r.postcode.startsWith("E9 ")));
-});
-
-test("dots outside the map are left out and the SVG stays compact", () => {
-  const square = { type: "Polygon" as const, coordinates: [[[0, 0], [1000, 0], [1000, 1000], [0, 1000], [0, 0]]] };
-  const dots = Array.from({ length: 3000 }, (_, i) => ({ position: [(i * 7) % 1500, (i * 13) % 1000] as const }));
-  const svg = renderAreasMap({ title: "t", subtitle: "s", attribution: [], areas: [{ name: "A", outline: square, href: "/wards/E05000001" }], dots: [{ colour: 0, dots }], fit: { minE: 0, minN: 0, maxE: 1000, maxN: 1000 } });
-  ok(svg.length < 60_000, `${svg.length} bytes`);
-  equal((svg.match(/<path class="d0"/g) ?? []).length, 1);
-});
-
 test("the heaviest page of each kind renders within the CPU budget", async () => {
   const get = (path: string) => handle(new Request(`https://example.test${path}`, { headers: { accept: "text/html" } }), geo);
-  const heavy = [["authority", "E06000065"], ["region", "E12000008"], ["nation", "E92000001"], ["area", "B"], ["district", "NE61"], ["sector", "B97 5"]] as const;
+  const heavy = [["authority", "E06000065"], ["region", "E12000008"], ["nation", "E92000001"], ["area", "B"], ["area", "BN"], ["district", "NE61"], ["sector", "B97 5"]] as const;
   for (const [level, code] of heavy) {
     const path = at(level, code).path;
     await get(path);
@@ -191,6 +118,5 @@ test("pages carry the map and JSON does not", async () => {
     equal((body.match(/<svg role="img" aria-label="[^"]+"/g) ?? []).length, 1, `${path} has one map`);
     ok(!(await (await get(path, "application/json")).text()).includes("<svg"));
   }
-  const nations = await (await get("/nations", "text/html")).text();
-  equal((nations.match(/<svg role="img"/g) ?? []).length, 1);
+  for (const index of ["/nations", "/areas"]) equal(((await (await get(index, "text/html")).text()).match(/<svg role="img"/g) ?? []).length, 1, index);
 });

@@ -7,7 +7,7 @@ import { EXAMPLES, jsonExample } from "./examples.ts";
 import { WardCode } from "./codes.ts";
 import { html, toString, type Html } from "./html.ts";
 import { details, type Row, indexPage, placePage, sections } from "./pages-places.ts";
-import { nationsMapHtml } from "./place-maps.ts";
+import { indexMapHtml } from "./place-maps.ts";
 import type { Outlines } from "./outlines.ts";
 import { areas, linksFor, linksOut, nations, placeAt, PLURAL_OF, toSegment, urlFor, type Geography, type Level, type Place } from "./places.ts";
 import { landingPage, notFoundPage, postcodePage, searchPage, wardPage, type Provenance } from "./pages.ts";
@@ -210,7 +210,7 @@ async function route(request: Request, { wards, postcodes, outlines }: Deps): Pr
         const list = section === "areas" ? areas(geo) : nations(geo);
         const title = section === "areas" ? "Postcode areas" : "Nations";
         return format === "html"
-          ? page(indexPage(title, list, provenance, section === "nations" ? nationsMapHtml(geo) : undefined))
+          ? page(indexPage(title, list, provenance, indexMapHtml(geo, section)))
           : json({ status: "found", title, path: `/${section}`, url: `${url.origin}/${section}`, links: linksOut(url.origin, { parents: {}, contains: { [PLURAL_OF[list[0]!.level]]: list }, neighbours: {} }), ...provenance });
       }
       const level = LEVEL_OF[section]!;
