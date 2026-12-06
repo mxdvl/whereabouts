@@ -72,11 +72,15 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
 dt { color: var(--muted); }
 dd { margin: 0; }
 pre { overflow-x: auto; padding: 1rem; background: var(--surface); border: 1px solid var(--border); }
+nav[aria-label=Breadcrumb] ol { list-style: none; display: flex; flex-wrap: wrap; gap: 0 .5rem; margin: 0; padding: 0; font-size: .875rem; }
+nav[aria-label=Breadcrumb] li[aria-current] { color: var(--muted); }
+h2 { margin-top: 1.5rem; }
+h3 { margin: 1rem 0 .25rem; font-size: 1rem; color: var(--muted); }
 footer { color: var(--muted); font-size: .875rem; border-top: 1px solid var(--border); }
 footer p { margin: .25rem 0; }
 `;
 
-function layout(title: string, description: string, body: Html, provenance: Provenance): Html {
+export function layout(title: string, description: string, body: Html, provenance: Provenance): Html {
   return html`<!doctype html>
 <html lang="en-GB">
 <head>
@@ -147,14 +151,17 @@ export function notFoundPage(message: string, provenance: Provenance, heading = 
   return layout(`${heading} · whereabouts`, message, html`<h1>${heading}</h1><p>${message}</p><p><a href="/">Back to the start</a></p>`, provenance);
 }
 
-export function postcodePage(answer: PostcodeAnswer, provenance: Provenance): Html {
+/** Breadcrumb above the heading and link sections below, built by the caller from the place model. */
+export type Navigation = Readonly<{ crumbs: Html; sections: Html }>;
+
+export function postcodePage(answer: PostcodeAnswer, provenance: Provenance, nav?: Navigation): Html {
   const r = answer.structured;
   if (r.status !== "found") throw new Error("postcodePage needs a found postcode");
   const { postcode, ward, wardCode, location, links } = r;
   return layout(
     `${postcode} · whereabouts`,
     ward ? `${postcode} is in ${ward.name} ward, ${ward.authority}.` : `Where ${postcode} is.`,
-    html`<h1>${postcode}</h1>
+    html`${nav?.crumbs}<h1>${postcode}</h1>
 ${answer.svg === undefined ? "" : figure(answer.svg, `Map of ${ward?.name ?? postcode} ward and its neighbouring wards, with ${postcode} marked`)}
 ${ward ? html`<p>The neighbouring wards are listed on the <a href="/wards/${ward.code}">${ward.name} ward page</a>.</p>` : ""}
 <dl>
@@ -165,27 +172,29 @@ ${ward ? html`<p>The neighbouring wards are listed on the <a href="/wards/${ward
 <dt>Area</dt><dd>${r.area}</dd>
 <dt>Location</dt><dd>${location.latitude}, ${location.longitude}</dd>
 <dt>Links</dt><dd><a href="${links.findThatPostcode}">findthatpostcode</a> · <a href="${links.openStreetMap}">OpenStreetMap</a></dd>
-</dl>`,
+</dl>
+${nav?.sections}`,
     provenance,
   );
 }
 
-export function wardPage(result: NeighbourResult, provenance: Provenance): Html {
+export function wardPage(result: NeighbourResult, provenance: Provenance, nav?: Navigation): Html {
   const r = result.structured;
   if (r.status !== "found") throw new Error("wardPage needs a found ward");
   const { ward, neighbours = [] } = r;
   return layout(
     `${ward.name}, ${ward.authority} · whereabouts`,
     `${ward.name} ward in ${ward.authority} and its ${neighbours.length} neighbouring wards.`,
-    html`<h1>${ward.name}</h1>
+    html`${nav?.crumbs}<h1>${ward.name}</h1>
 ${result.svg === undefined ? "" : figure(result.svg, `Map of ${ward.name} ward and its ${neighbours.length} neighbouring wards`)}
 <dl>
 <dt>Code</dt><dd>${ward.code}</dd>
 ${ward.nameCy === undefined ? "" : html`<dt>Welsh name</dt><dd>${ward.nameCy}</dd>`}
 <dt>Authority</dt><dd>${ward.authority} (${ward.authorityCode})</dd>
 </dl>
-<h2>Neighbouring wards (${neighbours.length})</h2>
-${neighbours.length === 0 ? html`<p>No neighbouring wards in the boundary data (for example an island).</p>` : wardList(neighbours)}`,
+<h2>Next to (${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"})</h2>
+${neighbours.length === 0 ? html`<p>No neighbouring wards in the boundary data (for example an island).</p>` : wardList(neighbours)}
+${nav?.sections}`,
     provenance,
   );
 }
