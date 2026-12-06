@@ -44,12 +44,12 @@ export type PlacesMapInput = Readonly<{
 
 // --- colour: ramps and categories from the palette's hue and lightness, light and dark ---
 
-type Colour = Readonly<{ hex: string; oklch: string }>;
+export type Colour = Readonly<{ hex: string; oklch: string }>;
 
 const srgb = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 
 /** oklch to sRGB hex, lowering chroma until the colour is inside sRGB (as CSS gamut mapping does, roughly). */
-function colour(l: number, c: number, h: number): Colour {
+export function colour(l: number, c: number, h: number): Colour {
   for (let chroma = c; ; chroma -= 0.005) {
     const a = Math.max(chroma, 0) * Math.cos((h * Math.PI) / 180), b = Math.max(chroma, 0) * Math.sin((h * Math.PI) / 180);
     const [ll, mm, ss] = [l + 0.3963377774 * a + 0.2158037573 * b, l - 0.1055613458 * a - 0.0638541728 * b, l - 0.0894841775 * a - 1.291485548 * b].map((v) => v ** 3) as [number, number, number];
@@ -100,8 +100,8 @@ export function shadingBins(counts: readonly number[]): Readonly<{ bins: readonl
 // --- geometry ---
 
 type Position = readonly [number, number];
-type Rect = Readonly<{ left: number; top: number; right: number; bottom: number }>;
-type Polygon = readonly (readonly Position[])[];
+export type Rect = Readonly<{ left: number; top: number; right: number; bottom: number }>;
+export type Polygon = readonly (readonly Position[])[];
 
 /** Sutherland-Hodgman against a rectangle. Rings are closed. `undefined` when nothing is left. */
 function clipRing(ring: readonly Position[], rect: Rect): readonly Position[] | undefined {
@@ -127,7 +127,7 @@ function clipRing(ring: readonly Position[], rect: Rect): readonly Position[] | 
   return [...points, points[0]!];
 }
 
-function ringBox(ring: readonly Position[]): Rect {
+export function ringBox(ring: readonly Position[]): Rect {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const [x, y] of ring) {
     left = Math.min(left, x); right = Math.max(right, x);
@@ -137,7 +137,7 @@ function ringBox(ring: readonly Position[]): Rect {
 }
 
 /** The polygons cut to the rectangle, dropping what lies wholly outside; rings that sit inside are not copied. */
-function clipPolygons(polys: readonly Polygon[], rect: Rect): readonly Polygon[] {
+export function clipPolygons(polys: readonly Polygon[], rect: Rect): readonly Polygon[] {
   return polys.flatMap((polygon) => {
     const rings = polygon.flatMap((ring, i) => {
       const box = ringBox(ring);
@@ -155,7 +155,7 @@ const MIN_STEP = 1.2;
 const CONTEXT_STEP = 2.5;
 
 /** The rings with points within `step` of the last kept dropped, closed again; rings left with fewer than four points go. */
-function thin(polygon: Polygon, step: number): Polygon {
+export function thin(polygon: Polygon, step: number): Polygon {
   return polygon.flatMap((ring) => {
     const kept: Position[] = [];
     for (const point of ring.slice(0, -1)) {
@@ -167,7 +167,7 @@ function thin(polygon: Polygon, step: number): Polygon {
 }
 
 /** A path from polygons already in px: rounded to 0.1, points within `MIN_STEP` of the last kept dropped, specks left out. */
-function pathOf(polys: readonly Polygon[], step = MIN_STEP): string {
+export function pathOf(polys: readonly Polygon[], step = MIN_STEP): string {
   return polys
     .flatMap((polygon) => polygon.flatMap((ring) => {
       const kept: Position[] = [];
