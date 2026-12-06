@@ -7,6 +7,7 @@
 #   mise run worktree -- <branch>...   a worktree per branch, sharing the data cache
 #   mise run preview    create a Worker Preview for this branch (never production) and print its URL
 #   mise run deploy     deploy to production, after checks and a confirmation
+#   mise run links:check   request every external link for a few test codes (network; not in CI)
 #   mise run data -- wards --fetch    pipeline steps (offline unless --fetch/--refetch)
 
 [tools]
@@ -80,6 +81,11 @@ run = "node scripts/agent.mjs start"
 [tasks.agents]
 description = "List background agents with tokens and cost; show <id> prints a result, stop <id> stops one"
 run = "node scripts/agent.mjs"
+
+[tasks."links:check"]
+description = "Check every external link in the catalogue against the live services (USES THE NETWORK, about 25 requests; not part of check or CI)"
+depends = ["install"]
+run = "node scripts/check-links.mjs"
 
 [tasks.deploy]
 description = "Deploy to production (whereabouts.mxdvl.com)"
