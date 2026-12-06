@@ -188,7 +188,7 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
         const title = section === "areas" ? "Postcode areas" : "Nations";
         return format === "html"
           ? page(indexPage(geo, title, list, provenance))
-          : json({ status: "found", title, path: `/${section}`, url: `${url.origin}/${section}`, places: list.map((p) => linksOut(url.origin, { up: [], down: [p], across: [], also: [] }).down[0]!), ...provenance });
+          : json({ status: "found", title, path: `/${section}`, url: `${url.origin}/${section}`, breadcrumb: [], links: linksOut(url.origin, { up: [], down: list, across: [], also: [] }), ...provenance });
       }
       const level = LEVEL_OF[section]!;
       const input = decode(param ?? "");
