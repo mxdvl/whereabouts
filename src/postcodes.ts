@@ -6,6 +6,12 @@ import { postcodeParts, PostcodeRecord, type PostcodeLookup } from "./postcode.t
 const Manifest = z.object({
   vintage: YearMonthCodec,
   attribution: z.array(z.string()).readonly(),
+  nations: z.record(z.string(), z.string()),
+  regions: z.record(z.string(), z.string()),
+  authorities: z.record(z.string(), z.string()),
+  /** `E05009374: "E=312,IG=2"` */
+  wardAreas: z.record(z.string(), z.string()),
+  areas: z.record(z.string(), z.unknown()),
 });
 
 /** Binary search a sorted list of `postcode,...` lines. */
@@ -34,6 +40,8 @@ export type ReadArea = (area: string) => Uint8Array | undefined;
 export function postcodesFrom(manifestJson: unknown, read: ReadArea): PostcodeLookup {
   const manifest = Manifest.parse(manifestJson);
   const areas = new Map<string, readonly string[] | undefined>();
+  const records = new Map<string, readonly PostcodeRecord[]>();
+  const wardAreas = new Map<string, ReadonlyMap<string, number>>();
 
   const load = (area: string): readonly string[] | undefined => {
     if (!areas.has(area)) {
@@ -46,6 +54,23 @@ export function postcodesFrom(manifestJson: unknown, read: ReadArea): PostcodeLo
   return {
     vintage: manifest.vintage,
     attribution: manifest.attribution,
+    areas: Object.keys(manifest.areas).toSorted(),
+    hierarchy: {
+      nations: new Map(Object.entries(manifest.nations)),
+      regions: new Map(Object.entries(manifest.regions)),
+      authorities: new Map(Object.entries(manifest.authorities)),
+    },
+    inArea: (area) => {
+      if (!records.has(area)) records.set(area, (load(area) ?? []).map((line) => PostcodeRecord.parse(line.split(","))));
+      return records.get(area)!;
+    },
+    wardAreas: (ward) => {
+      if (!wardAreas.has(ward)) {
+        const pairs = (manifest.wardAreas[ward] ?? "").split(",").filter((pair) => pair !== "").map((pair) => pair.split("=") as [string, string]);
+        wardAreas.set(ward, new Map(pairs.map(([area, n]) => [area, Number(n)])));
+      }
+      return wardAreas.get(ward)!;
+    },
     find: (postcode) => {
       const lines = load(postcodeParts(postcode).area);
       const line = lines && search(lines, postcode);

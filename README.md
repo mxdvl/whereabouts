@@ -24,6 +24,7 @@ Needs **Node.js 26 or newer** (it uses `Temporal`). Add it to your MCP client:
 | --- | --- |
 | `find_postcode` | Where is this postcode? Ward, local authority, sector, location, links to findthatpostcode and OpenStreetMap, and a map with the postcode marked. |
 | `find_ward` | Look up wards by name (English or Welsh) or code, optionally narrowed by `authority`. |
+| `postcode_area` | A postcode area (`E`), district (`E9`) or sector (`E9 5`) in any case or spacing: counts, wards, local authorities, and page URLs for its parent and children. |
 | `neighbouring_wards` | The wards that border a ward, with a PNG map. `svg: true` also returns the SVG. |
 
 Ward names are not unique (there are 12 called "Abbey"). An ambiguous name returns the candidates;
@@ -44,8 +45,21 @@ The deployed Worker also serves people. One rule everywhere: a URL returns HTML 
 | `/` | What this is, a search box, how to connect an MCP client (plain text for non-browsers) |
 | `/postcodes/E15-2GW` | Ward, map, location, links. `E152GW`, `e15 2gw` redirect (308) here |
 | `/wards/E05009374` | Ward details, map, neighbouring wards |
-| `/search?q=` | A postcode or ward name: redirects to the page, or lists candidates |
+| `/nations`, `/nations/E92000001` | Entry to the administrative hierarchy: nation, then `/regions/E12000007` (England only), then `/authorities/E09000012`, then wards. Wales has authorities directly under it |
+| `/areas`, `/areas/E`, `/districts/E9`, `/sectors/E9-5` | The postal hierarchy: area, district, sector, postcode. Codes are upper case; the space in a sector is `-`; other spellings redirect (308) |
+| `/search?q=` | A postcode, a name or a code: redirects to the page when one result remains, or lists results by level. `&show=wards` lists every ward of a capped group |
 | `/mcp` | The MCP endpoint (streamable HTTP) |
+
+Every page names how it relates to other places, in HTML and in JSON (`links: { parents, contains, neighbours }`, each entry `{ level, code, name, path, url }`, plus `count` and `unit` where it holds something). There is no generic bucket: `parents` is keyed by level (`nation`, `region`, `authority`, `ward`, `area`, `district`, `sector`, only those that apply; a postcode has all of its own), `contains` by plural level of the children (`wards`, `sectors`, `districts`, `postcodes`, ...; arrays), `neighbours` by `wards` or `authorities`. In HTML the parents are the rows of one details table (Nation, Region, Local authority, Ward, Postcode area, Postcode district, Postcode sector, largest first), each value a link to that place's page; there is no breadcrumb, and the header links to `/`. Children and neighbours are listed under headings that say what they are ("Wards in Hackney (21)", "Neighbouring wards (5)"); external services sit together in an "Elsewhere" row. Lists of postcodes are capped at 300 per page (`postcodesTotal` says how many there are). MCP results carry the same page URLs (`url` fields) and `links` shape, built from the Worker's own origin, or from `WHEREABOUTS_BASE_URL` (default `https://whereabouts.mxdvl.com`) for the stdio server. `src/places.ts` is the single source of these links; `src/links.test.ts` crawls them.
+
+### How search works
+
+`/search?q=` looks at every level at once (`src/search.ts`).
+
+- **Codes.** A query with a digit is postcode-shaped (`E9`, `BN1`, `e95`, `E9 5`): it matches the postcodes, sectors, districts and areas that exist, exactly or as a prefix, plus GSS codes. One or two letters (`BN`) also match postcode areas.
+- **Names.** Wards, authorities, regions and nations match in three tiers, all listed: the exact name, the start of a word, inside a word. `bn` lists the area BN, then the ward Shobnall, whose name merely contains it. Within a group: tier, then alphabetical.
+- **Descendants are hidden.** A result inside another result of the same list is dropped, because following the shown one reaches it. Postcodes: area > district > sector > postcode. Administrative: nation > region > authority > ward. Never across the two, never siblings: `BN` is the area and Shobnall, `BN1` the district and its sibling districts, `Hackney` the authority and not its wards, `BN11` both the district BN11 and the sector BN1 1.
+- **One result left redirects (302)** to its page; otherwise the results are listed by level, 25 per group. A capped group says "Showing the first 25 of 140 wards." and links to `&show=wards`, which lists up to 1,000. JSON groups carry `total`, `shown` and `showAllPath`.
 
 Pages are server-rendered with no JavaScript and no external requests. HTML comes from `src/pages.ts`, routing from `src/http.ts`, and both reuse the domain functions in `src/queries.ts`, which the MCP tools also use.
 
@@ -56,7 +70,8 @@ ONS open data: ward boundaries (`WD_DEC_2026_UK_BFC`) and the August 2026 Nation
 Postcode Lookup. Everything ships inside the package, about 10 MB: the postcode data is one brotli
 file per postcode area, read on first use. Code is MIT; data is under the Open Government
 Licence v3.0. See [NOTICE.md](NOTICE.md) for attribution and [GLOSSARY.md](GLOSSARY.md) for what each
-term means.
+term means. Which ward codes exist in which vintage is in [`data/geography/ward-history.json`](data/geography/ward-history.json)
+(0.24 MB; not yet part of the package, see [GLOSSARY.md](GLOSSARY.md) "Geography over time").
 
 ## Development
 

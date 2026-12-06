@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Create a worktree per branch under ../whereabouts-wt/, sharing the central data cache"
-#USAGE arg "<branches>" var=#true help="Branches to check out (created from HEAD if they do not exist)"
+#USAGE arg "<branches>" var=#true help="Branches to check out (new ones start from origin/main, never from whatever is checked out)"
 set -euo pipefail
 
 # The main worktree is the first one listed; it owns the central data/cache.
@@ -14,7 +14,8 @@ for branch in ${usage_branches:?}; do
     if git show-ref --verify --quiet "refs/heads/$branch"; then
       git worktree add "$dir" "$branch"
     else
-      git worktree add -b "$branch" "$dir"
+      git fetch -q origin
+      git worktree add -b "$branch" "$dir" origin/main
     fi
   fi
   # One cache for every worktree: never fetch the same ONS data twice.

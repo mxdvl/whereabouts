@@ -41,6 +41,7 @@ and subagents can run at once.
   - **Tool names are `snake_case`** (`find_postcode`). pi exposes tools as `mcp__<server>__<tool>` and rewrites every character other than letters, digits and `_` to `_`, so kebab-case and dots get mangled or collide; snake_case and camelCase survive. The MCP spec restricts characters, not style, and Cloudflare's MCP server uses snake_case for its multi-word tools. Tool names are our API once published: never rename one without keeping the old name as an alias for a release.
   - **Keys inside `structuredContent` and our JSON are `camelCase`** (`ladName`), because JavaScript reads them.
   - **URLs:** lowercase plural nouns (`/postcodes`, `/wards`); postcodes are upper case with `-` (`/postcodes/E15-2GW`).
+- UI text: no parentheses around numbers or codes. A list you can count is a numbered list (`<ol>`; the numbering is the count, so headings carry no count); a per-item quantity is plain muted text after an em dash, `B2 — 65 postcodes` (and `1 postcode`, singular for one). Every place or code shown is a link.
 - Keep tool output small: short text, structured data, a PNG map. SVG only when asked.
 - Every output carries its vintage and the attribution from NOTICE.md.
 
@@ -82,6 +83,10 @@ main thread stays small.
 
 - Long jobs (more than a minute: research, big implementation) go to a **background agent**: `mise run agent -- <agent> "<task>" [--cwd dir]` returns at once, `mise run agents` lists them, `mise run agents -- show <id>` prints the result. The `subagent` tool blocks the main thread, and a new message cancels it, so use it only for short tasks.
   - `mise run agents` shows state, turns, tokens and cost per job and a total. At most `AGENT_MAX` (default 2) run at once; the rest show as `queued`. This matters: four agents plus the main session at once exceeded the account's rate limit (HTTP 429) and killed three of them. A job that hits a rate limit now backs off (1, 2, 4, 8, 10 minutes) and resumes, up to 6 attempts. `mise run agents -- stop <id>` stops a job and everything it started.
+  - **Usage and spending limits are not rate limits.** A rate limit (HTTP 429) or a dropped connection is retried with backoff. A usage or spending limit is not: retrying is pointless for hours. The job stops in state `limit`, the whole queue pauses, and `mise run agents` prints a banner with the reset time when the API gave one. Once it has passed, `mise run agents -- resume --all` restarts the stopped jobs (with a note to inspect `git log` first). While a limit is in force `mise run agent` refuses to start work (`--force` overrides).
+  - **Spend:** `mise run agents` always shows today's spend. Set `AGENT_BUDGET_USD` for a ceiling: a warning shows at 80% and nothing new starts once it is reached; running jobs are stopped cleanly and can be resumed tomorrow.
+  - The limit detection follows the API's documented wording; no live limit error had been captured when it was written. When one is, add its exact text to `scripts/agent.test.mjs`.
+- **Agents never manage agents.** A running agent must not run `mise run agent`, `agents -- stop` or `resume`, and the runner refuses it (exit 4). One agent once "tidied up" by stopping every job, killing the one beside it and itself. Only the human or the main thread starts, stops or resumes jobs; an agent may list (`mise run agents`) and `show`.
 - Run subagents in parallel only for read-only work or tasks touching disjoint files. One `worker` at a time per branch.
 - A `worker` must run `pnpm exec tsc --noEmit` and `pnpm test` before reporting, and commit in small units.
 - A subagent's final message is for the main thread: at most about 25 lines. What changed (files), what was verified (commands and results), what is still open. No pasted logs.

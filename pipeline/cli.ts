@@ -4,6 +4,7 @@ import { type Cached, fetchPolicy } from "./cache.ts";
 import { buildCensus } from "./census.ts";
 import { buildPostcodes } from "./postcodes.ts";
 import { buildWards } from "./topology.ts";
+import { buildWardHistoryFile } from "./ward-history.ts";
 import { fetchWards } from "./wards.ts";
 
 const USAGE = `Usage: node pipeline/cli.ts <step...> [--fetch] [--refetch]
@@ -13,7 +14,9 @@ Steps:
   topology   build data/wards.topojson from the cached wards (offline)
   postcodes  build data/postcodes/ from the cached NSPL (offline)
   census     Census 2021 at OA21 (Nomis, about 1,200 requests, one-off with --fetch), summed to
-             wards, authorities and nations: data/indicators/census2021.json and data/datasets.json
+             wards, authorities and nations: data/indicators/census-2021.json and data/datasets.json
+  ward-history  fetch nine small ward code lists (about 3 MB, 54 requests) and build
+             data/geography/ward-history.json: which ward codes exist in which vintage
 
 Offline by default. A step whose input is not cached fails and says so.
   --fetch     download what is missing (never touches existing files)
@@ -35,6 +38,7 @@ const STEPS = {
   topology: () => buildWards(),
   postcodes: () => buildPostcodes(),
   census: () => buildCensus(policy),
+  "ward-history": () => buildWardHistoryFile(policy),
 } as const satisfies Record<string, () => Promise<Cached>>;
 
 function report(name: string, { path, meta, fetched }: Cached) {

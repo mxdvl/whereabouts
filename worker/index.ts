@@ -50,7 +50,7 @@ async function mcp(request: Request): Promise<Response> {
   const { wards, postcodes } = load();
 
   // Stateless (no sessionIdGenerator): a fresh server per request, JSON responses, no sessions.
-  const server = createServer({ wards, postcodes, rasterise });
+  const server = createServer({ wards, postcodes, rasterise, baseUrl: new URL(request.url).origin });
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
   await server.connect(transport);
   return transport.handleRequest(request);

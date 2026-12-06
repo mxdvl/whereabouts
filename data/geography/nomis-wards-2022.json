@@ -1,0 +1,6 @@
+{
+  "vintage": "2022-12",
+  "source": "https://www.nomisweb.co.uk/api/v01/dataset/NM_2021_1/geography/TYPE153.def.sdmx.json (geography type 153, '2022 wards': 7,638 codes, fetched once on 2026-12-06 and compared with ONS WD_DEC_2022_UK_NC, 7,665 codes). Nomis also lists E09000001 and E06000053 (City of London and Isles of Scilly as one 'ward' each) and E05R14284 and E05S14284 (E05014284 split into its two parts); the 31 codes below are ONS 2022 wards it does not serve.",
+  "checked": "2026-12-06",
+  "notServed": ["E05009288","E05009289","E05009290","E05009291","E05009292","E05009293","E05009294","E05009295","E05009296","E05009297","E05009298","E05009299","E05009300","E05009301","E05009302","E05009303","E05009304","E05009305","E05009306","E05009307","E05009308","E05009309","E05009310","E05009311","E05009312","E05011090","E05011091","E05011092","E05011093","E05011094","E05014284"]
+}
