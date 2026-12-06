@@ -113,6 +113,63 @@ datasets with different vintages must not be mixed silently. Every output
 records the vintage of everything it was built from. The OA vintage is
 **2021** (census) and is older than the ward vintage; that is expected.
 
+### Geography over time
+([issue 33](https://github.com/mxdvl/whereabouts/issues/33))
+Ward codes mostly survive, but the set moves: from December 2022 to December
+2026 (England and Wales) **5,364 codes were kept** (5,360 with the same name,
+**4 renamed**), **2,301 retired** and **2,232 are new**. Of the retired, **1,072
+are *recoded* candidates**: the code is gone, and its name belongs to exactly
+one new code (and one retired code), e.g. Cambridge `E05000935` to `E05016331`.
+The other 1,229 retired have no unique name match, and **1,028 new codes have
+no name match at all** (genuinely new wards). Hackney Wick `E05009374` is
+present and unchanged in all nine vintages. `data/geography/ward-history.json`
+(built by `mise run data -- ward-history`, 0.24 MB, 36 KB gzipped) holds this:
+`stable` lists the codes present in every vintage under one name as ranges
+(5,328 codes, no entries), and every other ward has an entry with its names
+(left out when it is in the latest vintage and never changed name), first and
+last vintage as indexes into `vintages` (left out at the ends), and `class`
+written only for `renamed` and `recoded`. `src/ward-history.ts` answers
+`existsIn(code, vintage)` (`undefined` for a vintage we hold no list for) and
+`inNomis(code)`.
+
+*Nomis and the ward-count conflict.* Nomis's Census 2021 tables use the 2022
+wards, but its list (geography type 153 of `NM_2021_1`, queried once) has
+**7,638** codes, ONS's `WD_DEC_2022_UK_NC` has **7,665**. Both are right: Nomis
+serves City of London (25 wards) and the Isles of Scilly (5) as one code each
+(`E09000001`, `E06000053`) and splits `E05014284` (Hunmanby & Sherburn, two rows
+in the ONS list, one code) into `E05R14284` and `E05S14284`. So 31 ONS codes are
+not served as wards, and **2,263** of the 2026 wards (not 2,232) have no Census
+2021 data in Nomis (2,232 are new, plus those 31). The link catalogue follows
+the Nomis list: `data/geography/nomis-wards-2022.json` records the 31 exceptions.
+
+*Known gaps* (so nobody trusts this more than it deserves):
+- **Recodes are inferred by name** and labelled `inferred`. Confirming them
+  needs the OA21 to ward lookups for 2022 and 2026 (about 11 MB each; the Census
+  work fetches the 2026 one) and an overlap test. Recommendation: do that once
+  with the Census lookup, and only then drop the label.
+- **No ONS Code History Database** and **no 2022 to 2026 ward-to-ward table**
+  were found, so there is no official successor information.
+- **The nine vintages hold only five distinct code lists.** Each of 2023, 2024,
+  2025 and 2026 has the same codes and names in May and December (checked on the
+  real files), and ONS publishes 2023-05, 2025-12 and 2026-12 only as boundary
+  layers (no Names and Codes layer; read for code and name only). So the file
+  cannot tell May from December within a year, and boundaries that moved
+  between them are not seen. 2022 before December, and the 2023-12 to 2024-05
+  step, are not covered.
+- **The 2022 layer has one duplicated code**, `E05014284`, in two rows
+  ("Hunmanby & Sherburn (part Ryedale)" and "(part Scarborough)"). We keep one
+  code with two names; it counts as renamed (to "Hunmanby & Sherburn").
+- **Boundary changes under an unchanged code and name are not detected**
+  (needs geometry or OA overlap); "unchanged" means code and name.
+- **Code reuse** (the same code meaning a different ward later) cannot be
+  excluded; GSS policy was not checked.
+- **Nomis's list was read once** (2026-12-06) and is committed, not refreshed.
+  Nomis answers HTTP 200 with an empty body for a missing code, so the link
+  checker validates bodies.
+- **MapIt** (generation 60 = May 2026): terms, licence text and anonymous quota are
+  unverified, and whether it equals the ONS December 2026 wards is unproven.
+- Only wards are covered; authorities and other levels have no history yet.
+
 ### Release
 One published edition of a dataset, such as one NSPL quarter. A release
 has a vintage.

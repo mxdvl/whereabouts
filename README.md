@@ -56,7 +56,8 @@ ONS open data: ward boundaries (`WD_DEC_2026_UK_BFC`) and the August 2026 Nation
 Postcode Lookup. Everything ships inside the package, about 10 MB: the postcode data is one brotli
 file per postcode area, read on first use. Code is MIT; data is under the Open Government
 Licence v3.0. See [NOTICE.md](NOTICE.md) for attribution and [GLOSSARY.md](GLOSSARY.md) for what each
-term means.
+term means. Which ward codes exist in which vintage is in [`data/geography/ward-history.json`](data/geography/ward-history.json)
+(0.24 MB; not yet part of the package, see [GLOSSARY.md](GLOSSARY.md) "Geography over time").
 
 ## Development
 
