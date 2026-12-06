@@ -4,7 +4,7 @@
  * (https://www.nomisweb.co.uk/api/v01/dataset/NM_2055_1.overview.json, ...).
  * Counts only: percentages are derived at run time.
  */
-import type { ColumnKey, IndicatorKey } from "../src/datasets.ts";
+import type { FieldPath, IndicatorKey } from "../src/datasets.ts";
 
 export type CensusTable = Readonly<{
   /** ONS table name, e.g. `TS037`. */
@@ -14,8 +14,8 @@ export type CensusTable = Readonly<{
   title: string;
   /** The Nomis dimension column, e.g. `C2021_HEALTH_6`. */
   dimension: string;
-  /** Categories fetched, in order: Nomis code and the column that stores it. */
-  cells: readonly Readonly<{ code: string; column: string }>[];
+  /** Categories fetched, in order: Nomis code, the flat column name used in SQL, and the field path stored in the file. */
+  cells: readonly Readonly<{ code: string; column: string; field: string }>[];
 }>;
 
 export const CENSUS_TABLES = [
@@ -24,7 +24,7 @@ export const CENSUS_TABLES = [
     id: "NM_2021_1",
     title: "Number of usual residents in households and communal establishments",
     dimension: "C2021_RESTYPE_3",
-    cells: [{ code: "0", column: "residents" }],
+    cells: [{ code: "0", column: "residents", field: "population.total" }],
   },
   {
     table: "TS037",
@@ -32,9 +32,9 @@ export const CENSUS_TABLES = [
     title: "General health",
     dimension: "C2021_HEALTH_6",
     cells: [
-      { code: "0", column: "healthTotal" },
-      { code: "1", column: "healthVeryGood" },
-      { code: "2", column: "healthGood" },
+      { code: "0", column: "healthTotal", field: "health.total" },
+      { code: "1", column: "healthVeryGood", field: "health.veryGood" },
+      { code: "2", column: "healthGood", field: "health.good" },
     ],
   },
   {
@@ -43,12 +43,12 @@ export const CENSUS_TABLES = [
     title: "Ethnic group (broad groups)",
     dimension: "C2021_ETH_20",
     cells: [
-      { code: "0", column: "ethnicityTotal" },
-      { code: "1001", column: "ethnicityAsian" },
-      { code: "1002", column: "ethnicityBlack" },
-      { code: "1003", column: "ethnicityMixed" },
-      { code: "1004", column: "ethnicityWhite" },
-      { code: "1005", column: "ethnicityOther" },
+      { code: "0", column: "ethnicityTotal", field: "ethnicity.total" },
+      { code: "1001", column: "ethnicityAsian", field: "ethnicity.asian" },
+      { code: "1002", column: "ethnicityBlack", field: "ethnicity.black" },
+      { code: "1003", column: "ethnicityMixed", field: "ethnicity.mixed" },
+      { code: "1004", column: "ethnicityWhite", field: "ethnicity.white" },
+      { code: "1005", column: "ethnicityOther", field: "ethnicity.other" },
     ],
   },
   {
@@ -57,10 +57,10 @@ export const CENSUS_TABLES = [
     title: "Tenure",
     dimension: "C2021_TENURE_9",
     cells: [
-      { code: "0", column: "tenureTotal" },
-      { code: "1001", column: "tenureOwned" },
-      { code: "1003", column: "tenureSocialRented" },
-      { code: "1004", column: "tenurePrivateRented" },
+      { code: "0", column: "tenureTotal", field: "tenure.total" },
+      { code: "1001", column: "tenureOwned", field: "tenure.owned" },
+      { code: "1003", column: "tenureSocialRented", field: "tenure.socialRented" },
+      { code: "1004", column: "tenurePrivateRented", field: "tenure.privateRented" },
     ],
   },
   {
@@ -69,14 +69,20 @@ export const CENSUS_TABLES = [
     title: "Car or van availability",
     dimension: "C2021_CARS_5",
     cells: [
-      { code: "0", column: "carsTotal" },
-      { code: "1", column: "carsNone" },
+      { code: "0", column: "carsTotal", field: "cars.total" },
+      { code: "1", column: "carsNone", field: "cars.none" },
     ],
   },
 ] as const satisfies readonly CensusTable[];
 
-/** Every stored column, in file order. */
+/** Every stored column (SQL name), in file order. */
 export const CENSUS_COLUMNS = CENSUS_TABLES.flatMap((t) => t.cells.map((c) => c.column));
+
+/** Every stored field path, in file order. */
+export const CENSUS_FIELDS = CENSUS_TABLES.flatMap((t) => t.cells.map((c) => c.field));
+
+/** SQL column name to field path. */
+export const FIELD_OF = new Map<string, string>(CENSUS_TABLES.flatMap((t) => t.cells.map((c) => [c.column, c.field])));
 
 /**
  * Columns that are parts of a total: each must not exceed the total (give or
@@ -90,7 +96,7 @@ export const CENSUS_PARTS: readonly Readonly<{ total: string; parts: readonly st
   { total: "carsTotal", parts: ["carsNone"], exact: false },
 ];
 
-const column = (name: string) => name as ColumnKey;
+const field = (path: string) => path as FieldPath;
 const key = (name: string) => name as IndicatorKey;
 
 /** The indicators the registry offers, as plain JSON for the registry parser. */
@@ -99,7 +105,7 @@ export const CENSUS_INDICATORS = [
     key: key("population"),
     label: "Usual residents",
     unit: "count",
-    components: [{ column: column("residents"), label: "Usual residents" }],
+    components: [{ field: field("population.total"), label: "Usual residents" }],
     denominator: null,
     higherIs: "neutral",
     caveats: ["Usual residents on census day, 21 March 2021 (TS001)."],
@@ -109,10 +115,10 @@ export const CENSUS_INDICATORS = [
     label: "Good or very good general health",
     unit: "count",
     components: [
-      { column: column("healthVeryGood"), label: "Very good health" },
-      { column: column("healthGood"), label: "Good health" },
+      { field: field("health.veryGood"), label: "Very good health" },
+      { field: field("health.good"), label: "Good health" },
     ],
-    denominator: column("healthTotal"),
+    denominator: field("health.total"),
     higherIs: "neutral",
     caveats: ["Self-assessed health of usual residents (TS037)."],
   },
@@ -121,13 +127,13 @@ export const CENSUS_INDICATORS = [
     label: "Ethnic group (broad groups)",
     unit: "count",
     components: [
-      { column: column("ethnicityAsian"), label: "Asian, Asian British or Asian Welsh" },
-      { column: column("ethnicityBlack"), label: "Black, Black British, Black Welsh, Caribbean or African" },
-      { column: column("ethnicityMixed"), label: "Mixed or Multiple ethnic groups" },
-      { column: column("ethnicityWhite"), label: "White" },
-      { column: column("ethnicityOther"), label: "Other ethnic group" },
+      { field: field("ethnicity.asian"), label: "Asian, Asian British or Asian Welsh" },
+      { field: field("ethnicity.black"), label: "Black, Black British, Black Welsh, Caribbean or African" },
+      { field: field("ethnicity.mixed"), label: "Mixed or Multiple ethnic groups" },
+      { field: field("ethnicity.white"), label: "White" },
+      { field: field("ethnicity.other"), label: "Other ethnic group" },
     ],
-    denominator: column("ethnicityTotal"),
+    denominator: field("ethnicity.total"),
     higherIs: "neutral",
     caveats: ["The five broad groups of TS021 only; the detailed groups are not stored."],
   },
@@ -136,11 +142,11 @@ export const CENSUS_INDICATORS = [
     label: "Housing tenure",
     unit: "count",
     components: [
-      { column: column("tenureOwned"), label: "Owned" },
-      { column: column("tenureSocialRented"), label: "Social rented" },
-      { column: column("tenurePrivateRented"), label: "Private rented" },
+      { field: field("tenure.owned"), label: "Owned" },
+      { field: field("tenure.socialRented"), label: "Social rented" },
+      { field: field("tenure.privateRented"), label: "Private rented" },
     ],
-    denominator: column("tenureTotal"),
+    denominator: field("tenure.total"),
     higherIs: "neutral",
     caveats: ["Households (TS054). Shared ownership and rent free are in the total only."],
   },
@@ -148,8 +154,8 @@ export const CENSUS_INDICATORS = [
     key: key("noCar"),
     label: "Households with no car or van",
     unit: "count",
-    components: [{ column: column("carsNone"), label: "No car or van" }],
-    denominator: column("carsTotal"),
+    components: [{ field: field("cars.none"), label: "No car or van" }],
+    denominator: field("cars.total"),
     higherIs: "neutral",
     caveats: ["Households (TS045), not people."],
   },

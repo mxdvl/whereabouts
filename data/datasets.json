@@ -1,7 +1,7 @@
 {
   "datasets": [
     {
-      "id": "census2021",
+      "id": "census-2021",
       "title": "Census 2021",
       "publisher": "Office for National Statistics",
       "source": {
@@ -69,25 +69,25 @@
         "The City of London (about 8,600 residents in 25 wards) and the Isles of Scilly (about 2,000 in 5 wards) have wards of a few hundred people or fewer, built from one to a few Output Areas: read those wards, and any ward under 1,000 residents, with caution."
       ],
       "data": {
-        "file": "indicators/census2021.json",
-        "areas": 7917,
-        "columns": [
-          "residents",
-          "healthTotal",
-          "healthVeryGood",
-          "healthGood",
-          "ethnicityTotal",
-          "ethnicityAsian",
-          "ethnicityBlack",
-          "ethnicityMixed",
-          "ethnicityWhite",
-          "ethnicityOther",
-          "tenureTotal",
-          "tenureOwned",
-          "tenureSocialRented",
-          "tenurePrivateRented",
-          "carsTotal",
-          "carsNone"
+        "file": "indicators/census-2021.json",
+        "areas": 7901,
+        "fields": [
+          "population.total",
+          "health.total",
+          "health.veryGood",
+          "health.good",
+          "ethnicity.total",
+          "ethnicity.asian",
+          "ethnicity.black",
+          "ethnicity.mixed",
+          "ethnicity.white",
+          "ethnicity.other",
+          "tenure.total",
+          "tenure.owned",
+          "tenure.socialRented",
+          "tenure.privateRented",
+          "cars.total",
+          "cars.none"
         ],
         "noData": [
           "E05009289",
@@ -107,7 +107,7 @@
           "E05009312",
           "E05011091"
         ],
-        "sha256": "7f9b9a8ffbb79f87b34a83a542f2df3c2a5c4a9477ac9c89a525c1cf2035df20"
+        "sha256": "66ab3cbe293b3f13625598f51df3d822b1c5cc2c600e6d258b36f3efe210e9e5"
       },
       "indicators": [
         {
@@ -116,7 +116,7 @@
           "unit": "count",
           "components": [
             {
-              "column": "residents",
+              "field": "population.total",
               "label": "Usual residents"
             }
           ],
@@ -132,15 +132,15 @@
           "unit": "count",
           "components": [
             {
-              "column": "healthVeryGood",
+              "field": "health.veryGood",
               "label": "Very good health"
             },
             {
-              "column": "healthGood",
+              "field": "health.good",
               "label": "Good health"
             }
           ],
-          "denominator": "healthTotal",
+          "denominator": "health.total",
           "higherIs": "neutral",
           "caveats": [
             "Self-assessed health of usual residents (TS037)."
@@ -152,27 +152,27 @@
           "unit": "count",
           "components": [
             {
-              "column": "ethnicityAsian",
+              "field": "ethnicity.asian",
               "label": "Asian, Asian British or Asian Welsh"
             },
             {
-              "column": "ethnicityBlack",
+              "field": "ethnicity.black",
               "label": "Black, Black British, Black Welsh, Caribbean or African"
             },
             {
-              "column": "ethnicityMixed",
+              "field": "ethnicity.mixed",
               "label": "Mixed or Multiple ethnic groups"
             },
             {
-              "column": "ethnicityWhite",
+              "field": "ethnicity.white",
               "label": "White"
             },
             {
-              "column": "ethnicityOther",
+              "field": "ethnicity.other",
               "label": "Other ethnic group"
             }
           ],
-          "denominator": "ethnicityTotal",
+          "denominator": "ethnicity.total",
           "higherIs": "neutral",
           "caveats": [
             "The five broad groups of TS021 only; the detailed groups are not stored."
@@ -184,19 +184,19 @@
           "unit": "count",
           "components": [
             {
-              "column": "tenureOwned",
+              "field": "tenure.owned",
               "label": "Owned"
             },
             {
-              "column": "tenureSocialRented",
+              "field": "tenure.socialRented",
               "label": "Social rented"
             },
             {
-              "column": "tenurePrivateRented",
+              "field": "tenure.privateRented",
               "label": "Private rented"
             }
           ],
-          "denominator": "tenureTotal",
+          "denominator": "tenure.total",
           "higherIs": "neutral",
           "caveats": [
             "Households (TS054). Shared ownership and rent free are in the total only."
@@ -208,11 +208,11 @@
           "unit": "count",
           "components": [
             {
-              "column": "carsNone",
+              "field": "cars.none",
               "label": "No car or van"
             }
           ],
-          "denominator": "carsTotal",
+          "denominator": "cars.total",
           "higherIs": "neutral",
           "caveats": [
             "Households (TS045), not people."

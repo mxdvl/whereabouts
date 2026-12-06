@@ -1,6 +1,6 @@
 import { deepEqual as assertEquals, throws } from "node:assert/strict";
 import { test } from "node:test";
-import { Dataset, encodeDataset, IndicatorStore, parseDatasets } from "./datasets.ts";
+import { Dataset, encodeDataset, type FieldPath, fieldValue, IndicatorStore, parseDatasets } from "./datasets.ts";
 
 const record = {
   id: "demo",
@@ -19,13 +19,13 @@ const record = {
   attribution: ["Source: Office for National Statistics licensed under the Open Government Licence v.3.0"],
   smallNumbers: { denominatorBelow: 100, percentDecimals: 0 },
   caveats: [],
-  data: { file: "indicators/demo.json", areas: 1, columns: ["residents"], noData: [], sha256: "0".repeat(64) },
+  data: { file: "indicators/demo.json", areas: 1, fields: ["population.total"], noData: [], sha256: "0".repeat(64) },
   indicators: [
     {
       key: "population",
       label: "Usual residents",
       unit: "count",
-      components: [{ column: "residents", label: "Residents" }],
+      components: [{ field: "population.total", label: "Residents" }],
       denominator: null,
       higherIs: "neutral",
       caveats: [],
@@ -51,9 +51,9 @@ test("the registry finds datasets and indicators, and rejects duplicates", () =>
   throws(() => parseDatasets({ datasets: [record, { ...record, id: "other" }] }), /in two datasets/);
 });
 
-test("an indicator that names an unknown column is rejected", () => {
-  const bad = { ...record, indicators: [{ ...record.indicators[0], denominator: "missing" }] };
-  throws(() => Dataset.parse(bad), /unknown column missing/);
+test("an indicator that names an unknown field is rejected", () => {
+  const bad = { ...record, indicators: [{ ...record.indicators[0], denominator: "health.missing" }] };
+  throws(() => Dataset.parse(bad), /unknown field health.missing/);
 });
 
 test("ids and keys have a fixed shape", () => {
@@ -61,10 +61,16 @@ test("ids and keys have a fixed shape", () => {
   throws(() => Dataset.parse({ ...record, attribution: [] }));
 });
 
-test("the indicator store allows null (no data) but not negatives or ragged columns", () => {
-  const ok = { dataset: "demo", codes: ["E05009374", "E05009289"], columns: { residents: [12310, null] } };
-  assertEquals(Object.values(IndicatorStore.parse(ok).columns), [[12310, null]]);
-  throws(() => IndicatorStore.parse({ ...ok, columns: { residents: [-1, null] } }));
-  throws(() => IndicatorStore.parse({ ...ok, columns: { residents: [1] } }), /1 values for 2 areas/);
-  throws(() => IndicatorStore.parse({ ...ok, codes: ["E05009374", "E05009374"] }), /duplicate/);
+test("dataset ids allow hyphens, not leading or doubled ones", () => {
+  Dataset.parse({ ...record, id: "census-2021" });
+  throws(() => Dataset.parse({ ...record, id: "-census" }));
+  throws(() => Dataset.parse({ ...record, id: "census--2021" }));
+});
+
+test("the indicator store is nested per area, with no nulls and no negatives", () => {
+  const ok = { dataset: "census-2021", areas: { E05009374: { population: { total: 12310 } } } };
+  assertEquals(fieldValue(IndicatorStore.parse(ok), "E05009374", "population.total" as FieldPath), 12310);
+  assertEquals(fieldValue(IndicatorStore.parse(ok), "E05009289", "population.total" as FieldPath), undefined);
+  throws(() => IndicatorStore.parse({ ...ok, areas: { E05009374: { population: { total: null } } } }));
+  throws(() => IndicatorStore.parse({ ...ok, areas: { E05009374: { population: { total: -1 } } } }));
 });

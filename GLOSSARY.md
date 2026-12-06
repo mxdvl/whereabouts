@@ -319,10 +319,11 @@ in `data/datasets.json`: its publisher, the source tables, `sourceGeography`
 (what it was published at, e.g. `OA21`), `outputGeography` (what we store, e.g.
 `WD26`), `vintage`, `method`, `lookupVintage`, `fetchedAt`, licence,
 attribution and indicators. The numbers live in `data/indicators/<id>.json`:
-integer counts only, columnar, keyed by GSS code.
+integer counts only, nested per area (`areas[code].ethnicity.white`), keyed by GSS code.
+An area with no data is absent from the file (never null or zero).
 
 ### Indicator
-A named measure derived from stored columns: a plain count (`population`) or
+A named measure derived from stored fields (paths such as `ethnicity.white`): a plain count (`population`) or
 parts over a denominator (`noCar` is no-car households over all households).
 Percentages are never stored, they are computed at run time. An indicator is
 neutral: `higherIs` is always `neutral`, because a rank is not a quality ranking.

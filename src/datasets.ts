@@ -7,17 +7,17 @@
 import { z } from "zod";
 import { InstantCodec, YearMonthCodec } from "./temporal.ts";
 
-/** `census2021`: lower case letters and digits, stable for ever once published. */
-export const DatasetId = z.string().regex(/^[a-z][a-z0-9]*$/).brand<"DatasetId">();
+/** `census-2021`: lower case letters, digits and hyphens, stable for ever once published. */
+export const DatasetId = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/).brand<"DatasetId">();
 export type DatasetId = z.infer<typeof DatasetId>;
 
 /** `noCar`: an indicator, camelCase like every key in our JSON. */
 export const IndicatorKey = z.string().regex(/^[a-z][A-Za-z0-9]*$/).brand<"IndicatorKey">();
 export type IndicatorKey = z.infer<typeof IndicatorKey>;
 
-/** `noCarHouseholds`: one column of stored counts, camelCase. */
-export const ColumnKey = z.string().regex(/^[a-z][A-Za-z0-9]*$/).brand<"ColumnKey">();
-export type ColumnKey = z.infer<typeof ColumnKey>;
+/** `ethnicity.white`: a topic and a field inside it, both camelCase. The path to one stored count. */
+export const FieldPath = z.string().regex(/^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/).brand<"FieldPath">();
+export type FieldPath = z.infer<typeof FieldPath>;
 
 /**
  * An ONS geography and its vintage as ONS names it: `OA21`, `WD26`, `LAD26`.
@@ -44,10 +44,10 @@ export const Indicator = z
     label: z.string().min(1),
     /** Counts are all we store. Percentages are derived at run time. */
     unit: z.literal("count"),
-    /** The stored columns that make up this indicator, in display order. */
-    components: z.array(z.object({ column: ColumnKey, label: z.string().min(1) }).readonly()).min(1).readonly(),
-    /** The column the components are divided by, or null when the indicator is a plain count. */
-    denominator: ColumnKey.nullable(),
+    /** The stored fields that make up this indicator, in display order. */
+    components: z.array(z.object({ field: FieldPath, label: z.string().min(1) }).readonly()).min(1).readonly(),
+    /** The field the components are divided by, or null when the indicator is a plain count. */
+    denominator: FieldPath.nullable(),
     /** Always neutral: a rank is not a quality ranking. */
     higherIs: z.literal("neutral"),
     caveats: z.array(z.string()).readonly(),
@@ -99,8 +99,9 @@ export const Dataset = z
       .object({
         file: z.string(),
         areas: z.number().int().positive(),
-        columns: z.array(ColumnKey).min(1).readonly(),
-        /** Areas in the file with no source rows at all (null, never zero). */
+        /** Every field path each area has, in file order. */
+        fields: z.array(FieldPath).min(1).readonly(),
+        /** Areas with no source rows: absent from the file (no data, never zero). */
         noData: z.array(AreaCode).readonly(),
         sha256: z.string().regex(/^[0-9a-f]{64}$/),
       })
@@ -109,14 +110,14 @@ export const Dataset = z
   })
   .readonly()
   .superRefine((dataset, ctx) => {
-    const columns = new Set<string>(dataset.data.columns);
+    const fields = new Set<string>(dataset.data.fields);
     const issue = (message: string) => ctx.addIssue({ code: "custom", message });
-    if (columns.size !== dataset.data.columns.length) issue("duplicate column");
+    if (fields.size !== dataset.data.fields.length) issue("duplicate field");
     const keys = dataset.indicators.map((indicator) => indicator.key);
     if (new Set(keys).size !== keys.length) issue("duplicate indicator key");
     for (const indicator of dataset.indicators) {
-      const used = [...indicator.components.map((c) => c.column), ...(indicator.denominator ? [indicator.denominator] : [])];
-      for (const column of used) if (!columns.has(column)) issue(`indicator ${indicator.key} uses unknown column ${column}`);
+      const used = [...indicator.components.map((c) => c.field), ...(indicator.denominator ? [indicator.denominator] : [])];
+      for (const field of used) if (!fields.has(field)) issue(`indicator ${indicator.key} uses unknown field ${field}`);
     }
   });
 export type Dataset = z.infer<typeof Dataset>;
@@ -151,23 +152,25 @@ export function parseDatasets(json: unknown): DatasetIndex {
   return { datasets, get: (id) => byId.get(id), indicator: (key) => byKey.get(key) };
 }
 
-/**
- * `data/indicators/<id>.json`: columnar counts, one entry per area in `codes`.
- * `null` means the area has no source rows (unknown), never zero.
- */
+/** One area's counts: topics of fields of non-negative integers. No nulls: an area with no data is absent. */
+export const AreaCounts = z.record(z.string(), z.record(z.string(), z.number().int().nonnegative().readonly()).readonly()).readonly();
+export type AreaCounts = z.infer<typeof AreaCounts>;
+
+/** `data/indicators/<id>.json`: the counts of every area that has data, keyed by GSS code. */
 export const IndicatorStore = z
   .object({
     dataset: DatasetId,
-    codes: z.array(AreaCode).readonly(),
-    columns: z.record(ColumnKey, z.array(z.number().int().nonnegative().nullable()).readonly()),
+    areas: z.record(AreaCode, AreaCounts).readonly(),
   })
-  .readonly()
-  .superRefine((store, ctx) => {
-    for (const [column, values] of Object.entries(store.columns)) {
-      if (values.length !== store.codes.length) {
-        ctx.addIssue({ code: "custom", message: `column ${column} has ${values.length} values for ${store.codes.length} areas` });
-      }
-    }
-    if (new Set(store.codes).size !== store.codes.length) ctx.addIssue({ code: "custom", message: "duplicate area code" });
-  });
+  .readonly();
 export type IndicatorStore = z.infer<typeof IndicatorStore>;
+
+/** The counts of one area, or `undefined` when the dataset has no data for it (say "no Census data", never zero). */
+export const areaCounts = (store: IndicatorStore, code: string): AreaCounts | undefined =>
+  (store.areas as Readonly<Record<string, AreaCounts | undefined>>)[code];
+
+/** The count at a field path such as `ethnicity.white`, or `undefined` when the area has no data. */
+export function fieldValue(store: IndicatorStore, code: string, field: FieldPath): number | undefined {
+  const [topic, name] = field.split(".") as [string, string];
+  return areaCounts(store, code)?.[topic]?.[name];
+}

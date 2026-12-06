@@ -5,7 +5,7 @@
  * every level is a sum of the same OA rows, nothing is read from Nomis at
  * ward or authority level (Nomis wards are the 2022 wards, 30% of ours missing).
  *
- * Writes `data/indicators/census2021.json` (counts) and upserts the dataset
+ * Writes `data/indicators/census-2021.json` (counts) and upserts the dataset
  * record in `data/datasets.json`. Every guard must hold or nothing is written.
  *
  * The one-off real run, which downloads about 1,200 files (see {@link plan}):
@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { boundaryAttribution } from "./attribution.ts";
 import { type Cached, type FetchPolicy } from "./cache.ts";
-import { CENSUS_COLUMNS, CENSUS_INDICATORS, CENSUS_PARTS, CENSUS_TABLES, type CensusTable } from "./census-tables.ts";
+import { CENSUS_COLUMNS, CENSUS_FIELDS, CENSUS_INDICATORS, FIELD_OF, CENSUS_PARTS, CENSUS_TABLES, type CensusTable } from "./census-tables.ts";
 import { fetchCensus, fetchLookup, LOOKUP, LOOKUP_CSV, plan } from "./census-fetch.ts";
 import { count, query, sqlIdentifier, sqlString, withDuckDB } from "./duckdb.ts";
 import { toFile } from "./json.ts";
@@ -28,7 +28,7 @@ import { DATA_DIR } from "./paths.ts";
 import { Dataset, encodeDataset, Registry } from "../src/datasets.ts";
 import { loadWards } from "../src/node.ts";
 
-export const DATASET_ID = "census2021";
+export const DATASET_ID = "census-2021";
 
 /**
  * The small-number rule: a ratio whose denominator is under 100 is flagged
@@ -139,7 +139,7 @@ function partsFailures(code: string, row: Readonly<Record<string, number>>): rea
   return failures;
 }
 
-/** Aggregate and check. Pure computation: returns the columnar store without writing anything. */
+/** Aggregate and check. Pure computation: returns the nested store without writing anything. */
 export async function aggregateCensus(input: CensusInput) {
   return withDuckDB(async (db) => {
     const source = `read_csv(${sqlString(input.lookupCsv)}, all_varchar=true)`;
@@ -223,8 +223,19 @@ export async function aggregateCensus(input: CensusInput) {
     }
     if (failures.length > 0) throw new Error(`Census checks failed: ${failures.join("; ")}`);
 
-    const columns = Object.fromEntries(CENSUS_COLUMNS.map((c) => [c, codes.map((code) => byCode.get(code)?.[c] ?? null)]));
-    return { store: { dataset: DATASET_ID, codes, columns }, noData, oas, geographies: { ward: geographyOf(col.ward), lad: geographyOf(col.lad) } };
+    // Nested per area, one topic per line; areas with no data are absent.
+    const areas: Record<string, Record<string, Record<string, number>>> = {};
+    for (const code of codes) {
+      const row = byCode.get(code);
+      if (!row) continue;
+      const area: Record<string, Record<string, number>> = {};
+      for (const column of CENSUS_COLUMNS) {
+        const [topic, name] = FIELD_OF.get(column)!.split(".") as [string, string];
+        (area[topic] ??= {})[name] = row[column]!;
+      }
+      areas[code] = area;
+    }
+    return { store: { dataset: DATASET_ID, areas }, areaCount: Object.keys(areas).length, noData, oas, geographies: { ward: geographyOf(col.ward), lad: geographyOf(col.lad) } };
   });
 }
 
@@ -244,9 +255,9 @@ async function writeAtomic(path: string, text: string) {
 
 /** Aggregate, check, then write the counts and the registry record. */
 export async function writeCensus(input: CensusInput): Promise<CensusStats> {
-  const { store, noData, oas, geographies } = await aggregateCensus(input);
+  const { store, areaCount, noData, oas, geographies } = await aggregateCensus(input);
   const file = `indicators/${DATASET_ID}.json`;
-  const text = toFile(store, 2);
+  const text = toFile(store, 3);
 
   const record = Dataset.parse({
     id: DATASET_ID,
@@ -268,7 +279,7 @@ export async function writeCensus(input: CensusInput): Promise<CensusStats> {
     attribution: boundaryAttribution(input.lookup.year),
     smallNumbers: SMALL_NUMBERS,
     caveats: CENSUS_CAVEATS,
-    data: { file, areas: store.codes.length, columns: CENSUS_COLUMNS, noData, sha256: sha256(text) },
+    data: { file, areas: areaCount, fields: CENSUS_FIELDS, noData, sha256: sha256(text) },
     indicators: CENSUS_INDICATORS,
   });
 
@@ -281,7 +292,7 @@ export async function writeCensus(input: CensusInput): Promise<CensusStats> {
 
   await writeAtomic(join(input.dataDir, file), text);
   await writeAtomic(registryPath, `${JSON.stringify({ datasets: datasets.map(encodeDataset) }, null, 2)}\n`);
-  return { areas: store.codes.length, oas, noData, file };
+  return { areas: areaCount, oas, noData, file };
 }
 
 /** The OA codes of the cached lookup, to plan batches from. */

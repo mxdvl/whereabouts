@@ -6,9 +6,9 @@ import { test } from "node:test";
 import { z } from "zod";
 import { batches, checkBatchCsv, header, nomisUrl, OAS_PER_REQUEST, plan } from "./census-fetch.ts";
 import { type CensusInput, writeCensus } from "./census.ts";
-import { CENSUS_COLUMNS, CENSUS_TABLES } from "./census-tables.ts";
+import { CENSUS_TABLES } from "./census-tables.ts";
 import { Registry } from "../src/datasets.ts";
-import { IndicatorStore } from "../src/datasets.ts";
+import { type FieldPath, fieldValue, IndicatorStore } from "../src/datasets.ts";
 
 /** Real Nomis OA21 counts for the 40 OAs the lookup assigns to Hackney Wick (committed sample). */
 const Fixture = z.object({
@@ -59,11 +59,13 @@ test("Hackney Wick: the 40 OAs sum to 12,310 residents, within 0.5% of the publi
   assertEquals(stats.oas, 40);
 
   const store = IndicatorStore.parse(JSON.parse(await readFile(join(input.dataDir, stats.file), "utf8")));
-  assertEquals(store.codes, [fixture.ward, "E05009289", fixture.lad, "E92000001", "W92000004", "K04000001"]);
-  const residents = store.columns["residents" as keyof typeof store.columns]!;
-  // ward, no-OA ward (null, never zero), authority, England, Wales (no OAs), England and Wales
-  assertEquals(residents, [12310, null, 12310, 12310, null, 12310]);
-  assertEquals(Object.keys(store.columns), [...CENSUS_COLUMNS]);
+  // ward, authority, England and Wales (and England) have data; no-OA ward and Wales are absent, never null or zero
+  assertEquals(Object.keys(store.areas), [fixture.ward, fixture.lad, "E92000001", "K04000001"]);
+  assertEquals(fieldValue(store, fixture.ward, "population.total" as FieldPath), 12310);
+  assertEquals(fieldValue(store, "E05009289", "population.total" as FieldPath), undefined);
+  assertEquals(fieldValue(store, "W92000004", "population.total" as FieldPath), undefined);
+  assertEquals(Object.keys(store.areas[fixture.ward as keyof typeof store.areas]!), ["population", "health", "ethnicity", "tenure", "cars"]);
+  assertEquals(stats.file, "indicators/census-2021.json");
   assertEquals(stats.noData, ["E05009289", "W92000004"]);
 });
 

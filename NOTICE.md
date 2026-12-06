@@ -32,7 +32,7 @@ in each built file.
 
 ## Census 2021 (indicators)
 
-`data/indicators/census2021.json` holds counts from the 2021 Census, published
+`data/indicators/census-2021.json` holds counts from the 2021 Census, published
 by the Office for National Statistics (ONS) through [Nomis](https://www.nomisweb.co.uk/)
 at Output Area level (tables TS001, TS021, TS037, TS045, TS054) and summed by us
 to 2026 wards, local authority districts and nations with the ONS lookup
