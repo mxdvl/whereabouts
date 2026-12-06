@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { type Cached, fetchPolicy } from "./cache.ts";
+import { buildOutlines } from "./outlines.ts";
 import { buildPostcodes } from "./postcodes.ts";
 import { buildWards } from "./topology.ts";
 import { fetchWards } from "./wards.ts";
@@ -11,6 +12,7 @@ Steps:
   wards   fetch ward boundaries (England and Wales, latest vintage)
   topology   build data/wards.topojson from the cached wards (offline)
   postcodes  build data/postcodes/ from the cached NSPL (offline)
+  outlines   dissolve authority, region and nation outlines from data/wards.topojson (offline)
 
 Offline by default. A step whose input is not cached fails and says so.
   --fetch     download what is missing (never touches existing files)
@@ -31,6 +33,7 @@ const STEPS = {
   wards: () => fetchWards(policy),
   topology: () => buildWards(),
   postcodes: () => buildPostcodes(),
+  outlines: () => buildOutlines(),
 } as const satisfies Record<string, () => Promise<Cached>>;
 
 function report(name: string, { path, meta, fetched }: Cached) {
