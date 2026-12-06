@@ -24,7 +24,7 @@ Needs **Node.js 26 or newer** (it uses `Temporal`). Add it to your MCP client:
 | --- | --- |
 | `find_postcode` | Where is this postcode? Ward, local authority, sector, location, links to findthatpostcode and OpenStreetMap, and a map with the postcode marked. |
 | `find_ward` | Look up wards by name (English or Welsh) or code, optionally narrowed by `authority`. |
-| `postcode_area` | A postcode area (`E`), district (`E9`) or sector (`E9 5`) in any case or spacing: counts, wards, local authorities, and page URLs for its parent and children. |
+| `postcode_area` | A postcode area (`E`), district (`E9`) or sector (`E9 5`) in any case or spacing: counts, wards, local authorities, page URLs for its parent and children, and a PNG map of its postcodes over the wards or authorities they fall in. |
 | `neighbouring_wards` | The wards that border a ward, with a PNG map. `svg: true` also returns the SVG. |
 
 Ward names are not unique (there are 12 called "Abbey"). An ambiguous name returns the candidates;
@@ -60,6 +60,25 @@ Every page names how it relates to other places, in HTML and in JSON (`links: { 
 - **Names.** Wards, authorities, regions and nations match in three tiers, all listed: the exact name, the start of a word, inside a word. `bn` lists the area BN, then the ward Shobnall, whose name merely contains it. Within a group: tier, then alphabetical.
 - **Descendants are hidden.** A result inside another result of the same list is dropped, because following the shown one reaches it. Postcodes: area > district > sector > postcode. Administrative: nation > region > authority > ward. Never across the two, never siblings: `BN` is the area and Shobnall, `BN1` the district and its sibling districts, `Hackney` the authority and not its wards, `BN11` both the district BN11 and the sector BN1 1.
 - **One result left redirects (302)** to its page; otherwise the results are listed by level, 25 per group. A capped group says "Showing the first 25 of 140 wards." and links to `&show=wards`, which lists up to 1,000. JSON groups carry `total`, `shown` and `showAllPath`.
+
+### Maps
+
+Every place page has one map in the same style (IBM Plex, the mxdvl.com palette, light by default for images, following the page theme in HTML). Every place on a map is a link; the faint places behind are not. `src/place-maps.ts` decides what each level shows, `src/render-places.ts` draws it, `src/render.ts` is the ward map they share their labels and colours with.
+
+| Page | Map |
+| --- | --- |
+| Nation | Its regions (England) or local authorities (Wales), each a link; the other nation faint |
+| Region | Its local authorities, neighbouring regions faint |
+| Local authority | Its wards, neighbouring authorities faint |
+| Ward, postcode | The ward and its neighbours, a postcode marked |
+| Postcode area | Local authorities shaded by how many of its postcodes fall in them, a linked dot for each district |
+| Postcode district | Wards shaded by postcode count, postcode dots coloured by sector, a key that links to the sectors |
+| Postcode sector | Its postcodes as linked dots over the wards they fall in |
+| `/nations` | England and Wales |
+
+Postcode areas, districts and sectors have no official boundary, so their maps never draw one: they show where the postcodes are, shade real boundaries by how many postcodes fall in each (the key says what the shades mean and how many places have each), and say so in a caption. A district or area map shows at most 2,000 dots and a sector at most 300, chosen at even spacing so the sample is the same every time; the caption states the cap. The MCP tools `postcode_area` and `find_place` (when it finds exactly one place) return the same map as a PNG; the JSON never carries SVG.
+
+Authority, region and nation outlines are dissolved from the ward boundaries by `mise run data -- outlines` (offline, from `data/wards.topojson` and the postcode manifest; checked so that wards partition into authorities, authorities into regions and Wales into the nations) into `data/outlines/`, about 0.5 MB, each level simplified to the detail its map needs. They are precomputed because dissolving is cheap but drawing the result at ward detail is not: a nation is about 900,000 points.
 
 Pages are server-rendered with no JavaScript and no external requests. HTML comes from `src/pages.ts`, routing from `src/http.ts`, and both reuse the domain functions in `src/queries.ts`, which the MCP tools also use.
 
