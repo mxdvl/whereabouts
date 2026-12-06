@@ -16,14 +16,16 @@ export type WardClass = z.infer<typeof WardClass>;
 
 const Entry = z
   .object({
-    /** Every name the code has had, in order of first appearance. */
-    names: z.array(z.string().min(1)).min(1).readonly(),
-    first: GeographyVintage,
-    last: GeographyVintage,
+    /** Every name the code has had, in order of first appearance. One name is written as a plain string. */
+    names: z.union([z.string().min(1).transform((name) => [name]), z.array(z.string().min(1)).min(1)]),
+    /** Omitted when it is the file's first vintage. */
+    first: GeographyVintage.optional(),
+    /** Omitted when it is the file's `to` vintage. */
+    last: GeographyVintage.optional(),
     /** Vintages between `first` and `last` the code is absent from (rare). */
     missing: z.array(GeographyVintage).readonly().optional(),
     /** Lifecycle class against the file's `from` and `to` vintages. */
-    class: WardClass,
+    class: WardClass.default("unchanged"),
     /** For `recoded`: the code in the latest vintage with the same unique name. Heuristic. */
     successor: WardCode.optional(),
     /** True when `class` or `successor` rests on a name match, not on proof. */
@@ -36,7 +38,7 @@ export type WardHistoryEntry = z.infer<typeof Entry>;
 export const WardHistoryFile = z
   .object({
     /** Attribution from NOTICE.md; every output carries it. */
-    attribution: z.string(),
+    attribution: z.array(z.string()).readonly(),
     /** Vintages ingested, oldest first. */
     vintages: z.array(GeographyVintage).min(1).readonly(),
     /** Classification compares `from` with `to`. */
@@ -49,13 +51,14 @@ export type WardHistoryFile = z.infer<typeof WardHistoryFile>;
 
 /** The `WardHistory` backed by the built file. Unknown vintages answer `undefined`. */
 export function wardHistoryFrom(file: WardHistoryFile): WardHistory {
+  const firstVintage = file.vintages[0]!;
   return {
     existsIn(code, vintage) {
       if (!file.vintages.some((known) => sameVintage(known, vintage))) return undefined;
       const entry = file.wards[code];
       if (entry === undefined) return false;
-      if (Temporal.PlainYearMonth.compare(vintage, entry.first) < 0) return false;
-      if (Temporal.PlainYearMonth.compare(vintage, entry.last) > 0) return false;
+      if (Temporal.PlainYearMonth.compare(vintage, entry.first ?? firstVintage) < 0) return false;
+      if (Temporal.PlainYearMonth.compare(vintage, entry.last ?? file.to) > 0) return false;
       return !(entry.missing ?? []).some((gap) => sameVintage(gap, vintage));
     },
   };

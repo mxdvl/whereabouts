@@ -123,14 +123,14 @@ test("body checks catch what the status cannot", () => {
 });
 
 const file = WardHistoryFile.decode({
-  attribution: "x",
+  attribution: ["x"],
   vintages: ["2022-12", "2026-12"],
   from: "2022-12",
   to: "2026-12",
   wards: {
-    E05009374: { names: ["Hackney Wick"], first: "2022-12", last: "2026-12", class: "unchanged" },
-    E05015000: { names: ["Ince"], first: "2026-12", last: "2026-12", class: "new" },
-    E05000935: { names: ["Cambridge"], first: "2022-12", last: "2022-12", class: "recoded", successor: "E05016331", inferred: true },
+    E05009374: { names: "Hackney Wick" },
+    E05015000: { names: "Ince", first: "2026-12", class: "new" },
+    E05000935: { names: "Cambridge", last: "2022-12", class: "recoded", successor: "E05016331", inferred: true },
   },
 });
 
