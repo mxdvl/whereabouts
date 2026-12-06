@@ -11,6 +11,8 @@
     "dist",
     "fonts",
     "data/wards.topojson",
+    "data/datasets.json",
+    "data/indicators",
     "data/postcodes",
     "LICENSE",
     "NOTICE.md",

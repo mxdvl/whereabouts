@@ -8,6 +8,7 @@
 #   mise run preview    create a Worker Preview for this branch (never production) and print its URL
 #   mise run deploy     deploy to production, after checks and a confirmation
 #   mise run data -- wards --fetch    pipeline steps (offline unless --fetch/--refetch)
+#   mise run data -- census --fetch   Census 2021 from Nomis, one-off (about 1,200 requests, 70 MB)
 
 [tools]
 node = "26"

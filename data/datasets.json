@@ -1,0 +1,224 @@
+{
+  "datasets": [
+    {
+      "id": "census2021",
+      "title": "Census 2021",
+      "publisher": "Office for National Statistics",
+      "source": {
+        "url": "https://www.nomisweb.co.uk/sources/census_2021_ts",
+        "tables": [
+          {
+            "table": "TS001",
+            "id": "NM_2021_1",
+            "title": "Number of usual residents in households and communal establishments"
+          },
+          {
+            "table": "TS037",
+            "id": "NM_2055_1",
+            "title": "General health"
+          },
+          {
+            "table": "TS021",
+            "id": "NM_2041_1",
+            "title": "Ethnic group (broad groups)"
+          },
+          {
+            "table": "TS054",
+            "id": "NM_2072_1",
+            "title": "Tenure"
+          },
+          {
+            "table": "TS045",
+            "id": "NM_2063_1",
+            "title": "Car or van availability"
+          }
+        ]
+      },
+      "sourceGeography": "OA21",
+      "outputGeography": "WD26",
+      "aggregatedTo": [
+        "LAD26",
+        "CTRY",
+        "EW"
+      ],
+      "vintage": "2021-03-21",
+      "method": "oa21-sum-to-wd26",
+      "lookup": {
+        "id": "OA21_WD26_LAD26_EW_LU",
+        "url": "https://www.arcgis.com/home/item.html?id=2f38a8a3773f4c4ca880807a9049c6b6"
+      },
+      "lookupVintage": "2026-05",
+      "fetchedAt": "2026-12-06T10:16:14.497593018Z",
+      "licence": {
+        "name": "Open Government Licence v3.0",
+        "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+      },
+      "attribution": [
+        "Source: Office for National Statistics licensed under the Open Government Licence v.3.0",
+        "Contains OS data © Crown copyright and database right 2026"
+      ],
+      "smallNumbers": {
+        "denominatorBelow": 100,
+        "percentDecimals": 0
+      },
+      "caveats": [
+        "Small numbers: ratios with a denominator under 100 are flagged and percentages are shown as whole numbers. Census 2021 uses record swapping and cell-key noise, and small counts are the most affected. ONS gives no numeric threshold; 100 is our own conservative choice.",
+        "Ward and authority values are sums of 2021 Output Areas assigned by a best fit lookup to the Dec 2026 wards (May 2026 authorities), so they approximate the ward or authority on census day and can differ from published figures by a few counts (Hackney Wick: 12,310 against 12,306 published for the 2022 ward).",
+        "Differences of a percentage point or two between areas are within noise; do not rank on them. Totals differ slightly between tables for the same area.",
+        "Wards with no Output Area in the lookup (15 in the City of London, St Agnes in the Isles of Scilly) have no data, not zero. Use the authority.",
+        "The City of London (about 8,600 residents in 25 wards) and the Isles of Scilly (about 2,000 in 5 wards) have wards of a few hundred people or fewer, built from one to a few Output Areas: read those wards, and any ward under 1,000 residents, with caution."
+      ],
+      "data": {
+        "file": "indicators/census2021.json",
+        "areas": 7917,
+        "columns": [
+          "residents",
+          "healthTotal",
+          "healthVeryGood",
+          "healthGood",
+          "ethnicityTotal",
+          "ethnicityAsian",
+          "ethnicityBlack",
+          "ethnicityMixed",
+          "ethnicityWhite",
+          "ethnicityOther",
+          "tenureTotal",
+          "tenureOwned",
+          "tenureSocialRented",
+          "tenurePrivateRented",
+          "carsTotal",
+          "carsNone"
+        ],
+        "noData": [
+          "E05009289",
+          "E05009290",
+          "E05009293",
+          "E05009294",
+          "E05009295",
+          "E05009296",
+          "E05009298",
+          "E05009299",
+          "E05009300",
+          "E05009301",
+          "E05009303",
+          "E05009306",
+          "E05009307",
+          "E05009311",
+          "E05009312",
+          "E05011091"
+        ],
+        "sha256": "7f9b9a8ffbb79f87b34a83a542f2df3c2a5c4a9477ac9c89a525c1cf2035df20"
+      },
+      "indicators": [
+        {
+          "key": "population",
+          "label": "Usual residents",
+          "unit": "count",
+          "components": [
+            {
+              "column": "residents",
+              "label": "Usual residents"
+            }
+          ],
+          "denominator": null,
+          "higherIs": "neutral",
+          "caveats": [
+            "Usual residents on census day, 21 March 2021 (TS001)."
+          ]
+        },
+        {
+          "key": "health",
+          "label": "Good or very good general health",
+          "unit": "count",
+          "components": [
+            {
+              "column": "healthVeryGood",
+              "label": "Very good health"
+            },
+            {
+              "column": "healthGood",
+              "label": "Good health"
+            }
+          ],
+          "denominator": "healthTotal",
+          "higherIs": "neutral",
+          "caveats": [
+            "Self-assessed health of usual residents (TS037)."
+          ]
+        },
+        {
+          "key": "ethnicity",
+          "label": "Ethnic group (broad groups)",
+          "unit": "count",
+          "components": [
+            {
+              "column": "ethnicityAsian",
+              "label": "Asian, Asian British or Asian Welsh"
+            },
+            {
+              "column": "ethnicityBlack",
+              "label": "Black, Black British, Black Welsh, Caribbean or African"
+            },
+            {
+              "column": "ethnicityMixed",
+              "label": "Mixed or Multiple ethnic groups"
+            },
+            {
+              "column": "ethnicityWhite",
+              "label": "White"
+            },
+            {
+              "column": "ethnicityOther",
+              "label": "Other ethnic group"
+            }
+          ],
+          "denominator": "ethnicityTotal",
+          "higherIs": "neutral",
+          "caveats": [
+            "The five broad groups of TS021 only; the detailed groups are not stored."
+          ]
+        },
+        {
+          "key": "tenure",
+          "label": "Housing tenure",
+          "unit": "count",
+          "components": [
+            {
+              "column": "tenureOwned",
+              "label": "Owned"
+            },
+            {
+              "column": "tenureSocialRented",
+              "label": "Social rented"
+            },
+            {
+              "column": "tenurePrivateRented",
+              "label": "Private rented"
+            }
+          ],
+          "denominator": "tenureTotal",
+          "higherIs": "neutral",
+          "caveats": [
+            "Households (TS054). Shared ownership and rent free are in the total only."
+          ]
+        },
+        {
+          "key": "noCar",
+          "label": "Households with no car or van",
+          "unit": "count",
+          "components": [
+            {
+              "column": "carsNone",
+              "label": "No car or van"
+            }
+          ],
+          "denominator": "carsTotal",
+          "higherIs": "neutral",
+          "caveats": [
+            "Households (TS045), not people."
+          ]
+        }
+      ]
+    }
+  ]
+}
