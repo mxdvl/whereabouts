@@ -134,10 +134,10 @@ const file = WardHistoryFile.decode({
 test("a ward history file answers existsIn, with unknown vintages as undefined", () => {
   const real = wardHistoryFrom(file);
   const v = GeographyVintage.decode;
-  assertEquals(real.existsIn(HACKNEY_WICK.code as never, v("2022-12")), true);
-  assertEquals(real.existsIn(INCE.code as never, v("2022-12")), false);
-  assertEquals(real.existsIn(INCE.code as never, v("2026-12")), true);
-  assertEquals(real.existsIn(INCE.code as never, v("2024-05")), undefined);
+  assertEquals(real.existsIn(HACKNEY_WICK.code, v("2022-12")), true);
+  assertEquals(real.existsIn(INCE.code, v("2022-12")), false);
+  assertEquals(real.existsIn(INCE.code, v("2026-12")), true);
+  assertEquals(real.existsIn(INCE.code, v("2024-05")), undefined);
   assertEquals(services(externalLinksFor(HACKNEY_WICK, real)).includes("nomis-data"), true);
   assertEquals(services(externalLinksFor(INCE, real)).includes("nomis-data"), false);
 });
