@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { WardCode } from "../src/codes.ts";
 import { formatVintage, GeographyVintage } from "../src/vintage.ts";
-import { type WardHistory, wardHistoryFrom, WardHistoryFile, type WardClass } from "../src/ward-history.ts";
+import { compactRanges, expandRanges, type WardHistory, wardHistoryFrom, WardHistoryFile } from "../src/ward-history.ts";
 import { describeLayer, getJSON, layerURL, type Retry } from "./arcgis.ts";
 import { boundaryAttribution } from "./attribution.ts";
 import { type Cached, cached, type FetchPolicy, type Provenance, readMeta } from "./cache.ts";
@@ -123,14 +123,15 @@ async function readVintage(layer: WardLayer): Promise<VintageRows> {
 
 // ------------------------------------------------------------ building
 
+/** The shape written to disk: see `WardHistoryFile` in `src/ward-history.ts` for what each field means. */
 type RawEntry = {
-  names: string | string[];
-  first?: string;
-  last?: string;
-  missing?: string[];
-  class?: WardClass;
+  names?: string | string[];
+  first?: number;
+  last?: number;
+  missing?: number[];
+  class?: "renamed" | "recoded";
   successor?: string;
-  inferred?: true;
+  nomis?: false;
 };
 
 export type RawWardHistory = {
@@ -138,8 +139,27 @@ export type RawWardHistory = {
   vintages: string[];
   from: string;
   to: string;
+  stable: string[];
+  nomis?: { vintage: string; source: string; checked: string };
   wards: Record<string, RawEntry>;
 };
+
+/**
+ * Nomis's 2022 ward list (type 153 of dataset NM_2021_1) compared once with ONS's
+ * 2022 list, committed in `data/geography/nomis-wards-2022.json` so this step stays offline.
+ */
+export const NomisWards = z
+  .object({
+    vintage: z.string(),
+    source: z.string(),
+    checked: z.string(),
+    /** Codes in the ONS 2022 wards that Nomis does not serve as wards. */
+    notServed: z.array(WardCode).readonly(),
+  })
+  .readonly();
+export type NomisWards = z.infer<typeof NomisWards>;
+
+export const NOMIS_WARDS_FILE = join(DATA_DIR, "geography", "nomis-wards-2022.json");
 
 /** Things that must hold; throws listing every failure. `latestCodes` are the codes in `data/wards.topojson`. */
 export function checkVintages(inputs: readonly VintageRows[], latestCodes: Iterable<string>): void {
@@ -164,16 +184,19 @@ export function checkVintages(inputs: readonly VintageRows[], latestCodes: Itera
 }
 
 const nameKey = (names: ReadonlySet<string>) => [...names].toSorted().join("\u0000");
+const only = (names: ReadonlySet<string>) => [...names].toSorted()[0]!;
 
 /**
- * Build the file's content: per code its names and first and last vintage, and
- * a class comparing the first vintage (`from`) with the last (`to`):
- * unchanged, renamed (same code, different name), retired (gone), new, and
- * recoded (retired, and its name belongs to exactly one new code and one retired
- * code: a heuristic, flagged `inferred`, to be confirmed through Output Area overlap).
- * Deterministic: codes are sorted and keys are in a fixed order.
+ * Build the file's content. A ward present in every vintage under one name is
+ * `stable` (a range list, no entry). Every other ward gets an entry with its
+ * names (left out when it is in `to` and never changed name), first and last
+ * vintage as indexes (left out at the ends), and a class comparing the first
+ * vintage (`from`) with the last (`to`): renamed, or recoded (retired, and its
+ * name in `from` belongs to exactly one retired and one new code with that name in `to`: a
+ * heuristic, always inferred, to be confirmed through Output Area overlap).
+ * `new` and `retired` follow from first and last. Deterministic.
  */
-export function buildWardHistory(inputs: readonly VintageRows[], latestCodes: Iterable<string>): RawWardHistory {
+export function buildWardHistory(inputs: readonly VintageRows[], latestCodes: Iterable<string>, nomis?: NomisWards): RawWardHistory {
   checkVintages(inputs, latestCodes);
   const keys = inputs.map((i) => formatVintage(i.vintage));
   const from = keys[0]!;
@@ -198,65 +221,72 @@ export function buildWardHistory(inputs: readonly VintageRows[], latestCodes: It
 
   const retired = [...seen.keys()].filter((code) => inFrom(code) && !inTo(code));
   const added = [...seen.keys()].filter((code) => !inFrom(code) && inTo(code));
-  const retiredByName = Map.groupBy(retired, (code) => seen.get(code)!.names[0]!);
-  const addedByName = Map.groupBy(added, (code) => seen.get(code)!.names[0]!);
+  // Names as they were at the two ends: a code retired from `from`, a code new in `to`.
+  const retiredByName = Map.groupBy(retired, (code) => only(namesAt(code, 0)));
+  const addedByName = Map.groupBy(added, (code) => only(namesAt(code, lastIndex)));
+  const vintageIndex = nomis === undefined ? -1 : keys.indexOf(nomis.vintage);
+  if (nomis !== undefined && vintageIndex < 0) throw new Error(`Nomis ward list is for ${nomis.vintage}, which is not an ingested vintage`);
+  const notServed = new Set<string>(nomis?.notServed ?? []);
+  const unknown = [...notServed].filter((code) => !seen.get(code)?.present.has(vintageIndex));
+  if (unknown.length > 0) throw new Error(`Nomis exceptions not in ${nomis!.vintage}: ${unknown.slice(0, 5)}`);
 
+  const stable: string[] = [];
   const wards: Record<string, RawEntry> = {};
   for (const code of [...seen.keys()].toSorted()) {
     const { names, present } = seen.get(code)!;
     const indices = [...present].toSorted((a, b) => a - b);
     const firstIndex = indices[0]!;
     const lastPresent = indices.at(-1)!;
-    const missing = Array.from({ length: lastPresent - firstIndex + 1 }, (_, i) => firstIndex + i)
-      .filter((i) => !present.has(i))
-      .map((i) => keys[i]!);
+    const missing = Array.from({ length: lastPresent - firstIndex + 1 }, (_, i) => firstIndex + i).filter((i) => !present.has(i));
 
-    const entry: RawEntry = { names: names.length === 1 ? names[0]! : names };
-    if (firstIndex !== 0) entry.first = keys[firstIndex]!;
-    if (lastPresent !== lastIndex) entry.last = keys[lastPresent]!;
+    const entry: RawEntry = {};
+    if (!(inTo(code) && names.length === 1)) entry.names = names.length === 1 ? names[0]! : names;
+    if (firstIndex !== 0) entry.first = firstIndex;
+    if (lastPresent !== lastIndex) entry.last = lastPresent;
     if (missing.length > 0) entry.missing = missing;
+    if (notServed.has(code)) entry.nomis = false;
 
     if (inFrom(code) && inTo(code)) {
       if (nameKey(namesAt(code, 0)) !== nameKey(namesAt(code, lastIndex))) entry.class = "renamed";
     } else if (inFrom(code)) {
-      const name = names[0]!;
+      const name = only(namesAt(code, 0));
       const successors = addedByName.get(name) ?? [];
       if (successors.length === 1 && retiredByName.get(name)?.length === 1) {
         entry.class = "recoded";
         entry.successor = successors[0]!;
-        entry.inferred = true;
-      } else {
-        entry.class = "retired";
       }
-    } else if (inTo(code)) {
-      entry.class = "new";
-    } else {
-      // Came and went between `from` and `to`: never in either end.
-      entry.class = "retired";
     }
-    wards[code] = entry;
+    if (Object.keys(entry).length === 0) stable.push(code);
+    else wards[code] = entry;
   }
 
   const attribution = [
     ...boundaryAttribution(inputs.at(-1)!.vintage.year),
     "Ward codes and names: ONS Names and Codes listings, one per vintage.",
   ];
-  return { attribution, vintages: keys, from, to, wards };
+  return {
+    attribution,
+    vintages: keys,
+    from,
+    to,
+    stable: compactRanges(stable),
+    ...(nomis === undefined ? {} : { nomis: { vintage: nomis.vintage, source: nomis.source, checked: nomis.checked } }),
+    wards,
+  };
 }
 
 /** Counts for the classification over the codes in `from` or `to`, to set beside {@link KNOWN_2022_TO_2026}. */
 export function summarise(history: RawWardHistory) {
-  const counts = { kept: 0, renamed: 0, retired: 0, new: 0, recodedCandidates: 0 };
+  const counts = { kept: expandRanges(history.stable).length, renamed: 0, retired: 0, new: 0, recodedCandidates: 0 };
   for (const entry of Object.values(history.wards)) {
-    const touchesEnds = entry.first === undefined || entry.last === undefined;
-    if (!touchesEnds) continue;
-    switch (entry.class ?? "unchanged") {
-      case "unchanged": counts.kept++; break;
-      case "renamed": counts.kept++; counts.renamed++; break;
-      case "retired": counts.retired++; break;
-      case "recoded": counts.retired++; counts.recodedCandidates++; break;
-      case "new": counts.new++; break;
-    }
+    if (entry.first !== undefined && entry.last !== undefined) continue; // came and went between the ends
+    const atFrom = entry.first === undefined;
+    const atTo = entry.last === undefined;
+    if (atFrom && atTo) counts.kept++;
+    if (entry.class === "renamed") counts.renamed++;
+    if (entry.class === "recoded") counts.recodedCandidates++;
+    if (atFrom && !atTo) counts.retired++;
+    if (!atFrom && atTo) counts.new++;
   }
   return counts;
 }
@@ -282,7 +312,8 @@ export async function topologyWardCodes(path = join(DATA_DIR, "wards.topojson"))
 export async function buildWardHistoryFile(policy: FetchPolicy, retry?: Retry): Promise<Cached> {
   for (const layer of WARD_LAYERS) await fetchVintage(layer, policy, retry);
   const inputs = await Promise.all(WARD_LAYERS.map(readVintage));
-  const history = buildWardHistory(inputs, await topologyWardCodes());
+  const nomis = NomisWards.parse(JSON.parse(await readFile(NOMIS_WARDS_FILE, "utf8")));
+  const history = buildWardHistory(inputs, await topologyWardCodes(), nomis);
 
   const counts = summarise(history);
   console.log(`ward-history ${history.from} to ${history.to}: ${JSON.stringify(counts)} (research: ${JSON.stringify(KNOWN_2022_TO_2026)})`);

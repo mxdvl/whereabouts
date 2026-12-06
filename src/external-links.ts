@@ -78,7 +78,12 @@ function nomisWard(code: WardCode, history: WardHistory | undefined): NomisWard 
     return { offered: false, reason: `No Nomis Census 2021 link: without ward history we cannot tell whether ${code} is in the ${vintage} wards Nomis uses (it answers 200 with an empty body when it is not).` };
   }
   const known = history.existsIn(code, NOMIS_WARD_VINTAGE);
-  if (known === true) return { offered: true };
+  if (known === true) {
+    if (history.inNomis(code) === false) {
+      return { offered: false, reason: `No Nomis Census 2021 link: ${code} is in the ${vintage} wards but Nomis does not serve it as a ward (it uses other codes for the City of London, the Isles of Scilly and one split ward).` };
+    }
+    return { offered: true };
+  }
   if (known === false) {
     return { offered: false, reason: `No Nomis Census 2021 link: ${code} is not in the ${vintage} wards Nomis uses, so there are no Census 2021 figures on this ward.` };
   }

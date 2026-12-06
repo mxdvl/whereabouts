@@ -2,7 +2,7 @@ import { deepEqual as assertEquals, ok, rejects, throws } from "node:assert/stri
 import { mock, test } from "node:test";
 import { WardCode } from "../src/codes.ts";
 import { GeographyVintage } from "../src/vintage.ts";
-import { wardHistoryFrom, WardHistoryFile } from "../src/ward-history.ts";
+import { compactRanges, expandRanges, wardHistoryFrom, WardHistoryFile } from "../src/ward-history.ts";
 import { toFile } from "./json.ts";
 import {
   buildWardHistory,
@@ -49,22 +49,49 @@ test("the layers cover every vintage we know, oldest first", () => {
   assertEquals(WARD_LAYERS.map((l) => l.vintage), WARD_LAYERS.map((l) => l.vintage).toSorted());
 });
 
-test("lifecycle: names, first and last vintage, and the classes", () => {
-  const history = buildWardHistory(FIXTURE, LATEST);
+const NOMIS = { vintage: "2022-12", source: "test", checked: "2026-12-06", notServed: [WardCode.parse("E05009317")] } as const;
+
+test("lifecycle: stable ranges, compact entries, and the classes", () => {
+  const history = buildWardHistory(FIXTURE, LATEST, NOMIS);
   assertEquals(history.vintages, ["2022-12", "2023-05", "2026-12"]);
   assertEquals([history.from, history.to], ["2022-12", "2026-12"]);
   const { wards } = history;
-  // Stable ward, absent in the middle: written compactly, with its gap.
-  assertEquals(wards["E05009374"], { names: "Hackney Wick", missing: ["2023-05"] });
-  assertEquals(wards["E05009317"], { names: ["Bethnal Green", "Bethnal Green East"], class: "renamed" });
-  assertEquals(wards["E05000935"], { names: "Cambridge", last: "2023-05", class: "recoded", successor: "E05016331", inferred: true });
-  assertEquals(wards["E05016331"], { names: "Cambridge", first: "2026-12", class: "new" });
-  assertEquals(wards["E05015000"], { names: "Ince", first: "2026-12", class: "new" });
+  // Hackney Wick is absent in the middle here, so it is not stable: its gap is an index, its name is left out (it is in `to`).
+  assertEquals(wards["E05009374"], { missing: [1] });
+  assertEquals(history.stable, []);
+  assertEquals(wards["E05009317"], { names: ["Bethnal Green", "Bethnal Green East"], class: "renamed", nomis: false });
+  assertEquals(wards["E05000935"], { names: "Cambridge", last: 1, class: "recoded", successor: "E05016331" });
+  assertEquals(wards["E05016331"], { first: 2 });
+  assertEquals(wards["E05015000"], { first: 2 });
   // "Abbey" is not unique: no guess is made.
-  assertEquals(wards["E05000001"], { names: "Abbey", last: "2023-05", class: "retired" });
-  assertEquals(wards["E05000009"], { names: "Gone", last: "2023-05", class: "retired" });
-  assertEquals(wards["E05099999"], { names: "Passing", first: "2023-05", last: "2023-05", class: "retired" });
+  assertEquals(wards["E05000001"], { names: "Abbey", last: 1 });
+  assertEquals(wards["E05000009"], { names: "Gone", last: 1 });
+  assertEquals(wards["E05099999"], { names: "Passing", first: 1, last: 1 });
   assertEquals(Object.keys(wards), Object.keys(wards).toSorted());
+  assertEquals(history.nomis, { vintage: "2022-12", source: "test", checked: "2026-12-06" });
+});
+
+test("a ward in every vintage under one name is stable, as a range", () => {
+  const same = (vintage: string) => at(vintage, rows(["E05000001", "A"], ["E05000002", "B"], ["E05000003", "C"], ["E05000007", "D"]));
+  const history = buildWardHistory([same("2022-12"), same("2026-12")], ["E05000001"]);
+  assertEquals(history.stable, ["E05000001-E05000003", "E05000007"]);
+  assertEquals(history.wards, {});
+});
+
+test("recodes compare the name at each end, not an intermediate name", () => {
+  const inputs = [
+    at("2022-12", rows(["E05000001", "Old"])),
+    at("2023-05", rows(["E05000050", "Interim"])),
+    at("2026-12", rows(["E05000050", "Old"])),
+  ];
+  const history = buildWardHistory(inputs, ["E05000050"]);
+  assertEquals(history.wards["E05000001"], { names: "Old", last: 0, class: "recoded", successor: "E05000050" });
+});
+
+test("ranges round trip", () => {
+  const codes = ["E05000001", "E05000002", "E05000004", "W05000009", "W05000010"];
+  assertEquals(compactRanges(codes), ["E05000001-E05000002", "E05000004", "W05000009-W05000010"]);
+  assertEquals(expandRanges(compactRanges(codes)), codes);
 });
 
 test("the summary counts what the research counted", () => {
@@ -85,10 +112,10 @@ test("guards: a topology code missing from the latest vintage, no wards, wrong o
 });
 
 test("the written file parses, answers existsIn and is a stable text", () => {
-  const history = buildWardHistory(FIXTURE, LATEST);
+  const history = buildWardHistory(FIXTURE, LATEST, NOMIS);
   const text = toFile(history);
-  assertEquals(text, toFile(buildWardHistory(FIXTURE, LATEST)));
-  ok(text.includes('\n    "E05009374": {"names":"Hackney Wick","missing":["2023-05"]}'));
+  assertEquals(text, toFile(buildWardHistory(FIXTURE, LATEST, NOMIS)));
+  ok(text.includes('\n    "E05009374": {"missing":[1]}'));
   const file = WardHistoryFile.decode(JSON.parse(text));
   const real = wardHistoryFrom(file);
   const v = GeographyVintage.decode;
@@ -99,6 +126,10 @@ test("the written file parses, answers existsIn and is a stable text", () => {
   assertEquals(real.existsIn(WardCode.parse("E05015000"), v("2026-12")), true);
   assertEquals(real.existsIn(WardCode.parse("E05000935"), v("2026-12")), false);
   assertEquals(real.existsIn(wick, v("2024-05")), undefined);
+  // Nomis: in the 2022 wards, but listed as not served.
+  assertEquals(real.inNomis(WardCode.parse("E05009317")), false);
+  assertEquals(real.inNomis(WardCode.parse("E05000935")), true);
+  assertEquals(real.inNomis(WardCode.parse("E05015000")), false);
 });
 
 test("fetchRows pages through a fake layer without geometry and checks the count", async () => {

@@ -21,6 +21,7 @@ const history: WardHistory = {
     const old = Temporal.PlainYearMonth.compare(vintage, GeographyVintage.decode("2026-05")) < 0;
     return code === "E05009374" || !old;
   },
+  inNomis: (code) => code === "E05009374",
 };
 
 const services = (links: readonly { service: string }[]) => links.map((l) => l.service);
@@ -60,7 +61,7 @@ test("without history, ward Nomis links are omitted, conservatively, and the cav
 });
 
 test("history with no list for 2022 omits the Nomis link too", () => {
-  const unknown: WardHistory = { existsIn: () => undefined };
+  const unknown: WardHistory = { existsIn: () => undefined, inNomis: () => undefined };
   ok(!services(externalLinksFor(HACKNEY_WICK, unknown)).includes("nomis-data"));
 });
 
@@ -121,10 +122,12 @@ const file = WardHistoryFile.decode({
   vintages: ["2022-12", "2026-12"],
   from: "2022-12",
   to: "2026-12",
+  stable: ["E05009374"],
+  nomis: { vintage: "2022-12", source: "test", checked: "2026-12-06" },
   wards: {
-    E05009374: { names: "Hackney Wick" },
-    E05015000: { names: "Ince", first: "2026-12", class: "new" },
-    E05000935: { names: "Cambridge", last: "2022-12", class: "recoded", successor: "E05016331", inferred: true },
+    E05015000: { first: 1 },
+    E05000935: { names: "Cambridge", last: 0, class: "recoded", successor: "E05016331" },
+    E05009288: { nomis: false },
   },
 });
 
@@ -137,4 +140,8 @@ test("a ward history file answers existsIn, with unknown vintages as undefined",
   assertEquals(real.existsIn(InceCode, v("2024-05")), undefined);
   assertEquals(services(externalLinksFor(HACKNEY_WICK, real)).includes("nomis-data"), true);
   assertEquals(services(externalLinksFor(INCE, real)).includes("nomis-data"), false);
+  // In the 2022 wards but not served by Nomis (City of London): no link either.
+  const city = WardCode.parse("E05009288");
+  assertEquals(real.existsIn(city, v("2022-12")), true);
+  assertEquals(services(externalLinksFor(ward("E05009288"), real)).includes("nomis-data"), false);
 });
