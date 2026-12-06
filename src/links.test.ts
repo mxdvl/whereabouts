@@ -84,6 +84,13 @@ test("crawl from /: every link resolves, named relations, linked details, HTML a
     const links = [...new Set(hrefs(body))];
     seen.set(path, { path, depth, links });
 
+    // Every place page has exactly one map (the areas index has none), and every link inside it resolves.
+    if (path !== "/") {
+      const svgs = body.match(/<svg role="img" aria-label="[^"]+"[\s\S]*?<\/svg>/g) ?? [];
+      equal(svgs.length, kind(path) === "areas index" ? 0 : 1, `${path} has one map`);
+      for (const svg of svgs) for (const href of hrefs(svg)) ok(exists(href), `${path}: map link ${href} resolves`);
+    }
+
     // No page is generic or has a breadcrumb; the header links home.
     for (const heading of headings(body)) ok(!/^(also|other|more|related)$/i.test(heading), `${path}: generic heading "${heading}"`);
     ok(!/<nav[^>]*breadcrumb/i.test(body), `${path} has no breadcrumb nav`);

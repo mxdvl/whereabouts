@@ -56,6 +56,7 @@ h1 { line-height: 1.2; margin: .5rem 0 1rem; }
 a { color: var(--link); }
 a:focus-visible, pre:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 svg { display: block; max-width: 100%; height: auto; margin: 1rem 0; border: 1px solid var(--border); }
+.caption { color: var(--muted); font-size: .875rem; margin: -.5rem 0 1rem; }
 svg a { cursor: pointer; }
 svg a:hover path, svg a:focus-visible path { fill: var(--accent); fill-opacity: .35; }
 svg a:focus-visible { outline: 3px solid var(--focus); }

@@ -149,17 +149,33 @@ function clipPolygons(polys: readonly Polygon[], rect: Rect): readonly Polygon[]
   });
 }
 
-/** A path from polygons already in px: rounded to 0.1, repeated points dropped, specks left out. */
-function pathOf(polys: readonly Polygon[]): string {
+/** Points closer than this to the one before are dropped: detail the screen cannot show, and bytes the page does not need. */
+const MIN_STEP = 1.2;
+/** Faint context outlines are only a hint of the surroundings. */
+const CONTEXT_STEP = 2.5;
+
+/** The rings with points within `step` of the last kept dropped, closed again; rings left with fewer than four points go. */
+function thin(polygon: Polygon, step: number): Polygon {
+  return polygon.flatMap((ring) => {
+    const kept: Position[] = [];
+    for (const point of ring.slice(0, -1)) {
+      const last = kept.at(-1);
+      if (last === undefined || Math.hypot(point[0] - last[0], point[1] - last[1]) >= step) kept.push(point);
+    }
+    return kept.length < 3 ? [] : [[...kept, kept[0]!]];
+  });
+}
+
+/** A path from polygons already in px: rounded to 0.1, points within `MIN_STEP` of the last kept dropped, specks left out. */
+function pathOf(polys: readonly Polygon[], step = MIN_STEP): string {
   return polys
     .flatMap((polygon) => polygon.flatMap((ring) => {
-      const points: string[] = [];
-      for (const [x, y] of ring) {
-        const text = `${n(x)} ${n(y)}`;
-        if (points.at(-1) !== text) points.push(text);
+      const kept: Position[] = [];
+      for (const point of ring.slice(0, -1)) {
+        const last = kept.at(-1);
+        if (last === undefined || Math.hypot(point[0] - last[0], point[1] - last[1]) >= step) kept.push(point);
       }
-      if (points.length > 1 && points[0] === points.at(-1)) points.pop();
-      return points.length < 3 ? [] : [`M${points.join("L")}Z`];
+      return kept.length < 3 ? [] : [`M${kept.map(([x, y]) => `${n(x)} ${n(y)}`).join("L")}Z`];
     }))
     .join("");
 }
@@ -258,7 +274,8 @@ export function renderAreasMap(input: PlacesMapInput): string {
     const widest = shown.reduce((a, b) => (ringBox(b[0]!).right - ringBox(b[0]!).left > ringBox(a[0]!).right - ringBox(a[0]!).left ? b : a));
     const box = ringBox(widest[0]!);
     if (box.right - box.left < 24 || box.bottom - box.top < LINE_HEIGHT) return undefined;
-    const spot = labelSpot({ type: "MultiPolygon", coordinates: shown.map((p) => p.map((r) => r.map((q) => [...q]))) as never });
+    // A label needs the shape, not the detail: thinning to 3 px keeps the room it has and costs a tenth as much.
+    const spot = labelSpot({ type: "Polygon", coordinates: thin(widest, 3).map((r) => r.map((q) => [...q])) as never });
     const lines = splitLabel(name, spot.width, bold);
     const reach = Math.max(...lines.map((line) => textWidth(line, bold))) / 2 + 2;
     const fits = spot.width >= reach * 1.4 || faded === false && lines.length === 2 && spot.width >= reach;
@@ -343,7 +360,7 @@ export function renderAreasMap(input: PlacesMapInput): string {
     `<g clip-path="url(#map)">`,
     ...(contextPolys.length === 0
       ? []
-      : [`<g class="ol" fill="none" stroke="${STYLE.neighbour.fill}" stroke-width="1" stroke-linejoin="round"><path d="${pathOf(contextPolys.flatMap(({ polys }) => clipPolygons(polys, margin)))}"/></g>`]),
+      : [`<g class="ol" fill="none" stroke="${STYLE.neighbour.fill}" stroke-width="1" stroke-linejoin="round"><path d="${pathOf(contextPolys.flatMap(({ polys }) => clipPolygons(polys, margin)), CONTEXT_STEP)}"/></g>`]),
     ...contextLabels,
     ...shapes,
     ...[...labelled.values()].filter((m) => m !== undefined),
