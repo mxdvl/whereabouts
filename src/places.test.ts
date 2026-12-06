@@ -1,7 +1,7 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { loadWards, openPostcodes } from "./node.ts";
-import { ancestors, areas, findTyped, linksFor, nations, parseTyped, pathFor, placeAt, postcodesIn, type Place } from "./places.ts";
+import { ancestors, areas, findTyped, levelOfPath, linksFor, nations, parseTyped, pathFor, placeAt, postcodesIn, type Place } from "./places.ts";
 
 const geo = { wards: loadWards(), postcodes: openPostcodes() };
 const at = (level: Place["level"], code: string) => placeAt(geo, level, code)!;
@@ -80,4 +80,23 @@ test("a sector lists its postcodes, capped", () => {
   const set = linksFor(geo, sector);
   equal(set.postcodesTotal, postcodesIn(geo, sector).length);
   ok(set.links.contains.postcodes!.length <= set.postcodesTotal!);
+});
+
+test("paths: /administrative/<GSS code> and /postal/<lowercase code>, the code shape telling the level", () => {
+  equal(pathFor("ward", "E05009374"), "/administrative/E05009374");
+  equal(pathFor("authority", "E09000012"), "/administrative/E09000012");
+  equal(pathFor("nation", "W92000004"), "/administrative/W92000004");
+  equal(pathFor("area", "HP"), "/postal/hp");
+  equal(pathFor("district", "HP11"), "/postal/hp11");
+  equal(pathFor("sector", "HP11 1"), "/postal/hp11-1");
+  equal(pathFor("postcode", "HP11 1AA"), "/postal/hp11-1aa");
+  for (const [code, level] of [["E05009374", "ward"], ["E06000060", "authority"], ["E07000096", "authority"], ["E08000001", "authority"], ["E09000012", "authority"], ["W06000015", "authority"], ["E12000007", "region"], ["E92000001", "nation"], ["W92000004", "nation"]] as const) {
+    equal(levelOfPath("administrative", code), level, code);
+  }
+  for (const [code, level] of [["hp", "area"], ["e", "area"], ["hp11", "district"], ["ec1a", "district"], ["hp11-1", "sector"], ["ec1a-1", "sector"], ["hp11-1aa", "postcode"]] as const) {
+    equal(levelOfPath("postal", code), level, code);
+  }
+  for (const bad of ["HP11", "hp 11", "hp11-1a", "hp11-", "hp111-1", "e05009374"]) equal(levelOfPath("postal", bad), undefined, bad);
+  for (const bad of ["e05009374", "E05009374 ", "E1", "hp", "S12000033"]) equal(levelOfPath("administrative", bad), undefined, bad);
+  equal(levelOfPath("wards", "E05009374"), undefined);
 });

@@ -19,3 +19,60 @@ test("place lists remain ordered and every named ladder item is linked", async (
   const page = await (await get("/postal/hp")).text();
   assert.match(page, /<summary><a href="\/postal\/hp10" aria-label="HP10">HP10<\/a>/);
 });
+
+test("routes: every place has one URL; old flat paths and other spellings are 404, never redirects", async () => {
+  for (const path of ["/administrative/E05013964", "/administrative/E09000012", "/administrative/E12000007", "/administrative/E92000001", "/postal/hp", "/postal/hp11", "/postal/hp11-1", "/postal/hp11-1aa"]) {
+    assert.equal((await get(path)).status, 200, path);
+  }
+  for (const path of ["/wards/E05013964", "/authorities/E09000012", "/regions/E12000007", "/nations/E92000001", "/nations", "/areas", "/areas/HP", "/districts/HP11", "/sectors/HP11-1", "/postcodes/HP11-1AA", "/postal/HP", "/postal/HP11-1AA", "/administrative/e05013964", "/postal/hp11-1aa/"]) {
+    const response = await get(path);
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.get("location"), null, path);
+  }
+});
+
+const depth = (markup: string): number => {
+  let level = 0, deepest = 0;
+  for (const tag of markup.match(/<\/?ol>/g) ?? []) { level += tag === "<ol>" ? 1 : -1; deepest = Math.max(deepest, level); }
+  return deepest;
+};
+
+test("the ladder is a nest of ordered lists with one more step of indent per level", async () => {
+  const page = await (await get("/administrative/E05013964")).text();
+  const tree = page.slice(page.indexOf("Related postcodes"));
+  assert.equal(depth(tree.slice(0, tree.indexOf("</main>"))), 3, "area, district, sector: three levels of <ol>");
+  assert.match(tree, /<ol><li><details open><summary>/);
+  const css = /\.ladder ol \{ margin: [^}]*padding-left: ([\d.]+)rem; \} \.ladder ol ol \{ [^}]*padding-left: ([\d.]+)rem;/.exec(page);
+  assert.ok(css, "nested lists carry their own indent in the page's CSS");
+  assert.ok(Number(css![1]) > 0 && Number(css![2]) > 0);
+  assert.ok(!page.includes("<script"), "no JavaScript");
+});
+
+test("no heading repeats the subject, and no place is linked twice in one tree", async () => {
+  for (const path of ["/administrative/E05013964", "/administrative/E09000012", "/postal/hp11", "/postal/hp", "/administrative/E92000001"]) {
+    const page = await (await get(path)).text();
+    const subject = /<h1>([^<]*)<\/h1>/.exec(page)![1]!;
+    const headings = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]!);
+    assert.ok(!headings.some((h) => h.includes(subject)), `${path}: no heading repeats ${subject}`);
+    assert.ok(headings.every((h) => !/^(also|other|more|related)$/i.test(h)), path);
+    const tree = [...page.matchAll(/<summary><a href="([^"]+)"|<li><a href="([^"]+)"/g)].map((m) => m[1] ?? m[2]!);
+    assert.equal(new Set(tree).size, tree.length, `${path}: a place is shown once`);
+    assert.ok(!/<nav[^>]*breadcrumb/i.test(page));
+  }
+});
+
+test("ward pages title their tree Related postcodes and postal pages Related administrative areas", async () => {
+  const ward = await (await get("/administrative/E05013964")).text();
+  assert.match(ward, /<h2>Related postcodes<\/h2>/);
+  const postal = await (await get("/postal/hp11")).text();
+  assert.match(postal, /<h2>Related administrative areas<\/h2>/);
+  assert.ok(!/<svg/.test(postal), "no map on postal pages until Output Area shapes exist");
+});
+
+test("counts are muted text after a dash, singular for one, and never in parentheses", async () => {
+  const page = await (await get("/postal/hp11")).text();
+  assert.match(page, /<span class="muted">— [\d,]+ postcodes<\/span>/);
+  assert.ok(!/\([\d,]+\)/.test(page));
+  const single = await (await get("/administrative/E09000012")).text();
+  assert.ok(!/— 1 postcodes/.test(single));
+});

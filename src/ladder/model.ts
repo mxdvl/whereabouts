@@ -46,11 +46,16 @@ function administrativeTree(geo: Geography, target: Place): readonly Node[] {
   for (const [wardCode, count] of wardCounts) { const ward = geo.wards.get(WardCode.parse(wardCode)); if (ward === undefined) continue; (authorities.get(ward.lad) ?? authorities.set(ward.lad, new Map()).get(ward.lad)!).set(wardCode, count); }
   const regions = new Map<string, Map<string, Map<string, number>>>();
   for (const [lad, ws] of authorities) { const parent = geo.postcodes.hierarchy.authorities.get(lad); if (parent === undefined) continue; const region = placeAt(geo, "region", parent)?.code ?? parent; (regions.get(region) ?? regions.set(region, new Map()).get(region)!).set(lad, ws); }
-  return [...regions].toSorted(([a], [b]) => a.localeCompare(b)).map(([region, as]) => {
+  // One node per nation, holding each of its regions once (Wales has none: its authorities sit under the nation).
+  const nations = new Map<string, { nation: Place; children: Node[] }>();
+  for (const [region, as] of [...regions].toSorted(([a], [b]) => a.localeCompare(b))) {
     const regionPlace = placeAt(geo, "region", region) ?? placeAt(geo, "nation", region)!;
     const nation = regionPlace.level === "nation" ? regionPlace : [...geo.postcodes.hierarchy.nations].map(([code]) => placeAt(geo, "nation", code)!).find((p) => p.code[0] === region[0])!;
-    return node(nation, { children: [node(regionPlace, { children: [...as].toSorted(([a], [b]) => a.localeCompare(b)).map(([lad, ws]) => node(placeAt(geo, "authority", lad)!, { children: [...ws].toSorted(([a], [b]) => a.localeCompare(b)).map(([ward, count]) => node(placeAt(geo, "ward", ward)!, { count, unit: "postcodes" })) })) })] });
-  });
+    const authorityNodes = [...as].toSorted(([a], [b]) => a.localeCompare(b)).map(([lad, ws]) => node(placeAt(geo, "authority", lad)!, { children: [...ws].toSorted(([a], [b]) => a.localeCompare(b)).map(([ward, count]) => node(placeAt(geo, "ward", ward)!, { count, unit: "postcodes" })) }));
+    const entry = nations.get(nation.code) ?? nations.set(nation.code, { nation, children: [] }).get(nation.code)!;
+    entry.children.push(...(regionPlace.level === "nation" ? authorityNodes : [node(regionPlace, { children: authorityNodes })]));
+  }
+  return [...nations.values()].map(({ nation, children }) => node(nation, { children }));
 }
 
 export function ladderOf(geo: Geography, target: Place): Ladder {
