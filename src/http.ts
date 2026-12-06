@@ -11,7 +11,7 @@ import { areas, linksFor, linksOut, nations, placeAt, PLURAL_OF, toSegment, urlF
 import { landingPage, notFoundPage, postcodePage, searchPage, wardPage, type Provenance } from "./pages.ts";
 import { parsePostcode, type PostcodeLookup } from "./postcode.ts";
 import { lookupPostcode, neighbouringWards, postcodeProvenance, type PostcodeResult, type WardResult } from "./queries.ts";
-import { onlyMatch, searchPlaces } from "./search.ts";
+import { levelShown, onlyMatch, searchPlaces } from "./search.ts";
 import type { WardIndex } from "./wards.ts";
 
 export type Deps = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup }>;
@@ -226,14 +226,13 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
         return format === "html" ? redirect("/", 302) : fail("Give a postcode, a postcode area, a ward or a local authority in q.", { status: "invalid", ...provenance }, 400);
       }
       if (query.length > MAX_QUERY) return fail(`Searches are limited to ${MAX_QUERY} characters.`, { status: "invalid", ...provenance }, 400);
-      const result = searchPlaces(geo, query);
+      const result = searchPlaces(geo, query, levelShown(url.searchParams.get("show")));
       const only = onlyMatch(result);
       if (only !== undefined) return redirect(only.path, 302);
       const body = {
         status: result.total === 0 ? "notFound" : "found",
         query,
-        substring: result.substring,
-        groups: result.groups.map((g) => ({ level: g.level, label: g.label, total: g.total, items: g.items.map((i) => ({ level: i.level, code: i.code, name: i.name, path: i.path, url: urlFor(url.origin, i), ...(i.context === undefined ? {} : { context: i.context }) })) })),
+        groups: result.groups.map((g) => ({ level: g.level, label: g.label, total: g.total, shown: g.shown, ...(g.showAllPath === undefined ? {} : { showAllPath: g.showAllPath }), items: g.items.map((i) => ({ level: i.level, code: i.code, name: i.name, path: i.path, url: urlFor(url.origin, i), ...(i.context === undefined ? {} : { context: i.context }) })) })),
         ...provenance,
       };
       if (format !== "html") return json(body, result.total === 0 ? 404 : 200);

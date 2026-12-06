@@ -205,13 +205,12 @@ export function createServer({ wards: index, postcodes, rasterise, baseUrl = BAS
     "find_place",
     {
       title: "Find a place",
-      description: "Search every level at once: a postcode, a postcode sector, district or area (E9 5, BN1, BN), a ward, a local authority, a region or a nation, by name (English or Welsh) or code. Returns every match grouped by level, each with a page URL. Names match at the start of a word.",
+      description: "Search every level at once: a postcode, a postcode sector, district or area (E9 5, BN1, BN), a ward, a local authority, a region or a nation, by name (English or Welsh) or code. Returns every match grouped by level, each with a page URL. Names match exactly, at the start of a word, or inside a word (listed last). Places inside another match are not listed separately.",
       inputSchema: { query: z.string().min(1).max(100).describe("e.g. 'BN', 'E9 5', 'Cardiff', 'Hackney Wick' or a GSS code") },
       outputSchema: {
         status: z.enum(["found", "notFound"]),
         query: z.string(),
-        substring: z.boolean().describe("True when no name starts with the query, so the matches merely contain it"),
-        groups: z.array(z.object({ level: z.string(), label: z.string(), total: z.number(), items: z.array(PlaceShape).describe("At most 25; total is the full count") })),
+        groups: z.array(z.object({ level: z.string(), label: z.string(), total: z.number(), shown: z.number(), showAllPath: z.string().optional().describe("Page that lists every item of the group, when shown is less than total"), items: z.array(PlaceShape).describe("At most 25; total is the full count") })),
         vintage: z.object({ wards: z.string(), postcodes: z.string() }),
         attribution: z.array(z.string()),
       },
@@ -220,14 +219,14 @@ export function createServer({ wards: index, postcodes, rasterise, baseUrl = BAS
     async ({ query }) => {
       const result = searchPlaces(geo, query);
       const groups = result.groups.map((g) => ({
-        level: g.level, label: g.label, total: g.total,
+        level: g.level, label: g.label, total: g.total, shown: g.shown, ...(g.showAllPath === undefined ? {} : { showAllPath: g.showAllPath }),
         items: g.items.map((i) => ({ level: i.level, code: i.code, name: i.name, path: i.path, url: urlFor(baseUrl, i), ...(i.context === undefined ? {} : { context: i.context }) })),
       }));
       const provenance = postcodeProvenance(index, postcodes);
       const text = result.total === 0
         ? `Nothing matches "${query}". Try a postcode, a postcode area like BN, a ward or a local authority in England or Wales.`
-        : [`${result.total} matches for "${query}"${result.substring ? " (no name starts with it, so these contain it)" : ""}:`, ...groups.map((g) => `${g.label}${g.total > g.items.length ? `, first ${g.items.length} of ${g.total}` : ""}:\n${g.items.slice(0, 5).map((i) => `- ${i.name} ${i.url}`).join("\n")}`)].join("\n");
-      return { content: [{ type: "text", text }], structuredContent: { status: result.total === 0 ? "notFound" : "found", query, substring: result.substring, groups, ...provenance } };
+        : [`${result.total} matches for "${query}":`, ...groups.map((g) => `${g.label}${g.total > g.shown ? `, first ${g.shown} of ${g.total}` : ""}:\n${g.items.slice(0, 5).map((i) => `- ${i.name} ${i.url}`).join("\n")}`)].join("\n");
+      return { content: [{ type: "text", text }], structuredContent: { status: result.total === 0 ? "notFound" : "found", query, groups, ...provenance } };
     },
   );
 

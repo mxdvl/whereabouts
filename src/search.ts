@@ -3,29 +3,40 @@
  *
  * A query with a digit is postcode-shaped (`E9`, `BN1`, `e95`, `E9 5`): it matches the postcode
  * units, sectors, districts and areas that exist, exactly and as a prefix, and GSS codes.
- * A letters-only query (`BN`, `Hackney`) matches names at the start of a word (wards, authorities,
- * regions, nations) and, for one or two letters, postcode areas and what is under an exact area.
- * Every match at every level is returned: nothing is hidden because another level matched.
- * Only when nothing starts with the query does a substring match run, and the result says so.
+ * A letters-only query (`BN`, `Hackney`) matches names (wards, authorities,
+ * regions, nations) and, for one or two letters, postcode areas.
+ * Names match in three tiers, all listed: exact, start of a word, inside a word (weakest, last).
+ * A result that is a descendant of another result (same hierarchy: area > district > sector >
+ * postcode, nation > region > authority > ward) is hidden: following the shown one reaches it.
  */
 import { normalise } from "./wards.ts";
-import { pathFor, authorities, postalCodes, placeAt, nations, regions, type Geography, type Level, type Place } from "./places.ts";
+import { ancestors, pathFor, PLURAL_OF, authorities, postalCodes, placeAt, nations, regions, type Geography, type Level, type Place } from "./places.ts";
 
 export const GROUP_LIMIT = 25;
+/** The most one `show=` group lists. */
+export const SHOW_LIMIT = 1000;
 
 /** How a match relates to the query: the exact thing, something that starts with it, or something that merely contains it. */
 export type Rank = "exact" | "prefix" | "substring";
 const RANK = { exact: 0, prefix: 1, substring: 2 } as const;
 
 export type Item = Place & Readonly<{ rank: Rank; context?: string }>;
-export type Group = Readonly<{ level: Level; label: string; total: number; items: readonly Item[] }>;
+export type Group = Readonly<{
+  level: Level;
+  label: string;
+  /** Matches in this group after collapsing descendants. */
+  total: number;
+  /** How many are listed in `items`. */
+  shown: number;
+  /** Where every item of a capped group is listed; absent when all are shown (or the hard cap is reached). */
+  showAllPath?: string;
+  items: readonly Item[];
+}>;
 export type SearchResult = Readonly<{
   query: string;
   groups: readonly Group[];
   /** Total matches over all groups (not only the ones listed). */
   total: number;
-  /** True when no name starts with the query, so these places merely contain it. */
-  substring: boolean;
 }>;
 
 export const GROUP_LABEL: Readonly<Record<Level, string>> = {
@@ -136,54 +147,59 @@ function postalMatching(geo: Geography, input: string): readonly Item[] {
   return found;
 }
 
-/** One or two letters: the areas that start with them, and everything under an area they name exactly. */
+/** One or two letters: the postcode areas that start with them. */
 function areasMatching(geo: Geography, letters: string): readonly Item[] {
-  const found: Item[] = [];
-  for (const area of geo.postcodes.areas) {
-    if (!area.startsWith(letters)) continue;
-    const { districts, sectors } = postalCodes(geo, area);
-    const n = [...districts.values()].reduce((a, b) => a + b, 0);
-    found.push(mk("area", area, area, area === letters ? "exact" : "prefix", postcodesOf(n)));
-    if (area !== letters) continue;
-    for (const [code, count] of districts) found.push(mk("district", code, code, "prefix", postcodesOf(count)));
-    for (const [code, count] of sectors) found.push(mk("sector", code, code, "prefix", postcodesOf(count)));
-  }
-  return found;
+  return geo.postcodes.areas
+    .filter((area) => area.startsWith(letters))
+    .map((area) => {
+      const n = [...postalCodes(geo, area).districts.values()].reduce((a, b) => a + b, 0);
+      return mk("area", area, area, area === letters ? "exact" : "prefix", postcodesOf(n));
+    });
 }
 
 const natural = (a: Item, b: Item) => a.code.localeCompare(b.code, "en", { numeric: true });
+const sameName = (a: Item, b: Item) => a.name.localeCompare(b.name, "en") || natural(a, b);
 
-function grouped(items: readonly Item[]): readonly Group[] {
+const key = (p: Pick<Place, "level" | "code">) => `${p.level}:${p.code}`;
+
+/** Drop every item with an ancestor among the items: the ancestor leads to it. Never crosses hierarchies, never drops siblings. */
+function collapsed(geo: Geography, items: readonly Item[]): readonly Item[] {
+  const present = new Set(items.map(key));
+  return items.filter((item) => !ancestors(geo, item).some((a) => present.has(key(a))));
+}
+
+function grouped(query: string, items: readonly Item[], show: Level | undefined): readonly Group[] {
   const groups = TIE_ORDER.map((level) => {
-    const own = items.filter((i) => i.level === level).toSorted((a, b) => RANK[a.rank] - RANK[b.rank] || (level === "ward" ? a.name.localeCompare(b.name, "en") || natural(a, b) : natural(a, b)));
-    return { level, label: GROUP_LABEL[level], total: own.length, items: own.slice(0, GROUP_LIMIT), best: own[0] === undefined ? 3 : RANK[own[0].rank] };
+    const own = items.filter((i) => i.level === level).toSorted((a, b) => RANK[a.rank] - RANK[b.rank] || (level === "ward" ? sameName(a, b) : natural(a, b)));
+    const limit = level === show ? SHOW_LIMIT : GROUP_LIMIT;
+    const listed = own.slice(0, limit);
+    const showAllPath = listed.length < own.length && level !== show ? `/search?q=${encodeURIComponent(query)}&show=${PLURAL_OF[level]}` : undefined;
+    return { level, label: GROUP_LABEL[level], total: own.length, shown: listed.length, ...(showAllPath === undefined ? {} : { showAllPath }), items: listed, best: own[0] === undefined ? 3 : RANK[own[0].rank] };
   });
   return groups
     .filter((g) => g.total > 0)
     .toSorted((a, b) => a.best - b.best || TIE_ORDER.indexOf(a.level) - TIE_ORDER.indexOf(b.level))
-    .map(({ level, label, total, items }) => ({ level, label, total, items }));
+    .map((g) => ({ level: g.level, label: g.label, total: g.total, shown: g.shown, ...(g.showAllPath === undefined ? {} : { showAllPath: g.showAllPath }), items: g.items }));
 }
 
-/** Every place that matches, at every level. */
-export function searchPlaces(geo: Geography, input: string): SearchResult {
+/** Every place that matches, minus descendants of other matches. `show` lists one group in full (up to {@link SHOW_LIMIT}). */
+export function searchPlaces(geo: Geography, input: string, show?: Level): SearchResult {
   const query = input.trim();
   const upper = query.toUpperCase();
   let items: Item[];
-  let substring = false;
   if (/[0-9]/.test(query)) {
     items = [...(GSS.test(upper) ? [] : postalMatching(geo, query)), ...codesMatching(geo, upper)];
   } else {
     const q = normalise(query);
     const letters = /^[A-Za-z]{1,2}$/.test(query) ? upper : undefined;
-    const names = q === "" ? [] : byName(geo, q);
-    const starts = names.filter((i) => i.rank !== "substring");
-    const codes = letters === undefined ? [] : areasMatching(geo, letters);
-    substring = starts.length === 0 && codes.length === 0 && names.length > 0;
-    items = [...codes, ...(substring ? names : starts)];
+    items = [...(letters === undefined ? [] : areasMatching(geo, letters)), ...(q === "" ? [] : byName(geo, q))];
   }
-  const groups = grouped(items);
-  return { query, groups, total: groups.reduce((n, g) => n + g.total, 0), substring };
+  const groups = grouped(query, collapsed(geo, items), show);
+  return { query, groups, total: groups.reduce((n, g) => n + g.total, 0) };
 }
 
 /** The one place a search points at, when it matches exactly one. */
 export const onlyMatch = (result: SearchResult): Item | undefined => (result.total === 1 ? result.groups[0]!.items[0] : undefined);
+
+/** The level a `show=` value names (`wards`), if any. */
+export const levelShown = (plural: string | null): Level | undefined => (Object.entries(PLURAL_OF) as [Level, string][]).find(([, p]) => p === plural)?.[0];

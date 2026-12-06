@@ -133,7 +133,7 @@ export function landingPage(origin: string, provenance: Provenance): Html {
 <h2>Browse</h2>
 <p>Start from the <a href="/nations">nations</a> (England, Wales) or the <a href="/areas">postcode areas</a>. Every page names the places it sits in, the places it holds and its neighbours, each a link.</p>
 <h2>Search</h2>
-<p>Search for a postcode, a postcode area like BN, a ward or a local authority. Every place that matches is listed, whatever its level; a query with exactly one match goes straight to it.</p>
+<p>Search for a postcode, a postcode area like BN, a ward or a local authority. Every place that matches is listed, whatever its level, except places inside another match; a query with one match left goes straight to it.</p>
 <h2>Try it</h2>
 <ol>${EXAMPLES.map((e) => html`<li><a href="${e.path}">${e.label}</a>: ${e.note}</li>`)}</ol>
 <p>Every page also answers scripts. Ask for JSON with an <code>Accept</code> header:</p>
@@ -185,16 +185,19 @@ ${nav?.sections}`,
 
 /** Results grouped by level, each group a numbered list; the headings carry no count (the numbering is the count). */
 export function searchPage(result: SearchResult, provenance: Provenance): Html {
-  const { query, groups, substring, total } = result;
-  const list = (g: SearchResult["groups"][number]) => html`<h2>${g.label}</h2>
-${g.total > g.items.length ? html`<p>Showing the first ${g.items.length.toLocaleString("en-GB")} of ${g.total.toLocaleString("en-GB")}. Narrow your search.</p>` : ""}
+  const { query, groups, total } = result;
+  const n = (x: number) => x.toLocaleString("en-GB");
+  const list = (g: SearchResult["groups"][number]) => {
+    const noun = g.label.toLowerCase();
+    return html`<h2>${g.label}</h2>
+${g.total > g.shown ? html`<p>Showing the first ${n(g.shown)} of ${n(g.total)} ${noun}.${g.showAllPath === undefined ? "" : html` <a href="${g.showAllPath}">Show all ${n(g.total)} ${noun}</a>`}</p>` : ""}
 <ol>${g.items.map((i) => html`<li><a href="${i.path}">${i.name}</a>${i.context === undefined ? "" : html` <span class="muted">— ${i.context}</span>`}</li>`)}</ol>`;
+  };
   const body =
     total === 0
       ? html`<h1>No match for “${query}”</h1>
 <p>Check the spelling. Try a postcode, a postcode area like BN, a ward or a local authority in England or Wales.</p>`
       : html`<h1>Results for “${query}”</h1>
-${substring ? html`<p>No place name starts with “${query}”, so these contain it.</p>` : ""}
 ${groups.map(list)}`;
   return layout(`Search: ${query} · whereabouts`, `Search results for ${query}.`, body, provenance);
 }
