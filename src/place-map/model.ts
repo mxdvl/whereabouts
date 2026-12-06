@@ -1,31 +1,35 @@
 /**
- * What every alternative place map draws, built once from the geography: the numbered list the
- * page shows (`items`), the real boundaries underneath (`ground`), every postcode (`points`) and
+ * What the place map draws, built once from the geography: the list the page shows (`items`, each
+ * with its marker label), the real boundaries underneath (`ground`), every postcode (`points`) and
  * the faint surroundings. Pure: no I/O, so it runs on Workers like the rest.
  *
- * The alternatives are proposals (GitHub issue 37, pull request 38); none is the default.
+ * See GitHub issue 37 and pull request 38, and `identity.ts` for what a marker says.
  */
 import { toBng } from "../bng.ts";
+import { polygons } from "../render.ts";
 import { WardCode } from "../codes.ts";
-import { countByWard } from "../place-maps.ts";
-import { authorities as allAuthorities, linksFor, nations as allNations, pathFor, postcodesIn, regions as allRegions, type Geography, type Link, type Place } from "../places.ts";
+import { countByWard } from "./counts.ts";
+import { areas as allAreas, authorities as allAuthorities, linksFor, nations as allNations, pathFor, postcodesIn, regions as allRegions, type Geography, type Link, type Place } from "../places.ts";
 import { postcodeProvenance } from "../queries.ts";
 import type { Bounds } from "../wards.ts";
+import { isIdentity, markedKey, markerLabel } from "./identity.ts";
 
 export type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 export type Area = Readonly<{ name: string; outline: Outline }>;
 
-/** One entry of the numbered list on the page, in page order. Its number on the map is its index plus one. */
+/** One entry of the list on the page, in page order. */
 export type Item = Readonly<{
   name: string;
   href: string;
+  /** What its marker says: its code suffix, or its place in the list, counted from 1. The page's list prints the same. */
+  label: string;
   /** What the page prints after the name: postcodes in a sector, wards in an authority. */
   count?: number;
   /** Where its postcodes are centred (a postcode near their median), when it is made of postcodes. */
   position?: readonly [number, number];
 }>;
 
-/** A real boundary under the map; a link when it has an `href`. `item` is its index in `items` when the list is of these. */
+/** A real boundary under the map; a link when its `href` is not empty. `item` is its index in `items` when the list is of these. */
 export type Ground = Area & Readonly<{ href: string; count?: number; item?: number }>;
 
 /** A postcode: where it is and which list item it belongs to. `name` makes it a link when there are few. */
@@ -42,6 +46,10 @@ export type AltInput = Readonly<{
   attribution: readonly string[];
   /** What the list items are, plural (`sectors`). */
   itemUnit: string;
+  /** Do the markers say each place's code (areas, districts, sectors) rather than its position? */
+  identity: boolean;
+  /** What comes before the part of the code a marker shows (`BN` for the districts of BN); empty when it is the whole code or a position. */
+  codePrefix: string;
   items: readonly Item[];
   /** What is counted on `ground` and `items`, plural (`postcodes`), when anything is. */
   unit: string | undefined;
@@ -68,21 +76,12 @@ export function names(list: readonly string[], most = 3): string {
   return `${list.slice(0, most).join(", ")}, and ${list.length - most} more`;
 }
 
-/** The list the page numbers for a level, and the unit of its items. */
+/** The list the page marks for a level, and the unit of its items. */
 function listOf(geo: Geography, target: Place): Readonly<{ links: readonly Link[]; unit: string }> {
   const { contains } = linksFor(geo, target).links;
-  const pick = ((): readonly [readonly Link[] | undefined, string] => {
-    switch (target.level) {
-      case "nation": return contains.regions === undefined ? [contains.authorities, "local authorities"] : [contains.regions, "regions"];
-      case "region": return [contains.authorities, "local authorities"];
-      case "authority": return [contains.wards, "wards"];
-      case "area": return [contains.districts, "districts"];
-      case "district": return [contains.sectors, "sectors"];
-      case "sector": return [contains.wards, "wards"];
-      default: return [undefined, ""];
-    }
-  })();
-  return { links: pick[0] ?? [], unit: pick[1] };
+  const key = markedKey(target.level, contains);
+  const unit = key === undefined ? "" : key === "authorities" ? "local authorities" : key;
+  return { links: key === undefined ? [] : (contains[key] ?? []), unit };
 }
 
 /** The postcode nearest the median of the group: a tidy centre that is always on a postcode. */
@@ -110,7 +109,8 @@ export function altInputFor(geo: Geography, target: Place): AltInput | undefined
   const nationNames = new Map(allNations(geo).map((p) => [p.code, p.name]));
   const wardVintage = `Ward boundaries ${wards.vintage.toString()}`;
   const shapeLevel = target.level === "nation" ? (links[0]?.level === "region" ? "region" : "authority") : "authority";
-  const base = { level: target.level, attribution, itemUnit, place: target, title: target.level === "nation" || target.level === "region" || target.level === "authority" ? target.name : `${LEVEL_NAME[target.level]} ${target.code}` } as const;
+  const identity = links[0] !== undefined && isIdentity(links[0].level);
+  const base = { level: target.level, attribution, itemUnit, identity, codePrefix: identity && links[0]!.level !== "area" ? target.code : "", place: target, title: target.level === "nation" || target.level === "region" || target.level === "authority" ? target.name : `${LEVEL_NAME[target.level]} ${target.code}` } as const;
   const words = (n: number, w: string, many?: string) => plural(n, w, many);
 
   if (target.level === "nation" || target.level === "region" || target.level === "authority") {
@@ -123,7 +123,7 @@ export function altInputFor(geo: Geography, target: Place): AltInput | undefined
       const shape = outlines?.get(level === "nation" ? shapeLevel : "authority", link.code);
       return shape === undefined ? [] : [{ name: link.name, outline: shape.outline, href: link.path, item }];
     });
-    const items = links.map((l): Item => ({ name: l.name, href: l.path, ...(l.count === undefined ? {} : { count: l.count }) }));
+    const items = links.map((l, i): Item => ({ name: l.name, href: l.path, label: markerLabel(l, i + 1), ...(l.count === undefined ? {} : { count: l.count }) }));
     const shown = new Set(links.map((l) => l.code));
     const surroundings = (visible: Bounds): readonly Area[] => {
       if (level === "authority") return outlines === undefined ? [] : outlines.intersecting("authority", visible).filter((s) => s.code !== target.code).map((s) => ({ name: authorityNames.get(s.code) ?? s.code, outline: s.outline }));
@@ -157,8 +157,9 @@ export function altInputFor(geo: Geography, target: Place): AltInput | undefined
   const bySectorItem = new Map<number, Point[]>();
   for (const p of points) (bySectorItem.get(p.item) ?? bySectorItem.set(p.item, []).get(p.item)!).push(p);
   const items = links.map((l, i): Item => {
+    const label = markerLabel(l, i + 1);
     const position = centre(bySectorItem.get(i) ?? []);
-    return { name: l.name, href: l.path, ...(l.count === undefined ? {} : { count: l.count }), ...(position === undefined ? {} : { position }) };
+    return { name: l.name, href: l.path, label, ...(l.count === undefined ? {} : { count: l.count }), ...(position === undefined ? {} : { position }) };
   });
 
   let ground: Ground[];
@@ -195,5 +196,51 @@ export function altInputFor(geo: Geography, target: Place): AltInput | undefined
     vintage: target.level === "area" ? `Authority boundaries ${outlines?.vintage ?? ""}` : `Ward boundaries ${wards.vintage.toString()}`,
     name: `Map of the postcodes of ${what} ${target.code}, each place a link to its page`,
     description: `${plural(total, "postcode")} in ${plural(ground.length, target.level === "area" ? "local authority" : "ward", target.level === "area" ? "local authorities" : "wards")}. A ${what} has no official boundary, so none is drawn. ${items.length} ${itemUnit}, numbered as in the list under the map.`,
+  };
+}
+
+/** The index maps: the two nations (marked by position), or every postcode area (marked by its code, at the middle of its wards' postcodes). */
+export function indexInputFor(geo: Geography, kind: "nations" | "areas"): AltInput | undefined {
+  const { wards, postcodes, outlines } = geo;
+  if (outlines === undefined) return undefined;
+  const { attribution } = postcodeProvenance(wards, postcodes);
+  const nationPlaces = allNations(geo);
+  const ground: Ground[] = outlines.all("nation").flatMap((shape): Ground[] => {
+    const place = nationPlaces.find((p) => p.code === shape.code);
+    return place === undefined ? [] : [{ name: place.name, outline: shape.outline, href: kind === "nations" ? place.path : "", ...(kind === "nations" ? { item: nationPlaces.indexOf(place) } : {}) }];
+  });
+  const common = { level: "nation", attribution, place: nationPlaces[0]!, ground, points: [], unit: undefined, itemCountUnit: undefined, surroundings: () => [], codePrefix: "" } as const;
+  if (kind === "nations") {
+    return {
+      ...common, title: "England and Wales", context: `${plural(nationPlaces.length, "nation")}`, vintage: `Boundaries ${outlines.vintage}`, itemUnit: "nations", identity: false,
+      items: nationPlaces.map((p, i): Item => ({ name: p.name, href: p.path, label: markerLabel(p, i + 1) })),
+      name: "Map of England and Wales, each nation a link to its page",
+      description: `${nationPlaces.length} nations, numbered on the map as in the list under it.`,
+    };
+  }
+  const places = allAreas(geo);
+  const middle = (values: readonly number[]) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]!;
+  const at = new Map<string, { es: number[]; ns: number[] }>();
+  for (const ward of wards.wards) {
+    const areaCounts = postcodes.wardAreas(ward.code);
+    if (areaCounts.size === 0) continue;
+    const ring = polygons(wards.outline(ward.code).geometry)[0]?.[0];
+    if (ring === undefined) continue;
+    let e = 0, nn = 0;
+    for (const [x, y] of ring) { e += x!; nn += y!; }
+    for (const [area, count] of areaCounts) {
+      const sums = at.get(area) ?? at.set(area, { es: [], ns: [] }).get(area)!;
+      // A ward counts once per ten postcodes it gives the area, at least once: a weighted median without a sort of millions.
+      for (let i = 0; i < Math.max(1, Math.round(count / 10)); i++) { sums.es.push(e / ring.length); sums.ns.push(nn / ring.length); }
+    }
+  }
+  return {
+    ...common, title: "Postcode areas", context: `${plural(places.length, "postcode area")} in England and Wales`, vintage: `Boundaries ${outlines.vintage}`, itemUnit: "postcode areas", identity: true,
+    items: places.map((p, i): Item => {
+      const sums = at.get(p.code);
+      return { name: p.name, href: p.path, label: markerLabel(p, i + 1), ...(sums === undefined ? {} : { position: [middle(sums.es), middle(sums.ns)] as const }) };
+    }),
+    name: "Map of the postcode areas of England and Wales, each marker a link to its page",
+    description: `${places.length} postcode areas, each marked by its code at the middle of its postcodes. An area has no official boundary, so none is drawn.`,
   };
 }
