@@ -112,7 +112,6 @@ test("a marker is a link to its place named for assistive technology, circle or 
 test("the page's list and the map carry the same marker for every place", async () => {
   const cases: readonly (readonly [string, Level, string])[] = [
     ["/areas/BN", "area", "BN"], ["/areas/EC", "area", "EC"], ["/areas/E", "area", "E"], ["/districts/BN1", "district", "BN1"], ["/districts/EC1A", "district", "EC1A"],
-    ["/authorities/E06000043", "authority", "E06000043"], ["/regions/E12000008", "region", "E12000008"], ["/nations/E92000001", "nation", "E92000001"], ["/nations/W92000004", "nation", "W92000004"], ["/sectors/BN1-1", "sector", "BN1 1"],
   ];
   for (const [path, level, code] of cases) {
     const body = await get(path);
@@ -124,7 +123,7 @@ test("the page's list and the map carry the same marker for every place", async 
     // The list is still an ordered list, and only the list the map marks has markers.
     ok(/<ol class="marked">/.test(body));
   }
-  for (const index of ["/areas", "/nations"]) {
+  for (const index of ["/areas"]) {
     const body = await get(index);
     const onPage = new Map([...body.matchAll(/<li><span class="mk" aria-hidden="true">([^<]*)<\/span> <a href="([^"]*)"/g)].map((m) => [m[2]!, m[1]!]));
     const onMap = new Map(markers(indexMap(geo, index === "/areas" ? "areas" : "nations", { embedded: true })!.svg).map((m) => [m.href, m.text]));
@@ -134,7 +133,7 @@ test("the page's list and the map carry the same marker for every place", async 
 });
 
 test("no two markers overlap, even in the crowded cases, and every moved one has a leader to its true position", () => {
-  for (const [level, code] of [["area", "BN"], ["area", "E"], ["area", "EC"], ["area", "SW"], ["area", "B"], ["district", "BN1"], ["district", "E1"], ["region", "E12000008"], ["authority", "E06000065"], ["sector", "BN1 1"]] as const) {
+  for (const [level, code] of [["area", "BN"], ["area", "E"], ["area", "EC"], ["area", "SW"], ["area", "B"], ["district", "BN1"], ["district", "E1"]] as const) {
     for (const embedded of [true, false]) {
       const svg = placeMapFor(geo, at(level, code), { embedded })!.svg;
       const all = markers(svg);
@@ -161,16 +160,12 @@ test("placing markers is deterministic, keeps an unobstructed marker at its true
   ok(rest.every((m) => m.moved && Math.hypot(m.x - m.ax, m.y - m.ay) < 90));
 });
 
-test("the key is one sentence when markers carry codes, and a numbered list only in a standalone map of positions", () => {
+test("the key is one sentence when markers carry codes", () => {
   const embedded = placeMapFor(geo, at("area", "BN"), { embedded: true })!.svg, standalone = placeMapFor(geo, at("area", "BN"))!.svg;
   ok(embedded.includes("Markers show the part of the code after BN"));
   ok(standalone.includes("Markers show the part of the code after BN"));
   ok(placeMapFor(geo, at("district", "BN1"))!.svg.includes("Markers show the part of the code after BN1"));
   ok(!/<text class="k"[^>]*>BN\d+</.test(standalone), "no numbered key block for codes");
-  const region = at("region", "E12000008");
-  const sRegion = placeMapFor(geo, region)!.svg, eRegion = placeMapFor(geo, region, { embedded: true })!.svg;
-  ok(/<text class="k"[^>]*>Adur/.test(sRegion) && sRegion.includes("Numbers match the list of local authorities"), "a standalone map of positions carries its key");
-  ok(!/<text class="k"[^>]*>Adur/.test(eRegion) && eRegion.includes("Numbers match the list of local authorities"), "in a page the list is the key");
 });
 
 test("the view keeps the central 97% of postcodes and says how many fall outside", () => {
@@ -195,4 +190,31 @@ test("light and dark differ only in the stylesheet, and any scheme is the same b
   equal(light.replace(/<style>.*?<\/style>/s, ""), dark.replace(/<style>.*?<\/style>/s, ""));
   equal(renderPlaceMap(input), renderPlaceMap(input));
   ok(renderPlaceMap(input).includes("prefers-color-scheme: dark") && !dark.includes("prefers-color-scheme"));
+});
+
+/** The names printed on a map. */
+const names = (svg: string) => [...svg.matchAll(/<text class="t"[^>]*>(.*?)<\/text>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+
+test("wards, authorities, regions and nations are named on their maps, not numbered, and the names are not marked", () => {
+  for (const [level, code, some] of [["region", "E12000008", "Brighton and Hove"], ["authority", "E06000043", ""], ["nation", "W92000004", ""], ["sector", "BN1 1", ""]] as const) {
+    const svg = placeMapFor(geo, at(level, code), { embedded: true })!.svg;
+    const printed = names(svg);
+    ok(printed.length >= 2, `${code}: names`);
+    ok(!svg.includes('class="mk"'), `${code}: no markers`);
+    if (some !== "") ok(printed.some((x) => x.includes(some.split(" ")[0]!)), `${code}: ${some}`);
+    ok(new Set(printed).size === printed.length, `${code}: each name once`);
+  }
+  ok(names(indexMap(geo, "nations", { embedded: true })!.svg).join(",") === "England,Wales");
+});
+
+test("names never overlap each other, stay on the canvas and are the same on every run", () => {
+  for (const [level, code] of [["authority", "E06000043"], ["authority", "E09000012"], ["region", "E12000008"], ["sector", "BN1 1"]] as const) {
+    const a = placeMapFor(geo, at(level, code), { embedded: true })!.svg;
+    equal(placeMapFor(geo, at(level, code), { embedded: true })!.svg, a);
+    const boxes = [...a.matchAll(/<text class="t" x="([\d.]+)" y="([\d.]+)"[^>]*>(.*?)<\/text>/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), lines: m[3]!.split("<tspan").length - 1, w: Math.max(...[...m[3]!.matchAll(/>([^<]+)</g)].map((t) => t[1]!.length)) * 13 * 0.5 }));
+    for (const [i, b] of boxes.entries()) {
+      ok(b.x - b.w / 2 >= 20 && b.x + b.w / 2 <= 780, `${code}: on the canvas`);
+      for (const c of boxes.slice(i + 1)) ok(Math.abs(b.x - c.x) * 2 >= (b.w + c.w) * 0.8 || Math.abs(b.y - c.y) >= 12, `${code}: names overlap`);
+    }
+  }
 });

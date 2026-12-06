@@ -2,7 +2,7 @@
 import { html, type Html } from "./html.ts";
 import { layout, type Provenance } from "./pages.ts";
 import { placeMap } from "./place-maps.ts";
-import { markedKey, markerLabel } from "./place-map/identity.ts";
+import { isIdentity, markedKey, markerLabel } from "./place-map/identity.ts";
 import { LEVELS, linksFor, type Geography, type Link, type Place, type Plural } from "./places.ts";
 
 const LABEL = {
@@ -84,7 +84,9 @@ export function details(geo: Geography, target: Place, { first = [], rows = [], 
 /** What the place contains and what is next to it, each under a heading that says what it is. */
 export function sections(geo: Geography, target: Place): Html {
   const { links, postcodesTotal } = linksFor(geo, target);
-  const marked = markedKey(target.level, links.contains);
+  const key = markedKey(target.level, links.contains);
+  // Only codes are shown as markers; wards, authorities, regions and nations are named on their map, so their list is plain.
+  const marked = key !== undefined && (links.contains[key] ?? []).some((l) => isIdentity(l.level)) ? key : undefined;
   const contains = (Object.keys(CONTAINS_HEADING) as Plural[]).flatMap((key) => {
     const list = links.contains[key];
     if (list === undefined) return [];
@@ -119,12 +121,13 @@ ${sections(geo, target)}`,
 /** `/areas` and `/nations`: the entry points to each hierarchy. */
 export function indexPage(title: string, places: readonly Place[], provenance: Provenance, map?: Html): Html {
   // The index map marks every place: areas by their code, nations by position.
+  const marked = map !== undefined && places.some((p) => isIdentity(p.level));
   return layout(
     `${title} · whereabouts`,
     `${title} in England and Wales.`,
     html`<h1>${title}</h1>
 ${map}
-<ol${map === undefined ? "" : html` class="marked"`}>${places.map((p, i) => html`<li>${map === undefined ? "" : html`<span class="mk" aria-hidden="true">${markerLabel(p, i + 1)}</span> `}<a href="${p.path}">${p.name}</a></li>`)}</ol>`,
+<ol${marked ? html` class="marked"` : ""}>${places.map((p, i) => html`<li>${!marked ? "" : html`<span class="mk" aria-hidden="true">${markerLabel(p, i + 1)}</span> `}<a href="${p.path}">${p.name}</a></li>`)}</ol>`,
     provenance,
   );
 }

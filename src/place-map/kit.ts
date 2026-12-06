@@ -46,7 +46,7 @@ function rules(scheme: "light" | "dark"): string {
   const c = COLOURS[scheme];
   return [
     [".bg", `fill:${c.bg}`], [".k", `fill:${c.ink}`], [".m", `fill:${c.muted}`], [".nt", `fill:${c.bg}`],
-    [".ln", `stroke:${c.line}`], [".ink", `stroke:${c.ink}`], [".rule", `stroke:${c.ink}`], [".mk", `fill:${c.ink};stroke:${c.bg}`],
+    [".ln", `stroke:${c.line}`], [".ink", `stroke:${c.ink}`], [".rule", `stroke:${c.ink}`], [".mk", `fill:${c.ink};stroke:${c.bg}`], [".t", `fill:${c.ink};stroke:${c.bg}`],
     [".gd", `fill:${c.ground};stroke:${c.bg}`], [".cx", `stroke:${c.line}`], [".sg", `stroke:${c.line}`],
   ].map(([selector, declaration]) => `${selector}{${declaration}}`).join("");
 }

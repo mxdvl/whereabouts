@@ -80,13 +80,11 @@ test("a district's marker is its code without the area, a sector's its last digi
   }
 });
 
-test("wards, authorities, regions and nations are marked by their position in the list", async () => {
+test("wards, authorities, regions and nations are plain lists: their names are on the map", async () => {
   const withMaps = { ...deps, outlines: loadOutlines() };
   const get = async (path: string) => (await handle(new Request(`https://example.test${path}`, { headers: { accept: "text/html" } }), withMaps)).text();
   for (const path of ["/authorities/E09000012", "/regions/E12000008", "/nations/E92000001", "/sectors/E9-5", "/nations"]) {
-    const items = markerItems(main(await get(path)));
-    ok(items.length >= 2, path);
-    items.forEach(({ marker }, i) => equal(marker, String(i + 1), `${path}: item ${i + 1}`));
+    equal(markerItems(main(await get(path))).length, 0, path);
   }
 });
 
