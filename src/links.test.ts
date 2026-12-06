@@ -108,7 +108,7 @@ test("crawl from /: every link resolves, pages have breadcrumbs, HTML and JSON a
     for (const l of links) if (!exists(l)) unfetched.add(l);
   }
 
-  equal([...unfetched].length, 0, `links to nothing: ${[...unfetched].slice(0, 5)}`);
+  equal(unfetched.size, 0, `links to nothing: ${[...unfetched].slice(0, 5)}`);
   const kinds = new Set([...seen.keys()].map(kind));
   for (const wanted of ["home", "nations index", "areas index", "nations", "regions", "authorities", "wards", "areas", "districts", "sectors", "postcodes"]) {
     ok(kinds.has(wanted), `crawl reached a ${wanted} page`);

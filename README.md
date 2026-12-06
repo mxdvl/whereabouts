@@ -24,6 +24,7 @@ Needs **Node.js 26 or newer** (it uses `Temporal`). Add it to your MCP client:
 | --- | --- |
 | `find_postcode` | Where is this postcode? Ward, local authority, sector, location, links to findthatpostcode and OpenStreetMap, and a map with the postcode marked. |
 | `find_ward` | Look up wards by name (English or Welsh) or code, optionally narrowed by `authority`. |
+| `postcode_area` | A postcode area (`E`), district (`E9`) or sector (`E9 5`) in any case or spacing: counts, wards, local authorities, and page URLs for its parent and children. |
 | `neighbouring_wards` | The wards that border a ward, with a PNG map. `svg: true` also returns the SVG. |
 
 Ward names are not unique (there are 12 called "Abbey"). An ambiguous name returns the candidates;
@@ -44,8 +45,12 @@ The deployed Worker also serves people. One rule everywhere: a URL returns HTML 
 | `/` | What this is, a search box, how to connect an MCP client (plain text for non-browsers) |
 | `/postcodes/E15-2GW` | Ward, map, location, links. `E152GW`, `e15 2gw` redirect (308) here |
 | `/wards/E05009374` | Ward details, map, neighbouring wards |
+| `/nations`, `/nations/E92000001` | Entry to the administrative hierarchy: nation, then `/regions/E12000007` (England only), then `/authorities/E09000012`, then wards. Wales has authorities directly under it |
+| `/areas`, `/areas/E`, `/districts/E9`, `/sectors/E9-5` | The postal hierarchy: area, district, sector, postcode. Codes are upper case; the space in a sector is `-`; other spellings redirect (308) |
 | `/search?q=` | A postcode or ward name: redirects to the page, or lists candidates |
 | `/mcp` | The MCP endpoint (streamable HTTP) |
+
+Every page links in four ways, in HTML and in JSON (`links: { up, down, across, also }`, each entry `{ level, code, name, path, url }`, plus `count` and `unit` where it holds something): `up` to its parents (the breadcrumb), `down` to what it contains, `across` to neighbours at the same level (wards; authorities that share a ward border), and `also` across the two hierarchies (a postcode to its ward and authority, a ward to the districts and sectors its postcodes are in). Lists of postcodes are capped at 300 per page (`downTotal` says how many there are). MCP results carry the same page URLs (`url` fields), built from the Worker's own origin, or from `WHEREABOUTS_BASE_URL` (default `https://whereabouts.mxdvl.com`) for the stdio server. `src/places.ts` is the single source of these links; `src/links.test.ts` crawls them.
 
 Pages are server-rendered with no JavaScript and no external requests. HTML comes from `src/pages.ts`, routing from `src/http.ts`, and both reuse the domain functions in `src/queries.ts`, which the MCP tools also use.
 
