@@ -70,6 +70,11 @@ description = "Pipeline steps: mise run data -- <step> [--fetch|--refetch]"
 depends = ["install"]
 run = "pnpm run data"
 
+[tasks."design:maps"]
+description = "Render the alternative place map designs for comparison into docs/design/maps/ (offline)"
+depends = ["install"]
+run = "node pipeline/design-maps.ts"
+
 [tasks.status]
 description = "Command centre: production, PRs and checks, roadmap, background agents, reports"
 run = "node scripts/status.mjs"
