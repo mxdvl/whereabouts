@@ -7,7 +7,7 @@ import { FONT_FAMILY } from "./fonts.ts";
 import { PALETTE } from "./theme.ts";
 
 type Position = readonly number[];
-type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
+export type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 
 export type MapArea = Readonly<{
   name: string;
@@ -39,9 +39,9 @@ export type MapInput = Readonly<{
 /** A rectangle in metres (BNG eastings and northings). */
 export type Bounds = Readonly<{ minE: number; minN: number; maxE: number; maxN: number }>;
 
-const SIZE = 800;
-const MAP = { left: 24, top: 72, right: 776, bottom: 704 } as const;
-const STYLE = {
+export const SIZE = 800;
+export const MAP = { left: 24, top: 72, right: 776, bottom: 704 } as const;
+export const STYLE = {
   background: PALETTE.clouds.hex,
   text: PALETTE.earth.hex,
   muted: PALETTE.muted.hex,
@@ -52,8 +52,8 @@ const STYLE = {
 
 
 
-const LABEL_SIZE = 13;
-const LINE_HEIGHT = 1.2 * LABEL_SIZE;
+export const LABEL_SIZE = 13;
+export const LINE_HEIGHT = 1.2 * LABEL_SIZE;
 /** How strongly labels are pulled to the centroid: 1 m of room is worth 1/0.6 m away from it. */
 const LABEL_PULL = 0.6;
 
@@ -246,7 +246,7 @@ export function bestPlace(
 type Cell = Readonly<{ x: number; y: number; half: number; room: number; score: number; potential: number }>;
 
 /** A nice round scale-bar length in metres for roughly `target` metres. */
-function roundLength(target: number): number {
+export function roundLength(target: number): number {
   const magnitude = 10 ** Math.floor(Math.log10(target));
   const step = [1, 2, 5, 10].find((s) => s * magnitude >= target) ?? 10;
   return (step === 10 ? 5 : step) * magnitude;
@@ -308,20 +308,20 @@ function signedDistance(rings: readonly (readonly Position[])[], px: number, py:
   return inside ? d : -d;
 }
 
-function polygons(outline: Outline): readonly (readonly (readonly Position[])[])[] {
+export function polygons(outline: Outline): readonly (readonly (readonly Position[])[])[] {
   return outline.type === "Polygon" ? [outline.coordinates] : outline.coordinates;
 }
 
-function escape(text: string): string {
+export function escape(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
-function n(value: number): string {
+export function n(value: number): string {
   return value.toFixed(1);
 }
 
 /** Rough text width in px: IBM Plex Sans averages about 0.55em a character (0.6em in bold). */
-function textWidth(text: string, bold: boolean): number {
+export function textWidth(text: string, bold: boolean): number {
   return text.length * LABEL_SIZE * (bold ? 0.6 : 0.55);
 }
 
@@ -338,7 +338,7 @@ function stylesheet(): string {
   ].join("");
 }
 
-function rules(scheme: "light" | "dark", format: "hex" | "oklch"): string {
+export function rules(scheme: "light" | "dark", format: "hex" | "oklch"): string {
   const dark = scheme === "dark";
   const c = {
     background: dark ? PALETTE.darkClouds : PALETTE.clouds,
