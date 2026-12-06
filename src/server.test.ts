@@ -21,7 +21,7 @@ const call = async (client: Client, name: string, args: Record<string, unknown>)
 test("tools are listed, read-only, with output schemas", async () => {
   const client = await connect();
   const { tools } = await client.listTools();
-  equal(tools.map((t) => t.name).toSorted().join(), "find_postcode,find_ward,neighbouring_wards,postcode_area");
+  equal(tools.map((t) => t.name).toSorted().join(), "find_place,find_postcode,find_ward,neighbouring_wards,postcode_area");
   for (const tool of tools) {
     equal(tool.annotations?.readOnlyHint, true);
     ok(tool.outputSchema);
@@ -68,6 +68,16 @@ test("unknown wards say so", async () => {
   const client = await connect();
   const result = await call(client, "find_ward", { name: "Narnia" });
   equal(result.structuredContent.status, "notFound");
+});
+
+test("find_place: every level, with page URLs", async () => {
+  const client = await connect();
+  const bn = await call(client, "find_place", { query: "BN" });
+  equal(bn.structuredContent.status, "found");
+  equal(bn.structuredContent.groups[0].level, "area");
+  equal(bn.structuredContent.groups[0].items[0].url, "https://whereabouts.mxdvl.com/areas/BN");
+  const none = await call(client, "find_place", { query: "Narnia" });
+  equal(none.structuredContent.status, "notFound");
 });
 
 test("find_postcode: E15 2GW is in Hackney Wick, with a map, links and both vintages", async () => {

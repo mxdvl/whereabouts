@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { BASE_URL, findTyped, linksFor, linksOut, parseTyped, placeAt, postcodesIn, urlFor } from "./places.ts";
+import { searchPlaces } from "./search.ts";
 import type { PostcodeLookup } from "./postcode.ts";
 import { findWard, lookupPostcode, neighbouringWards, postcodeProvenance, type WardOut, type WardResult } from "./queries.ts";
 import type { WardIndex } from "./wards.ts";
@@ -9,7 +10,7 @@ const INSTRUCTIONS = `UK geography for England and Wales: electoral wards, which
 Ward names are not unique ("Abbey" is 12 wards): if a name is ambiguous the tools return candidates; call again with authority (the local authority name) or the ward code.
 Neighbours are wards whose boundaries share a stretch of edge in ONS boundary data; wards separated by water are not neighbours.
 Every place a result mentions comes with a page URL (url fields): show these to people so they can open the page and follow links to neighbouring, parent and child places.
-Postcode areas (E), districts (E9) and sectors (E9 5) are described by postcode_area.
+To search every level at once (a name, a code or part of a postcode) use find_place. Postcode areas (E), districts (E9) and sectors (E9 5) are described by postcode_area.
 Postcodes are matched to wards from the ONS postcode lookup; use find_postcode for "where is this postcode".
 Every result states the boundary vintage and the attribution that must accompany it.`;
 
@@ -85,7 +86,7 @@ export function createServer({ wards: index, postcodes, rasterise, baseUrl = BAS
     "find_ward",
     {
       title: "Find a ward",
-      description: "Look up electoral wards in England and Wales by name (English or Welsh) or code, optionally narrowed to a local authority. Returns the matching wards with their codes.",
+      description: "Look up electoral wards in England and Wales by name (English or Welsh) or code, optionally narrowed to a local authority. Returns the matching wards with their codes. Wards only: find_place searches every level (postcodes, sectors, districts, areas, wards, local authorities, regions, nations).",
       inputSchema: {
         name: z.string().min(1).describe("Ward name or part of it, e.g. 'Hackney Wick', or a ward code"),
         authority: z.string().optional().describe("Local authority name to narrow the search, e.g. 'Hackney'"),
@@ -196,6 +197,37 @@ export function createServer({ wards: index, postcodes, rasterise, baseUrl = BAS
         content: [{ type: "text", text }, ...(svg === undefined ? [] : [png(rasterise, svg)])],
         structuredContent: { ...structured, pages },
       };
+    },
+  );
+
+  const PlaceShape = z.object({ level: z.string(), code: z.string(), name: z.string(), path: z.string(), url: z.string(), context: z.string().optional() });
+  server.registerTool(
+    "find_place",
+    {
+      title: "Find a place",
+      description: "Search every level at once: a postcode, a postcode sector, district or area (E9 5, BN1, BN), a ward, a local authority, a region or a nation, by name (English or Welsh) or code. Returns every match grouped by level, each with a page URL. Names match at the start of a word.",
+      inputSchema: { query: z.string().min(1).max(100).describe("e.g. 'BN', 'E9 5', 'Cardiff', 'Hackney Wick' or a GSS code") },
+      outputSchema: {
+        status: z.enum(["found", "notFound"]),
+        query: z.string(),
+        substring: z.boolean().describe("True when no name starts with the query, so the matches merely contain it"),
+        groups: z.array(z.object({ level: z.string(), label: z.string(), total: z.number(), items: z.array(PlaceShape).describe("At most 25; total is the full count") })),
+        vintage: z.object({ wards: z.string(), postcodes: z.string() }),
+        attribution: z.array(z.string()),
+      },
+      annotations,
+    },
+    async ({ query }) => {
+      const result = searchPlaces(geo, query);
+      const groups = result.groups.map((g) => ({
+        level: g.level, label: g.label, total: g.total,
+        items: g.items.map((i) => ({ level: i.level, code: i.code, name: i.name, path: i.path, url: urlFor(baseUrl, i), ...(i.context === undefined ? {} : { context: i.context }) })),
+      }));
+      const provenance = postcodeProvenance(index, postcodes);
+      const text = result.total === 0
+        ? `Nothing matches "${query}". Try a postcode, a postcode area like BN, a ward or a local authority in England or Wales.`
+        : [`${result.total} matches for "${query}"${result.substring ? " (no name starts with it, so these contain it)" : ""}:`, ...groups.map((g) => `${g.label}${g.total > g.items.length ? `, first ${g.items.length} of ${g.total}` : ""}:\n${g.items.slice(0, 5).map((i) => `- ${i.name} ${i.url}`).join("\n")}`)].join("\n");
+      return { content: [{ type: "text", text }], structuredContent: { status: result.total === 0 ? "notFound" : "found", query, substring: result.substring, groups, ...provenance } };
     },
   );
 

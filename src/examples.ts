@@ -14,6 +14,10 @@ export const EXAMPLES: readonly Example[] = [
   { path: "/authorities/E09000012", label: "Hackney", note: "a local authority: its wards, neighbouring authorities and postcode districts" },
   { path: "/districts/E9", label: "E9", note: "a postcode district: its sectors, wards and authorities" },
   { path: "/sectors/E9-5", label: "E9 5", note: "a postcode sector: its postcodes and wards" },
+  { path: "/search?q=BN", label: "search: BN", note: "a postcode area: Brighton's postcode districts and sectors, and any name starting BN" },
+  { path: "/search?q=Brighton", label: "search: Brighton", note: "a name: the local authority and the wards that start with it" },
+  { path: "/search?q=Cardiff", label: "search: Cardiff", note: "a local authority" },
+  { path: "/search?q=E9%205", label: "search: E9 5", note: "a postcode sector, found by typing part of a postcode" },
   { path: "/search?q=Hackney%20Wick", label: "search: Hackney Wick", note: "a name with one match goes straight to the ward" },
   { path: "/search?q=Abbey", label: "search: Abbey", note: "a name shared by many wards lists them all" },
 ];

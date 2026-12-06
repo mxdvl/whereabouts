@@ -107,6 +107,15 @@ function areaStats({ postcodes }: Geography, area: string): AreaStats {
   return stats;
 }
 
+/** The districts and sectors of an area that exist, with how many postcodes each holds. */
+export function postalCodes(geo: Geography, area: string): Readonly<{ districts: ReadonlyMap<string, number>; sectors: ReadonlyMap<string, number> }> {
+  if (!geo.postcodes.areas.includes(area)) return { districts: new Map(), sectors: new Map() };
+  const stats = areaStats(geo, area);
+  const sectors = new Map([...stats.sectors].map(([code, wards]) => [code, sum(wards.values())]));
+  const districts = new Map([...stats.districts].map(([code, list]) => [code, sum(list.map((s) => sectors.get(s)!))]));
+  return { districts, sectors };
+}
+
 const areaOf = (code: string): string => /^[A-Z]+/.exec(code)![0];
 const districtOf = (sector: string): string => sector.slice(0, sector.indexOf(" "));
 
@@ -146,6 +155,14 @@ function admin(wards: WardIndex): Admin {
   adminCache.set(wards, made);
   return made;
 }
+
+/** Every local authority with a ward in the data. */
+export function authorities(geo: Geography): readonly Place[] {
+  return [...admin(geo.wards).byAuthority.keys()].map((lad) => authorityPlace(geo, lad)).filter((p) => p !== undefined).toSorted(byName);
+}
+
+export const regions = (geo: Geography): readonly Place[] =>
+  [...geo.postcodes.hierarchy.regions].map(([code, name]) => place("region", code, name)).toSorted(byName);
 
 const nationOf = ({ postcodes }: Geography, code: string): Place | undefined => {
   const entry = [...postcodes.hierarchy.nations].find(([nation]) => nation[0] === code[0]);

@@ -10,7 +10,8 @@ import { details, type Row, indexPage, placePage, sections } from "./pages-place
 import { areas, linksFor, linksOut, nations, placeAt, PLURAL_OF, toSegment, urlFor, type Geography, type Level, type Place } from "./places.ts";
 import { landingPage, notFoundPage, postcodePage, searchPage, wardPage, type Provenance } from "./pages.ts";
 import { parsePostcode, type PostcodeLookup } from "./postcode.ts";
-import { findWard, lookupPostcode, neighbouringWards, postcodeProvenance, type PostcodeResult, type WardResult } from "./queries.ts";
+import { lookupPostcode, neighbouringWards, postcodeProvenance, type PostcodeResult, type WardResult } from "./queries.ts";
+import { onlyMatch, searchPlaces } from "./search.ts";
 import type { WardIndex } from "./wards.ts";
 
 export type Deps = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup }>;
@@ -74,7 +75,7 @@ Scripts get JSON from the same URLs:
   ${jsonExample(origin)}
 
 MCP endpoint (streamable HTTP): ${origin}/mcp
-Tools: find_postcode, postcode_area, find_ward, neighbouring_wards
+Tools: find_postcode, postcode_area, find_place, find_ward, neighbouring_wards
 Source and licence: https://github.com/mxdvl/whereabouts
 
 ${provenance.attribution.join("\n")}
@@ -222,18 +223,21 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
       if (param !== undefined) break;
       const query = (url.searchParams.get("q") ?? "").trim();
       if (query === "") {
-        return format === "html" ? redirect("/", 302) : fail("Give a postcode or ward name in q.", { status: "invalid", ...provenance }, 400);
+        return format === "html" ? redirect("/", 302) : fail("Give a postcode, a postcode area, a ward or a local authority in q.", { status: "invalid", ...provenance }, 400);
       }
       if (query.length > MAX_QUERY) return fail(`Searches are limited to ${MAX_QUERY} characters.`, { status: "invalid", ...provenance }, 400);
-      const postcode = parsePostcode(query);
-      if (postcode !== undefined) {
-        if (postcodes.find(postcode) === undefined) return notFound(`${postcode} is not a live postcode in England or Wales.`, { status: "notFound", postcode, ...provenance });
-        return redirect(`/postcodes/${canonicalSegment(postcode)}`, 302);
-      }
-      const result = findWard(wards, query);
-      if (result.status === "found") return redirect(`/wards/${result.ward.code}`, 302);
-      if (format !== "html") return json(result, result.status === "notFound" ? 404 : 200);
-      return page(searchPage(query, result, provenance), result.status === "notFound" ? 404 : 200);
+      const result = searchPlaces(geo, query);
+      const only = onlyMatch(result);
+      if (only !== undefined) return redirect(only.path, 302);
+      const body = {
+        status: result.total === 0 ? "notFound" : "found",
+        query,
+        substring: result.substring,
+        groups: result.groups.map((g) => ({ level: g.level, label: g.label, total: g.total, items: g.items.map((i) => ({ level: i.level, code: i.code, name: i.name, path: i.path, url: urlFor(url.origin, i), ...(i.context === undefined ? {} : { context: i.context }) })) })),
+        ...provenance,
+      };
+      if (format !== "html") return json(body, result.total === 0 ? 404 : 200);
+      return page(searchPage(result, provenance), result.total === 0 ? 404 : 200);
     }
   }
   return notFound("There is nothing at this address.");

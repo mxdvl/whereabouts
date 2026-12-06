@@ -16,7 +16,11 @@ const LABEL = {
 
 export const levelLabel = (level: Place["level"]): string => LABEL[level];
 
-const count = (l: Link): Html => (l.count === undefined ? html`` : html` <span class="muted">${l.count.toLocaleString("en-GB")} ${l.unit ?? ""}</span>`);
+/** "1 postcode" / "65 postcodes": the unit is stored in the plural. */
+export const noun = (n: number, unit: string): string => (n === 1 ? unit.replace(/ies$/, "y").replace(/s$/, "") : unit);
+
+/** A per-item quantity, dash included, in one muted span. No parentheses. `B2 — 65 postcodes` */
+const count = (l: Link): Html => (l.count === undefined ? html`` : html` <span class="muted">— ${l.count.toLocaleString("en-GB")} ${noun(l.count, l.unit ?? "")}</span>`);
 
 /** A numbered list: the numbering tells you how many there are, so headings carry no count. */
 const linkList = (links: readonly Link[]): Html => html`<ol>${links.map((l) => html`<li><a href="${l.path}">${l.name}</a>${count(l)}</li>`)}</ol>`;
@@ -106,7 +110,7 @@ export function indexPage(title: string, places: readonly Place[], provenance: P
     `${title} · whereabouts`,
     `${title} in England and Wales.`,
     html`<h1>${title}</h1>
-<ul>${places.map((p) => html`<li><a href="${p.path}">${p.name}</a></li>`)}</ul>`,
+<ol>${places.map((p) => html`<li><a href="${p.path}">${p.name}</a></li>`)}</ol>`,
     provenance,
   );
 }

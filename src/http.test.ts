@@ -188,8 +188,8 @@ test("/search redirects to a single result and lists several", async () => {
   equal(many.status, 200);
   ok((await many.text()).includes('href="/wards/E05'));
   const json: any = await (await get("/search?q=Abbey", JSON_)).json();
-  equal(json.status, "ambiguous");
-  ok(json.candidates.length > 1);
+  equal(json.status, "found");
+  ok(json.groups[0].items.length > 1);
   const none = await get("/search?q=zzzzqqq", HTML);
   equal(none.status, 404);
   ok((await none.text()).includes("No match"));

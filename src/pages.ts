@@ -2,7 +2,8 @@
 import { EXAMPLES, jsonExample } from "./examples.ts";
 import { PALETTE } from "./theme.ts";
 import { html, raw, type Html } from "./html.ts";
-import type { NeighbourResult, PostcodeAnswer, WardOut, WardResult } from "./queries.ts";
+import type { NeighbourResult, PostcodeAnswer } from "./queries.ts";
+import type { SearchResult } from "./search.ts";
 
 export const REPO = "https://github.com/mxdvl/whereabouts";
 
@@ -73,6 +74,7 @@ dt { color: var(--muted); }
 dd { margin: 0; }
 pre { overflow-x: auto; padding: 1rem; background: var(--surface); border: 1px solid var(--border); }
 h2 { margin-top: 1.5rem; }
+.muted { color: var(--muted); }
 h3 { margin: 1rem 0 .25rem; font-size: 1rem; color: var(--muted); }
 footer { color: var(--muted); font-size: .875rem; border-top: 1px solid var(--border); }
 footer p { margin: .25rem 0; }
@@ -96,8 +98,8 @@ export function layout(title: string, description: string, body: Html, provenanc
 <a class="byline" href="https://www.mxdvl.com">by @mxdvl</a>
 </div>
 <form action="/search" method="get" role="search" aria-label="Search">
-<label for="q">Postcode or ward name</label>
-<input id="q" name="q" type="search" required autocomplete="off" placeholder="E15 2GW or Hackney Wick">
+<label for="q">Search places</label>
+<input id="q" name="q" type="search" required autocomplete="off" placeholder="E15 2GW, BN, Hackney or Cardiff">
 <button type="submit">Search</button>
 </form>
 </header>
@@ -121,11 +123,6 @@ export function figure(svg: string, name: string): Html {
   return raw(svg.replace("<svg ", () => html`<svg role="img" aria-label="${name}" `.text));
 }
 
-const wardLink = (ward: Pick<WardOut, "code" | "name">): Html => html`<a href="/wards/${ward.code}">${ward.name}</a>`;
-
-const wardList = (wards: readonly WardOut[]): Html =>
-  html`<ul>${wards.map((w) => html`<li>${wardLink(w)}, ${w.authority}</li>`)}</ul>`;
-
 export function landingPage(origin: string, provenance: Provenance): Html {
   const config = JSON.stringify({ mcpServers: { whereabouts: { url: `${origin}/mcp` } } }, null, 2);
   return layout(
@@ -135,12 +132,14 @@ export function landingPage(origin: string, provenance: Provenance): Html {
 <p>Consistent, structured answers and maps about UK geography (England and Wales so far): which ward a postcode is in, and which wards border which. The same data is available to people here and to AI assistants over MCP.</p>
 <h2>Browse</h2>
 <p>Start from the <a href="/nations">nations</a> (England, Wales) or the <a href="/areas">postcode areas</a>. Every page names the places it sits in, the places it holds and its neighbours, each a link.</p>
+<h2>Search</h2>
+<p>Search for a postcode, a postcode area like BN, a ward or a local authority. Every place that matches is listed, whatever its level; a query with exactly one match goes straight to it.</p>
 <h2>Try it</h2>
-<ul>${EXAMPLES.map((e) => html`<li><a href="${e.path}">${e.label}</a>: ${e.note}</li>`)}</ul>
+<ol>${EXAMPLES.map((e) => html`<li><a href="${e.path}">${e.label}</a>: ${e.note}</li>`)}</ol>
 <p>Every page also answers scripts. Ask for JSON with an <code>Accept</code> header:</p>
 <pre tabindex="0"><code>${jsonExample(origin)}</code></pre>
 <h2>Connect an MCP client</h2>
-<p>Streamable HTTP endpoint: <code>${origin}/mcp</code>. Tools: <code>find_postcode</code>, <code>postcode_area</code>, <code>find_ward</code>, <code>neighbouring_wards</code>.</p>
+<p>Streamable HTTP endpoint: <code>${origin}/mcp</code>. Tools: <code>find_postcode</code>, <code>postcode_area</code>, <code>find_place</code>, <code>find_ward</code>, <code>neighbouring_wards</code>.</p>
 <pre tabindex="0"><code>${config}</code></pre>
 `,
     provenance,
@@ -184,13 +183,18 @@ ${nav?.sections}`,
   );
 }
 
-export function searchPage(query: string, result: WardResult, provenance: Provenance): Html {
+/** Results grouped by level, each group a numbered list; the headings carry no count (the numbering is the count). */
+export function searchPage(result: SearchResult, provenance: Provenance): Html {
+  const { query, groups, substring, total } = result;
+  const list = (g: SearchResult["groups"][number]) => html`<h2>${g.label}</h2>
+${g.total > g.items.length ? html`<p>Showing the first ${g.items.length.toLocaleString("en-GB")} of ${g.total.toLocaleString("en-GB")}. Narrow your search.</p>` : ""}
+<ol>${g.items.map((i) => html`<li><a href="${i.path}">${i.name}</a>${i.context === undefined ? "" : html` <span class="muted">— ${i.context}</span>`}</li>`)}</ol>`;
   const body =
-    result.status === "ambiguous"
-      ? html`<h1>${result.totalCandidates} wards match “${query}”</h1>
-${result.totalCandidates > result.candidates.length ? html`<p>Showing ${result.candidates.length} of ${result.totalCandidates}. Try a longer name.</p>` : ""}
-${wardList(result.candidates)}`
-      : html`<h1>No match for “${query}”</h1>
-<p>Check the spelling, or try a shorter part of the name. Only wards and postcodes in England and Wales are covered.</p>`;
+    total === 0
+      ? html`<h1>No match for “${query}”</h1>
+<p>Check the spelling. Try a postcode, a postcode area like BN, a ward or a local authority in England or Wales.</p>`
+      : html`<h1>Results for “${query}”</h1>
+${substring ? html`<p>No place name starts with “${query}”, so these contain it.</p>` : ""}
+${groups.map(list)}`;
   return layout(`Search: ${query} · whereabouts`, `Search results for ${query}.`, body, provenance);
 }

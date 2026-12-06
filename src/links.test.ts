@@ -160,6 +160,24 @@ function sample(links: readonly string[], from: string): string[] {
   });
 }
 
+test("headings never hold a parenthesised number and lists of places are numbered", async () => {
+  const pages = ["/", "/areas", "/nations", ...SEEDS, "/search?q=BN", "/search?q=Hackney", "/search?q=Abbey"];
+  let lists = 0;
+  for (const path of pages) {
+    const body = await (await get(path, HTML)).text();
+    for (const heading of headings(body)) ok(!/\(\s*[\d,.]+\s*\)/.test(heading), `${path}: heading "${heading}"`);
+    const main = body.slice(body.indexOf("<main"), body.indexOf("</main>"));
+    // A list of places (every item a link to a page) is an <ol>, so the numbering is the count.
+    for (const [, items] of main.matchAll(/<ul>([\s\S]*?)<\/ul>/g)) {
+      const places = [...items!.matchAll(/<li>([\s\S]*?)<\/li>/g)].filter((m) => /^<a href="\/(wards|authorities|regions|nations|areas|districts|sectors|postcodes)\//.test(m[1]!));
+      if (path === "/") continue; // the landing page's examples are prose
+      equal(places.length, 0, `${path}: a list of places must be an <ol>`);
+    }
+    lists += (main.match(/<ol>/g) ?? []).length;
+  }
+  ok(lists > 10, `${lists} numbered lists checked`);
+});
+
 test("every kind of page is within six clicks of /, along real links", async () => {
   const targets = SEEDS.map((path) => ({ path, place: placeAt(geo, SECTION_LEVEL[path.split("/")[1]!]!, path.split("/")[2]!)! }));
   let longest = 0;
