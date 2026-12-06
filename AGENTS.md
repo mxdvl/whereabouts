@@ -81,6 +81,7 @@ main thread stays small.
 | `reviewer` | Reviewing a diff before a PR | Read-only bash only |
 
 - Long jobs (more than a minute: research, big implementation) go to a **background agent**: `mise run agent -- <agent> "<task>" [--cwd dir]` returns at once, `mise run agents` lists them, `mise run agents -- show <id>` prints the result. The `subagent` tool blocks the main thread, and a new message cancels it, so use it only for short tasks.
+  - `mise run agents` shows state, turns, tokens and cost per job and a total. At most `AGENT_MAX` (default 2) run at once; the rest show as `queued`. This matters: four agents plus the main session at once exceeded the account's rate limit (HTTP 429) and killed three of them. A job that hits a rate limit now backs off (1, 2, 4, 8, 10 minutes) and resumes, up to 6 attempts. `mise run agents -- stop <id>` stops a job and everything it started.
 - Run subagents in parallel only for read-only work or tasks touching disjoint files. One `worker` at a time per branch.
 - A `worker` must run `pnpm exec tsc --noEmit` and `pnpm test` before reporting, and commit in small units.
 - A subagent's final message is for the main thread: at most about 25 lines. What changed (files), what was verified (commands and results), what is still open. No pasted logs.

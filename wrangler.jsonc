@@ -4,11 +4,16 @@
   "compatibility_date": "2026-11-15",
   "compatibility_flags": ["nodejs_compat"],
   // Production is only whereabouts.mxdvl.com: the workers.dev route stays off.
-  // Preview URLs stay ON. Workers Builds previews report no URL without them
-  // ("workers.dev previews are disabled"); they live on the account-wide workers.dev subdomain.
+  // Previews (one per branch or PR) are served from <branch>.dev.whereabouts.mxdvl.com, a
+  // previews-only custom domain: Cloudflare adds its wildcard DNS and certificate. They also
+  // stay on workers.dev (preview_urls), on the account-wide subdomain, as a fallback.
+  // Both settings only change on a production `wrangler deploy`, not on `wrangler preview`.
   "workers_dev": false,
   "preview_urls": true,
-  "routes": [{ "pattern": "whereabouts.mxdvl.com", "custom_domain": true }],
+  "routes": [
+    { "pattern": "whereabouts.mxdvl.com", "custom_domain": true },
+    { "pattern": "dev.whereabouts.mxdvl.com", "custom_domain": true, "previews_enabled": true, "enabled": false }
+  ],
   // Worker Previews (per branch / PR). Shared settings live in the dashboard (Settings > Build > Previews Base).
   "previews": {},
   "build": { "command": "node worker/generate.ts" },
