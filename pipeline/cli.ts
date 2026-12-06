@@ -2,6 +2,8 @@
 import { parseArgs } from "node:util";
 import { type Cached, fetchPolicy } from "./cache.ts";
 import { buildOutlines } from "./outlines.ts";
+import { fetchOutputAreas } from "./oa.ts";
+import { buildPostal } from "./postal.ts";
 import { buildPostcodes } from "./postcodes.ts";
 import { buildWards } from "./topology.ts";
 import { buildWardHistoryFile } from "./ward-history.ts";
@@ -15,6 +17,8 @@ Steps:
   postcodes  build data/postcodes/ from the cached NSPL (offline)
   ward-history  fetch nine small ward code lists (about 3 MB, 54 requests) and build
              data/geography/ward-history.json: which ward codes exist in which vintage
+  oa         fetch the Output Area boundaries (OA21, generalised; about 55 to 85 MB). Needs --fetch, once
+  postal     assign each Output Area to its majority sector and dissolve data/postal/ sectors, districts, areas (offline, needs the cached NSPL and oa)
   outlines   dissolve authority, region and nation outlines from data/wards.topojson (offline)
 
 Offline by default. A step whose input is not cached fails and says so.
@@ -38,6 +42,8 @@ const STEPS = {
   postcodes: () => buildPostcodes(),
   "ward-history": () => buildWardHistoryFile(policy),
   outlines: () => buildOutlines(),
+  oa: () => fetchOutputAreas(policy),
+  postal: () => buildPostal(),
 } as const satisfies Record<string, () => Promise<Cached>>;
 
 function report(name: string, { path, meta, fetched }: Cached) {

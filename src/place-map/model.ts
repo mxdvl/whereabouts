@@ -39,6 +39,8 @@ export type AltInput = Readonly<{
   /** What is counted on `ground` and `items`, plural (`postcodes`), when anything is. */
   unit: string | undefined;
   ground: readonly Ground[];
+  /** Postcode locations as tiny unlabelled dots, for the sector view only; never links. Easting and northing in BNG metres. */
+  dots?: readonly (readonly [number, number])[];
   /** Faint surroundings in view, as outlines only. */
   surroundings: (visible: Bounds) => readonly Area[];
   /** The accessible name and a description of the map. */

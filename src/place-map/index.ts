@@ -46,8 +46,11 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
     const title = `${g.name}${countText(g.count, input.unit)}`;
     return g.href === "" ? `<g><title>${escape(title)}</title>${shape}</g>` : link(g.href, g.name, `<title>${escape(title)}</title>${shape}`);
   });
+  // Postcodes (sector view only): tiny dots on a pixel grid, so overplotting thins. Never links, never labelled.
+  const spots = [...new Set((input.dots ?? []).map(([e, nn]) => [view.x(e), view.y(nn)] as const).filter(([x, y]) => x >= frame.left && x <= frame.right && y >= frame.top && y <= frame.bottom).map(([x, y]) => `M${Math.round(x / 1.5) * 1.5} ${Math.round(y / 1.5) * 1.5}h0`))];
+  const dots = spots.length === 0 ? [] : [`<path class="ink" d="${spots.join("")}" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-opacity="0.45" pointer-events="none"/>`];
   const named = namesOn(input, view, []);
   const y = layout.legendY + 6;
   const legend = textAt("k", frame.left, y + 4, 11, `Names are in the list of ${input.itemUnit}, every area is a link`);
-  return shell(input, options, { layout, scale: view.scale, map: [surroundingsMarkup(input.surroundings(view.visible), view), ...ground, ...named.labels.map(labelMarkup)].join(""), note: named.note, legend });
+  return shell(input, options, { layout, scale: view.scale, map: [surroundingsMarkup(input.surroundings(view.visible), view), ...ground, ...dots, ...named.labels.map(labelMarkup)].join(""), note: named.note, legend });
 }

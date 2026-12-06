@@ -159,7 +159,7 @@ export function checkOutlines(input: OutlineInput, shapes: Readonly<Record<Outli
 }
 
 /** One geometry per line and one arc per line, so a change is a small diff. */
-export function outlineFile(built: Topology, header: Readonly<Record<string, unknown>>, level: OutlineLevel): string {
+export function outlineFile(built: Topology, header: Readonly<Record<string, unknown>>, level: string): string {
   const geometries = (built.objects[level] as unknown as { geometries: unknown[] }).geometries.map((g) => `      ${JSON.stringify(g)}`);
   const head = Object.entries(header).map(([key, value]) => `  ${JSON.stringify(key)}: ${JSON.stringify(value)}`);
   return [
