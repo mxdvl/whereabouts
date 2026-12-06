@@ -78,7 +78,7 @@ description = 'Start a pi agent in the background: mise run agent -- <agent> "<t
 run = "node scripts/agent.mjs start"
 
 [tasks.agents]
-description = "List background agents; show <id> prints a result, stop <id> stops one"
+description = "List background agents with tokens and cost; show <id> prints a result, stop <id> stops one"
 run = "node scripts/agent.mjs"
 
 [tasks.deploy]
