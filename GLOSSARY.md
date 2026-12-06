@@ -22,10 +22,14 @@ A postcode unit without its last two characters, e.g. `E9 5`. Sectors are
 know which postcodes belong to a sector, not where its edge is.
 
 ### Postcode district
-The part before the space, e.g. `E9`.
+The part before the space, e.g. `E9`. Like sectors, districts have no official
+boundary.
 
 ### Postcode area
-The leading letters, e.g. `E`.
+The leading letters, e.g. `E`. Areas have no official boundary either: Royal Mail
+publishes no boundaries for areas, districts or sectors, only the postcodes
+themselves. So our maps of them never draw a boundary: they show postcode locations
+as dots and [shade](#shading) real boundaries (wards, authorities).
 
 ### Output Area (OA)
 ([ONS: Census 2021 geographies](https://www.ons.gov.uk/methodology/geography/ukgeographies/censusgeographies/census2021geographies))
@@ -250,6 +254,20 @@ Berwick North and Berwick West with Ord). We accept this for now.
 Combining many areas into one by removing the shared boundaries between
 them, e.g. LADs into a region. Regions and nations are made this way
 because ONS publishes no region boundaries.
+
+### Shading
+On a map of a postcode area or district, each ward or local authority is filled by
+how many of that place's postcodes fall in it: five steps of one colour, with an equal
+number of places in each step, light for few and strong for many. The key under the map
+lists each step's range and how many places have it; every place is in exactly one step.
+Shading counts postcodes, not people or area.
+
+### Outlines
+The shapes of local authorities, regions and nations, [dissolved](#dissolve-merge) from
+the ward boundaries and then simplified separately for each level (about 1 km² of detail
+for nations, 0.3 km² for regions, 0.1 km² for authorities). They sit in `data/outlines/`
+and are built by `mise run data -- outlines`. In Wales, which has no regions, the
+authorities are the next level down from the nation.
 
 ## Geometry formats
 
