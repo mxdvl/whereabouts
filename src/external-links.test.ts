@@ -64,15 +64,15 @@ test("history with no list for 2022 omits the Nomis link too", () => {
   ok(!services(externalLinksFor(HACKNEY_WICK, unknown)).includes("nomis-data"));
 });
 
-test("authorities and nations get Nomis and the labour market profile, with no history", () => {
+test("authorities and nations get Nomis data, with no history", () => {
   for (const place of [authority, nation]) {
     const links = externalLinksFor(place);
     ok(services(links).includes("nomis-data"));
-    ok(services(links).includes("nomis-lmp"));
+    ok(!services(links).includes("nomis-lmp"));
     assertEquals(links.find((l) => l.service === "nomis-data")!.vintage, undefined);
     assertEquals(omittedLinks(place), []);
   }
-  ok(externalLinksFor(authority).some((l) => l.url.endsWith("/la/E09000012/report.aspx")));
+  ok(NOT_OFFERED["nomis-lmp"]?.includes("landing page"));
 });
 
 test("nations have no Wikidata or MapIt link (MapIt answers 404 for E92000001)", () => {
@@ -80,10 +80,6 @@ test("nations have no Wikidata or MapIt link (MapIt answers 404 for E92000001)",
   ok(!found.includes("mapit"));
   ok(!found.includes("wikidata"));
   ok(found.includes("ons-explore"));
-});
-
-test("wards never get the labour market profile (it returns an error page)", () => {
-  ok(!services(externalLinksFor(HACKNEY_WICK, history)).includes("nomis-lmp"));
 });
 
 test("every link is https, dated, and says how to validate it", () => {
@@ -113,8 +109,6 @@ test("body checks catch what the status cannot", () => {
   assertEquals(bodyProblem("nomis-data", "E05009374", csv), undefined);
   ok(bodyProblem("nomis-data", "E05015000", "") !== undefined);
   ok(bodyProblem("nomis-data", "E05015000", "\n") !== undefined);
-  assertEquals(bodyProblem("nomis-lmp", "E09000012", "<title>Labour Market Profile - Nomis</title>"), undefined);
-  ok(bodyProblem("nomis-lmp", "E05009374", "<title>Labour Market Profile - Nomis</title> Error occurred") !== undefined);
   assertEquals(bodyProblem("findthatpostcode-json", "E05009374", '{"code":"E05009374"}'), undefined);
   ok(bodyProblem("findthatpostcode-json", "E05009374", "{}") !== undefined);
   assertEquals(bodyProblem("wikidata-search", "E05009374", '{"searchinfo":{"totalhits":1}}'), undefined);

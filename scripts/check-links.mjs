@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Requests every link in the external link catalogue for a fixed set of test
 // codes and validates each by status or by body, as the link declares.
-// USES THE NETWORK (about 30 requests). Not part of `mise run check` or CI.
+// USES THE NETWORK (about 25 requests). Not part of `mise run check` or CI.
 //   mise run links:check            run it
 //   node scripts/check-links.mjs --dry   list the URLs, no requests
 import { bodyProblem, externalLinksFor, Place } from "../src/external-links.ts";

@@ -46,7 +46,6 @@ const SERVICES = [
   "wikidata-search",
   "mapit",
   "nomis-data",
-  "nomis-lmp",
 ] as const;
 export type ServiceId = (typeof SERVICES)[number];
 
@@ -57,6 +56,8 @@ const link = (draft: Draft): ExternalLink => ({ ...draft, verifiedAt: VERIFIED }
 export const NOT_OFFERED: Readonly<Record<string, string>> = {
   lgbce:
     "LGBCE review pages are keyed by a name slug (/all-reviews/hackney), not a GSS code. The slug rule is verified only for 'Hackney'; names such as 'Bristol, City of' or 'Kingston upon Thames' cannot be derived reliably. Needs a checked lookup table.",
+  "nomis-lmp":
+    "Labour Market Profile (/reports/lmp/la/{GSS}/report.aspx) does not resolve GSS codes: for E09000012 and for a ward code it returns the same generic 'Area reports' landing page (identical bytes apart from a nonce), so it is not a deep link. Nomis uses its own numeric geography ids there.",
   "ons-census-maps": "The ?lad= and ?ward= parameters of /census/maps/ are not verified to do anything (the page is JavaScript-rendered).",
   openstreetmap: "OSM ref:gss usage is unverified (Overpass answered 406).",
   "democracy-club": "Needs an API key; no ward deep link verified.",
@@ -179,19 +180,6 @@ export function externalLinksFor(place: Place, history?: WardHistory): readonly 
     );
   }
 
-  if (place.level !== "ward") {
-    links.push(
-      link({
-        service: "nomis-lmp",
-        label: "Nomis Labour Market Profile",
-        url: `https://www.nomisweb.co.uk/reports/lmp/la/${code}/report.aspx`,
-        kind: "page",
-        validate: "body",
-        caveat: "Answers 200 with an error page for unknown codes; the body must be checked. Labour market data, not Census.",
-      }),
-    );
-  }
-
   return links;
 }
 
@@ -200,8 +188,6 @@ export function bodyProblem(service: ServiceId, code: string, body: string): str
   switch (service) {
     case "nomis-data":
       return body.trim() === "" ? "empty body: code not in Nomis's table" : body.includes(code) ? undefined : "no row for the code";
-    case "nomis-lmp":
-      return /error/i.test(body) || !/Labour Market Profile/i.test(body) ? "error page or missing title" : undefined;
     case "findthatpostcode-json":
       return body.includes(`"${code}"`) ? undefined : "code not in the JSON";
     case "wikidata-search": {

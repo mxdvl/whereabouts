@@ -83,7 +83,7 @@ description = "List background agents with tokens and cost; show <id> prints a r
 run = "node scripts/agent.mjs"
 
 [tasks."links:check"]
-description = "Check every external link in the catalogue against the live services (USES THE NETWORK, about 30 requests; not part of check or CI)"
+description = "Check every external link in the catalogue against the live services (USES THE NETWORK, about 25 requests; not part of check or CI)"
 depends = ["install"]
 run = "node scripts/check-links.mjs"
 
