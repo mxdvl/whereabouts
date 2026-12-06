@@ -6,10 +6,10 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { handle } from "./http.ts";
-import { loadWards, openPostcodes } from "./node.ts";
+import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
 import { allLinks, ancestors, linksFor, placeAt, type Level, type Link, type Place } from "./places.ts";
 
-const geo = { wards: loadWards(), postcodes: openPostcodes() };
+const geo = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
 const HTML = { accept: "text/html" };
 const JSON_ = { accept: "application/json" };
 const get = (path: string, headers: Record<string, string>) => handle(new Request(`https://example.test${path}`, { headers }), geo);
@@ -128,8 +128,8 @@ test("crawl from /: every link resolves, named relations, linked details, HTML a
       const inJson = new Set([...shown].filter((l) => l !== path && !chrome.has(l)));
       for (const l of inJson) ok(inHtml.has(l), `${path}: JSON link ${l} is also in the HTML`);
       const extra = [...inHtml].filter((l) => !inJson.has(l));
-      // The only HTML-only links are the neighbours drawn on a postcode's map.
-      ok(extra.every((l) => page === "postcodes" && l.startsWith("/wards/")), `${path}: HTML-only links ${extra.slice(0, 3)}`);
+      // The only HTML-only links are the neighbours drawn on a postcode's map and, on a sector's map, postcodes the list is capped before.
+      ok(extra.every((l) => (page === "postcodes" && l.startsWith("/wards/")) || (page === "sectors" && l.startsWith("/postcodes/"))), `${path}: HTML-only links ${extra.slice(0, 3)}`);
       ok(!("breadcrumb" in json) && !("also" in json.links) && !("other" in json.links), `${path} JSON has only parents, contains, neighbours`);
       deepEqual(Object.keys(json.links).toSorted(), ["contains", "neighbours", "parents"]);
     }
