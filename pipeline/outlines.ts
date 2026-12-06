@@ -30,12 +30,12 @@ export const OUTLINE_LEVELS = ["nations", "regions", "authorities"] as const sat
 /**
  * Per level, in BNG metres: arcs lose points whose triangle covers less than `minWeight` m², and
  * coordinates snap to a grid of `quantization` cells along the longer side of England and Wales.
- * Measured: nation 1 km² (4.5k points), region 0.3 km² (9k), authority 0.2 km² (25k).
+ * Measured: nation 1 km² (4.5k points), region 0.3 km² (9k), authority 0.1 km² (31k).
  */
 export const OUTLINE_PARAMS = {
   nations: { minWeight: 1_000_000, quantization: 5e3 },
   regions: { minWeight: 300_000, quantization: 1e4 },
-  authorities: { minWeight: 200_000, quantization: 3e4 },
+  authorities: { minWeight: 100_000, quantization: 3e4 },
 } as const satisfies Record<OutlineLevel, Readonly<{ minWeight: number; quantization: number }>>;
 
 /** What the dissolving needs of the ward topology and the postcode manifest. */
