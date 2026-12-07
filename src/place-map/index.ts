@@ -81,6 +81,8 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
     ...land.flatMap((polys) => (d(polys) === "" ? [] : [`<path d="${d(polys)}" class="land" fill-rule="evenodd" pointer-events="none"/>`])),
     ...others.flatMap((o) => drawn(o.href, o.name, o.polys, 'class="ot" stroke-width="0.6" stroke-linejoin="round" fill-rule="evenodd"')),
     ...siblings.flatMap((s) => drawn(s.href, s.name, s.polys, 'class="sb" stroke-width="0.6" stroke-linejoin="round" fill-rule="evenodd"')),
+    // The coast and rivers: the edge of the land, over the places beside it (their own edges are thinner and would hide it).
+    ...land.flatMap((polys) => (d(polys) === "" ? [] : [`<path d="${d(polys)}" class="coast" fill-rule="evenodd"/>`])),
     ...(own === undefined ? [] : [`<path d="${d(own.polys)}" class="sel" fill-rule="evenodd" pointer-events="none"/>`]),
     // Children: outlined only, but the inside is still clickable (a painted fill with no opacity). Without a selected place (the index) they are siblings.
     ...children.flatMap((g) => drawn(g.href, `${g.name}${countText(g.count, input.unit)}`, g.polys, selected === undefined
