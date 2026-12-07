@@ -7,6 +7,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  id-token: write # npm provenance
 
 concurrency: release-${{ github.ref }}
 
@@ -20,3 +21,9 @@ jobs:
       - uses: changesets/action@v2.1.2
         with:
           version-script: pnpm exec changeset version
+          # Runs when the Version Packages PR has been merged (no changesets left): builds (`prepack`) and publishes.
+          publish: pnpm exec changeset publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
