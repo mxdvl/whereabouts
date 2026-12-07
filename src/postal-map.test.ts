@@ -26,8 +26,8 @@ const dots = [[100, 100], [200, 300], [500, 200]] as const;
 
 test("a district map draws its sectors as named links to postal pages; no markers, no dots", () => {
   const svg = postalMapSvg(shapes, place("district", "AB1"), { ...options, postcodes: dots })!;
-  assert.match(svg, /<a href="\/postal\/ab1-1" aria-label="AB1 1··">/);
-  assert.match(svg, /<a href="\/postal\/ab1-2"/);
+  assert.match(svg, /<a id="p\d+" href="\/postal\/ab1-1" aria-label="AB1 1··">/);
+  assert.match(svg, /<a id="p\d+" href="\/postal\/ab1-2"/);
   assert.ok(!svg.includes('class="mk"') && !svg.includes("<circle"), "no identity circles or pills");
   assert.ok(!svg.includes('class="ink"'), "dots only on the sector view");
 });

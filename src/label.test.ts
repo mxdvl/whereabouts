@@ -80,7 +80,7 @@ const input = (over: Partial<AltInput> = {}): AltInput => ({
 test("places are links around their shape; the PNG still renders", async () => {
   const { toPng } = await import("./png.ts");
   const svg = renderPlaceMap(input({ siblings: [{ name: "A & B", href: "/administrative/E05000001", outline: rect(1000, 0, 2000, 1000) }] }));
-  assert.match(svg, /<a href="\/administrative\/E05000001" aria-label="A &amp; B"><title>A &amp; B<\/title><path /);
+  assert.match(svg, /<a id="p\d+" href="\/administrative\/E05000001" aria-label="A &amp; B"><path /);
   assert.equal(svg.match(/<a /g)?.length, 1);
   assert.ok(toPng(svg).length > 1000);
 });
@@ -90,7 +90,7 @@ test("other places in view are plain ground with the siblings' edge, links, and 
     { name: "Near", href: "/near", outline: rect(1000, 0, 1600, 1000) },
     { name: "Far away", href: "/far", outline: rect(100_000, 0, 101_000, 1000) },
   ] }));
-  assert.match(svg, /<a href="\/near" aria-label="Near"><title>Near<\/title><path d="[^"]*" class="ot"/);
+  assert.match(svg, /<a id="p\d+" href="\/near" aria-label="Near"><path d="[^"]*" class="ot"/);
   assert.match(svg, />Near</);
   assert.match(svg, /class="t"[^>]*>(<tspan[^>]*>)?Near/);
 });
@@ -127,8 +127,15 @@ test("embedded maps leave out the title, context and attribution, and use the ro
 
 test("full bleed: geometry is cut at the canvas edge, not at an inner frame", () => {
   const svg = renderPlaceMap(input({ siblings: [{ name: "Wide", href: "/w", outline: rect(-50_000, 0, 0, 1000) }] }), { embedded: true });
-  assert.doesNotMatch(svg, /clip-path/);
+  assert.match(svg, /<clipPath id="mc"><rect x="0" y="0" width="800" /, "the whole width is drawn, bleeding off both edges");
   const sibling = /class="sb"/.exec(svg) === null ? "" : svg.split('class="sb"')[0]!.split("d=\"").at(-1)!;
   const xs = [...sibling.matchAll(/M?L?(-?[\d.]+) /g)].map((m) => Number(m[1]));
   assert.ok(xs.some((x) => x < 24), `the sibling fill reaches past the 24 px margin: ${Math.min(...xs)}`);
+});
+
+test("no plates: text sits straight on the map, and the map runs under the title and the scale bar", () => {
+  const svg = renderPlaceMap(input({ siblings: [{ name: "Wide", href: "/w", outline: rect(-50_000, 0, 0, 1000) }] }));
+  assert.equal(svg.match(/<rect /g)?.length, 2, "the background and the clip, no boxes behind text");
+  assert.match(svg, /<clipPath id="mc"><rect x="0" y="0" width="800" height="800"/, "geometry bleeds to every edge of the canvas");
+  assert.doesNotMatch(svg, /<text[^>]*(stroke|paint-order)/);
 });

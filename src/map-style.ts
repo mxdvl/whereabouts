@@ -4,7 +4,7 @@
  * page theme. A standalone SVG carries its own definition block. resvg cannot resolve `var()`, so the PNG
  * swaps each `var(--map-name)` (and any fallback) for the hex of the chosen scheme (`resolveVars`).
  *
- * The roles, the same on every map kind: the selected place is filled and outlined in the accent; its
+ * The roles, the same on every map kind: the selected place has the sibling fill and an accent outline; its
  * parent's boundary is a solid line in the text colour; the edges between its children are the background
  * colour (gaps in the fill). Among the other places in view there is one distinction only: siblings (same
  * parent and level as the selected place) are filled with skies, everything else is the plain background,
@@ -22,17 +22,20 @@ export const MAP_COLOURS: Readonly<Record<string, Readonly<Record<Scheme, Colour
   bg: { light: PALETTE.clouds, dark: PALETTE.darkClouds },
   ink: { light: PALETTE.earth, dark: PALETTE.clouds },
   muted: { light: PALETTE.muted, dark: PALETTE.mutedDark },
-  /** The selected place: filled, whatever the scheme. */
-  selected: { light: PALETTE.darkSkies, dark: PALETTE.darkSkies },
+  /** The selected place: the same fill as its siblings; it is told apart by its accent boundary and bold name. */
+  selected: { light: PALETTE.skies, dark: PALETTE.darkSkies },
   "selected-line": { light: PALETTE.glint, dark: PALETTE.glint },
   /** Text drawn on the selected fill (its children's names, its own). */
-  "on-selected": { light: PALETTE.clouds, dark: PALETTE.clouds },
+  "on-selected": { light: PALETTE.earth, dark: PALETTE.clouds },
+  /** A place under the pointer or keyboard focus: the accent, opaque, with dark text on it. */
+  hover: { light: PALETTE.glint, dark: PALETTE.glint },
+  "on-hover": { light: PALETTE.earth, dark: PALETTE.earth },
   /** The parent's boundary: the text colour. */
   parent: { light: PALETTE.earth, dark: PALETTE.clouds },
-  /** Siblings and the ground tint: skies in both schemes. */
-  sibling: { light: PALETTE.skies, dark: PALETTE.skies },
+  /** Siblings and the ground tint: the palette's skies, and darkSkies in the dark scheme, a step off the background in both. */
+  sibling: { light: PALETTE.skies, dark: PALETTE.darkSkies },
   /** Text on the sibling tint. */
-  "on-sibling": { light: PALETTE.earth, dark: PALETTE.earth },
+  "on-sibling": { light: PALETTE.earth, dark: PALETTE.clouds },
   line: { light: PALETTE.line, dark: PALETTE.lineDark },
 };
 
@@ -58,6 +61,7 @@ export const MAP_RULES = [
   [".ch", "stroke:var(--map-bg)"],
   [".sb", "fill:var(--map-sibling);stroke:var(--map-line)"],
   [".ot", "fill:var(--map-bg);stroke:var(--map-line)"],
+  ["a:hover path,a:focus-visible path", "fill:var(--map-hover);fill-opacity:1"],
   [".dot", "fill:var(--map-selected-line);stroke:var(--map-bg)"],
 ].map(([selector, rule]) => `${selector}{${rule}}`).join("");
 

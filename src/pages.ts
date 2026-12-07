@@ -61,7 +61,6 @@ a:focus-visible, pre:focus-visible, input:focus-visible, button:focus-visible { 
 svg { display: block; max-width: 100%; height: auto; margin: 1rem 0; border: 1px solid var(--border); }
 .caption { color: var(--muted); font-size: .875rem; margin: -.5rem 0 1rem; }
 svg a { cursor: pointer; }
-svg a:hover path, svg a:focus-visible path { fill: var(--accent); fill-opacity: .35; }
 svg a:focus-visible { outline: 3px solid var(--focus); }
 form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: stretch; }
 label { display: block; font-weight: 600; flex: 1 0 100%; }

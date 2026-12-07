@@ -31,7 +31,7 @@ test("no drawn segment is longer than the longest of the source shape: rings clo
   const shapes = [["region", "E12000008"], ["nation", "E92000001"], ["nation", "W92000004"], ["region", "E12000007"], ["authority", "E06000043"], ["authority", "E06000046"]] as const;
   for (const [level, code] of shapes) {
     // The data: every ring closes (within the rounding of the source), and no edge, the closing one included, is a leap.
-    const outline = geo.outlines.get(level, code)!.outline;
+    const outline = geo.outlines!.get(level, code)!.outline;
     for (const polygon of outline.type === "Polygon" ? [outline.coordinates] : outline.coordinates) for (const ring of polygon) {
       const [first, last] = [ring[0]!, ring.at(-1)!];
       assert.ok(Math.hypot(first[0]! - last[0]!, first[1]! - last[1]!) < 25, `${code}: a ring does not close`);

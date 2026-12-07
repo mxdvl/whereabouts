@@ -3,7 +3,7 @@
  * the canvas, a view that fits the areas, and the SVG shell with its title, description, scale bar and attribution.
  * Pure and deterministic.
  */
-import { escape, labelSpot, LABEL_SIZE, n, polygons, roundLength, STYLE, textWidth } from "../render.ts";
+import { escape, labelSpot, n, polygons, roundLength, STYLE } from "../render.ts";
 import { mapStyle } from "../map-style.ts";
 import { clipPolygons, pathOf, ringBox, thin, type Polygon, type Rect } from "./geometry.ts";
 import type { Bounds } from "../wards.ts";
@@ -29,18 +29,22 @@ export function contrast(a: string, b: string): number {
 
 // --- layout of the canvas ---
 
-export type Layout = Readonly<{ frame: Rect; noteY: number; legendY: number; barY: number }>;
+/**
+ * `frame` is where names go and the shape is fitted; `clip` is where geometry is drawn: the whole width (it bleeds off the
+ * left and right edges) between the title band above and the scale bar, notes and attribution band below, which it never enters.
+ */
+export type Layout = Readonly<{ frame: Rect; clip: Rect; noteY: number; legendY: number; barY: number }>;
 
 /** `reserve` px are taken from the bottom of the map, for a key. */
 export const layoutOf = (embedded: boolean, reserve = 0): Layout => {
   const bottom = (embedded ? 668 : 640) - reserve;
-  return { frame: { left: 24, right: 776, top: embedded ? 24 : 92, bottom }, noteY: bottom + 20, legendY: (embedded ? 668 : 640) + 62, barY: embedded ? 782 : 744 };
+  return { frame: { left: 24, right: 776, top: embedded ? 24 : 92, bottom }, clip: { left: 0, right: SIZE, top: 0, bottom: SIZE }, noteY: bottom + 20, legendY: (embedded ? 668 : 640) + 62, barY: embedded ? 782 : 744 };
 };
 
 export type View = Readonly<{ x: (e: number) => number; y: (n: number) => number; scale: number; frame: Rect; visible: Bounds }>;
 
 /** The scale and offsets that fit `extent` in the frame, centred. `visible` is the whole canvas in metres. */
-export function makeView(extent: Bounds, frame: Rect, canvas = SIZE): View {
+export function makeView(extent: Bounds, frame: Rect, clip: Rect = { left: 0, top: 0, right: SIZE, bottom: SIZE }): View {
   const spanE = Math.max(extent.maxE - extent.minE, 200), spanN = Math.max(extent.maxN - extent.minN, 200);
   const scale = Math.min((frame.right - frame.left) / spanE, (frame.bottom - frame.top) / spanN);
   const offsetX = frame.left + ((frame.right - frame.left) - spanE * scale) / 2;
@@ -48,7 +52,7 @@ export function makeView(extent: Bounds, frame: Rect, canvas = SIZE): View {
   const minE = (extent.minE + extent.maxE) / 2 - spanE / 2, maxN = (extent.minN + extent.maxN) / 2 + spanN / 2;
   return {
     x: (e) => offsetX + (e - minE) * scale, y: (nn) => offsetY + (maxN - nn) * scale, scale, frame,
-    visible: { minE: minE - offsetX / scale, maxE: minE + (canvas - offsetX) / scale, minN: maxN - (canvas - offsetY) / scale, maxN: maxN + offsetY / scale },
+    visible: { minE: minE + (clip.left - offsetX) / scale, maxE: minE + (clip.right - offsetX) / scale, minN: maxN - (clip.bottom - offsetY) / scale, maxN: maxN + (offsetY - clip.top) / scale },
   };
 }
 
@@ -77,10 +81,10 @@ export const project = (outline: Outline, view: View): readonly Polygon[] =>
 
 export const pad = (frame: Rect, by: number): Rect => ({ left: frame.left - by, right: frame.right + by, top: frame.top - by, bottom: frame.bottom + by });
 
-/** The whole canvas: geometry is drawn to its edges (full bleed); only names and the scale bar keep a margin (the frame). */
+/** The whole canvas, for cutting geometry far from view (the band `Layout.clip` hides the cut). */
 export const CANVAS: Rect = { left: 0, top: 0, right: SIZE, bottom: SIZE };
 
-/** A path of the outlines in px, cut to the canvas (plus a margin the canvas edge hides), thinned to the pixel. */
+/** A path of the outlines in px, cut to the canvas plus a margin (the clip of the map hides where it was cut), thinned to the pixel. */
 export const pathIn = (polys: readonly Polygon[], step = 1.2): string => pathOf(clipPolygons(polys, pad(CANVAS, 30)), step);
 
 export function polygonBox(polys: readonly Polygon[]): Rect {
@@ -93,7 +97,7 @@ export const area = (r: Rect) => Math.max(0, r.right - r.left) * Math.max(0, r.b
 export { thin };
 
 /** A link around markup. */
-export const link = (href: string, name: string, inner: string) => `<a href="${escape(href)}" aria-label="${escape(name)}">${inner}</a>`;
+export const link = (href: string, name: string, inner: string, id?: string) => `<a${id === undefined ? "" : ` id="${id}"`} href="${escape(href)}" aria-label="${escape(name)}">${inner}</a>`;
 
 /** A ground area as a quiet link: the boundary, with the name as a tooltip. */
 export const countText = (count: number | undefined, unit: string | undefined) => (count === undefined || unit === undefined ? "" : ` — ${count.toLocaleString("en-GB")} ${count === 1 ? unit.replace(/s$/, "") : unit}`);
@@ -128,36 +132,29 @@ export function wrap(text: string, max: number, size = 12): readonly string[] {
   return line === "" ? lines : [...lines, line];
 }
 
-/** Text on a plate of the ground colour, so it reads whatever the map draws under it. */
-export const plated = (cls: string, x: number, y: number, size: number, text: string, extra = "", bold = false, anchor: "start" | "end" = "start") => {
-  const width = textWidth(text, bold) * (size / LABEL_SIZE) * 0.92 + 12;
-  const left = anchor === "start" ? x - 6 : x - width + 6;
-  return `<rect class="bg" x="${n(left)}" y="${n(y - size)}" width="${n(width)}" height="${n(size + 7)}"/>${textAt(cls, x, y, size, text, extra)}`;
-};
-
 export function shell(input: AltInput, { scheme = "auto", embedded = false }: Options, parts: Parts): string {
-  const { layout: { frame, noteY, barY }, scale } = parts;
+  const { layout: { frame, clip, noteY, barY }, scale } = parts;
   const bar = roundLength((frame.right - frame.left) / scale / 5);
   const barLabel = bar >= 1000 ? `${bar / 1000} km` : `${bar} m`;
   const noteLines = parts.note === undefined || parts.note === "" ? [] : wrap(parts.note, frame.right - frame.left, 12);
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" role="group" aria-labelledby="mt" aria-describedby="md" font-family="${STYLE.font}">`,
-    `<title id="mt">${escape(input.name)}</title><desc id="md">${escape(input.description)}${parts.note === undefined || parts.note === "" ? "" : ` ${escape(parts.note)}`}</desc>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" role="group" aria-label="${escape(input.name)}" aria-describedby="md" font-family="${STYLE.font}">`,
+    `<desc id="md">${escape(input.description)}${parts.note === undefined || parts.note === "" ? "" : ` ${escape(parts.note)}`}</desc>`,
     `<style>${mapStyle(embedded, scheme)}</style>`,
     `<rect class="bg" width="${SIZE}" height="${SIZE}"/>`,
-    parts.map,
+    `<clipPath id="mc"><rect x="${clip.left}" y="${clip.top}" width="${clip.right - clip.left}" height="${clip.bottom - clip.top}"/></clipPath>`,
+    `<g clip-path="url(#mc)">${parts.map}</g>`,
     ...(embedded ? [] : [
-      plated("k", 24, 38, 22, input.title, 'font-weight="700"', true),
-      plated("m", 24, 58, 13, input.context),
-      plated("m", 24, 75, 12, input.vintage),
+      textAt("k", 24, 38, 22, input.title, 'font-weight="700"'),
+      textAt("m", 24, 58, 13, input.context),
+      textAt("m", 24, 75, 12, input.vintage),
     ]),
     ...(parts.after === undefined ? [] : [parts.after]),
-    ...noteLines.map((line, i) => plated("m", frame.left, noteY + i * 15, 12, line)),
+    ...noteLines.map((line, i) => textAt("m", frame.left, noteY + i * 15, 12, line)),
     ...(parts.legend === undefined ? [] : [parts.legend]),
-    `<rect class="bg" x="${n(frame.left - 6)}" y="${n(barY - 8)}" width="${n(Math.max(bar * scale, textWidth(barLabel, false) * (11 / LABEL_SIZE)) + 12)}" height="32"/>`,
     `<path class="rule" d="M${frame.left} ${barY}h${n(bar * scale)}" stroke-width="2"/>`,
     textAt("k", frame.left, barY + 16, 11, barLabel),
-    ...(embedded ? [] : input.attribution.map((line, i) => plated("m", SIZE - 24, barY - 2 + i * 13, 10, line, 'text-anchor="end"', false, "end"))),
+    ...(embedded ? [] : input.attribution.map((line, i) => textAt("m", SIZE - 24, barY - 2 + i * 13, 10, line, 'text-anchor="end"'))),
     `</svg>`,
     "",
   ].join("\n");

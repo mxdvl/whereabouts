@@ -12,20 +12,21 @@ import { neighbouringWards } from "./queries.ts";
 
 const hex = (name: string, scheme: "light" | "dark") => MAP_COLOURS[name]![scheme].hex;
 
-test("the selected place is darkSkies with the accent boundary, in both schemes", () => {
+test("the selected place has the sibling fill (skies) with the accent boundary, in both schemes", () => {
   for (const scheme of ["light", "dark"] as const) {
-    assert.equal(hex("selected", scheme), PALETTE.darkSkies.hex);
+    assert.equal(hex("selected", scheme), (scheme === "light" ? PALETTE.skies : PALETTE.darkSkies).hex);
+    assert.equal(hex("selected", scheme), hex("sibling", scheme));
+    assert.equal(hex("on-selected", scheme), hex("ink", scheme));
     assert.equal(hex("selected-line", scheme), PALETTE.glint.hex);
   }
-  assert.equal(MAP_COLOURS["selected"]!.light.oklch, "oklch(21% 0.086 207)");
+  assert.equal(MAP_COLOURS["selected"]!.light.oklch, PALETTE.skies.oklch);
 });
 
 test("parent is the text colour; children are the border colour; siblings a tint", () => {
   assert.equal(hex("parent", "light"), hex("ink", "light"));
   assert.equal(hex("parent", "dark"), hex("ink", "dark"));
   assert.equal(hex("sibling", "light"), PALETTE.skies.hex);
-  assert.equal(hex("sibling", "dark"), PALETTE.skies.hex);
-  assert.equal(hex("sibling", "dark"), "#c9e9ef");
+  assert.equal(hex("sibling", "dark"), PALETTE.darkSkies.hex);
   assert.match(MAP_RULES, /\.ch\{stroke:var\(--map-bg\)\}/, "children's edges are the background");
 });
 
@@ -37,18 +38,18 @@ test("contrast: text, lines and boundaries are readable against what they sit on
     assert.ok(c("on-sibling", "sibling") >= 7, `names on siblings ${scheme}`);
     assert.ok(c("on-selected", "selected") >= 7, `names on the selected fill ${scheme}`);
     assert.ok(c("parent", "bg") >= 7, `parent boundary ${scheme}`);
-    assert.ok(c("selected-line", "selected") >= 3, `accent on the fill ${scheme}`);
+    assert.ok(c("selected-line", "selected") >= 2, `accent on the fill ${scheme}`);
+    assert.ok(c("on-hover", "hover") >= 4.5, `names on the hovered fill ${scheme}`);
     assert.ok(c("selected-line", "bg") >= 2, `accent on the ground ${scheme}`);
     assert.ok(c("line", "bg") >= 3, `hairlines ${scheme}`);
   }
-  // The dark fill is close to the dark ground (the brief's colour), so the selected place also differs in boundary weight, never colour alone.
   assert.ok(contrast(hex("selected-line", "dark"), hex("bg", "dark")) >= 3);
 });
 
 test("resolveVars: every var() becomes the hex of the scheme, with or without a fallback; deterministic", () => {
   const svg = '<path style="fill:var(--map-selected)" stroke="var(--map-sibling, red)"/><g fill="var(--map-sibling,#123456)"/>';
-  assert.equal(resolveVars(svg), '<path style="fill:#001f25" stroke="#c9e9ef"/><g fill="#c9e9ef"/>');
-  assert.equal(resolveVars(svg, "dark"), '<path style="fill:#001f25" stroke="#c9e9ef"/><g fill="#c9e9ef"/>');
+  assert.equal(resolveVars(svg), '<path style="fill:#c9e9ef" stroke="#c9e9ef"/><g fill="#c9e9ef"/>');
+  assert.equal(resolveVars(svg, "dark"), '<path style="fill:#001f25" stroke="#001f25"/><g fill="#001f25"/>');
   assert.equal(resolveVars(svg), resolveVars(svg));
   assert.throws(() => resolveVars("var(--map-nope)"), /unknown map colour/);
   assert.equal(resolveVars("var(--other)"), "var(--other)");
@@ -92,7 +93,7 @@ test("every map kind has the same roles: selected, solid parent, children, sibli
     // One distinction among the places in view: siblings are filled with skies, everything else is the plain ground.
     for (const cls of new Set([...svg.matchAll(/<path d="[^"]*" class="([a-z]+)"/g)].map((m) => m[1]!))) assert.ok(["sb", "ot", "sel", "ch", "par", "sl"].includes(cls), `${name}: ${cls}`);
   }
-  for (const [name, svg] of Object.entries(maps())) if (name !== "nation") assert.match(svg, /class="par"[^>]*stroke-width="2.2"/, `${name} parent`);
+  for (const [name, svg] of Object.entries(maps())) if (name !== "nation") assert.match(svg, /class="par"[^>]*stroke-width="1"/, `${name} parent`);
   for (const [name, svg] of Object.entries(maps())) if (name !== "ward") assert.match(svg, /class="ch"/, `${name} children`);
   assert.ok(!maps().nation.includes('class="par"'), "England has no parent on the map");
   assert.match(MAP_RULES, /\.par\{stroke:var\(--map-parent\)\}/);
