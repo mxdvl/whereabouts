@@ -33,5 +33,5 @@ test("the map draws other wards as thin outlines, never the ward or its neighbou
   const ward = index.get(hackneyWick)!;
   // The ward, its neighbours and every other ward of its authority, each drawn once.
   const drawn = new Set([...ward.neighbours, ...index.wards.filter((w) => w.lad === ward.lad && w.code !== ward.code).map((w) => w.code)]);
-  assert.equal(svg.match(/fill-rule="evenodd"/g)!.length, 1 + drawn.size);
+  assert.equal(svg.match(/fill-rule="evenodd"/g)!.length, 2 + drawn.size); // the selected ward: a fill and a boundary
 });
