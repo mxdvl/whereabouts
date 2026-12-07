@@ -23,7 +23,7 @@ import { YearMonthCodec } from "../src/temporal.ts";
  * - `quantization`: coordinates are snapped to a grid of this many cells along the longer side of
  *   England and Wales (about 7 m per cell), the same for every level.
  */
-export const PARAMS: TierParams = { tiers: [1_000_000, 300_000, 100_000, 400], quantization: 1e5 };
+export const PARAMS = { tiers: [1_000_000, 300_000, 100_000, 400], quantization: 1e5 } as const satisfies TierParams;
 /** Tier of the ward maps: all points. */
 export const WARD_TIER = PARAMS.tiers.length - 1;
 
