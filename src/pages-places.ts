@@ -61,14 +61,15 @@ export function sections(geo: Geography, target: Place): Html {
   return html`${renderLadder(geo, target)}${neighbourLinks.length === 0 ? "" : html`<h2>Neighbouring areas</h2><ol>${neighbourLinks.map((place) => html`<li><a href="${place.path}">${place.name}</a></li>`)}</ol>`}`;
 }
 
-export function placePage(geo: Geography, target: Place, provenance: Provenance): Html {
+/** `map` replaces the inline map (the pre-built site shows an `<img>` of the map's own SVG file). */
+export function placePage(geo: Geography, target: Place, provenance: Provenance, map: Html | undefined = placeMap(geo, target)): Html {
   const { links } = linksFor(geo, target);
   const parent = Object.values(links.parents).at(-1);
   return layout(
     `${target.name} · ${LABEL[target.level]} · whereabouts`,
     `${LABEL[target.level]} ${target.name}${parent === undefined ? "" : ` in ${parent.name}`}.`,
     html`<h1>${target.name}</h1>
-${placeMap(geo, target)}
+${map}
 ${details(geo, target, { first: [{ label: "Code", value: html`${target.code}` }] })}
 ${sections(geo, target)}`,
     provenance,
