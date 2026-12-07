@@ -1,6 +1,6 @@
 /**
  * Outlines of authorities, regions and nations as GeoJSON in BNG metres, decoded from the one
- * shared-arc topology (`data/england-wales.topojson`) that also holds the wards. Each level
+ * shared-arc topology (`data/england-wales.topo.json`) that also holds the wards. Each level
  * keeps only the points its map scale needs (`atTier`). No I/O and no `node:*`.
  */
 import { feature } from "topojson-client";

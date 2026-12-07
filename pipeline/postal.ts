@@ -147,7 +147,7 @@ export async function buildPostal(): Promise<Cached> {
   let bytes = 0;
   for (const level of POSTAL_LEVELS) {
     const text = outlineFile(simplifiedPostal(level, shapes[level]), { vintage: "2021", source: `${boundaries.meta.service}, assigned by majority postcode sector and dissolved`, params: POSTAL_PARAMS[level] }, level);
-    await writeFile(join(POSTAL_DIR, `${level}.topojson`), text);
+    await writeFile(join(POSTAL_DIR, `${level}.topo.json`), text);
     bytes += Buffer.byteLength(text);
     console.log(`postal: ${level} ${shapes[level].length} shapes, ${(Buffer.byteLength(text) / 1e3).toFixed(0)} KB`);
   }
