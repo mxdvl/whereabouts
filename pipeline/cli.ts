@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { type Cached, fetchPolicy } from "./cache.ts";
 import { fetchOutputAreas } from "./oa.ts";
 import { buildPostal } from "./postal.ts";
+import { buildCensus } from "./census.ts";
 import { buildPostcodes } from "./postcodes.ts";
 import { buildWards } from "./topology.ts";
 import { buildWardHistoryFile } from "./ward-history.ts";
@@ -14,6 +15,8 @@ Steps:
   wards   fetch ward boundaries (England and Wales, latest vintage)
   topology   build data/england-wales.topo.json from the cached wards (offline)
   postcodes  build data/postcodes/ from the cached NSPL (offline)
+  census     Census 2021 at OA21 (Nomis, about 1,200 requests, one-off with --fetch), summed to
+             wards, authorities and nations: data/indicators/census-2021.json and data/datasets.json
   ward-history  fetch nine small ward code lists (about 3 MB, 54 requests) and build
              data/geography/ward-history.json: which ward codes exist in which vintage
   oa         fetch the Output Area boundaries (OA21, generalised; about 55 to 85 MB). Needs --fetch, once
@@ -38,6 +41,7 @@ const STEPS = {
   wards: () => fetchWards(policy),
   topology: () => buildWards(),
   postcodes: () => buildPostcodes(),
+  census: () => buildCensus(policy),
   "ward-history": () => buildWardHistoryFile(policy),
   oa: () => fetchOutputAreas(policy),
   postal: () => buildPostal(),

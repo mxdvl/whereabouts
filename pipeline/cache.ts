@@ -92,8 +92,9 @@ export async function cached(
     const provenance = await produce(partial);
     const { size } = await stat(partial);
     const meta: Meta = { ...provenance, fetchedAt: Temporal.Now.instant(), bytes: size };
-    await rename(partial, path);
+    // Meta first: a crash between the two leaves meta without data (refetched), never data without meta (an error).
     await writeFile(metaPath(path), `${JSON.stringify(Meta.encode(meta), null, 2)}\n`);
+    await rename(partial, path);
     return { path, meta, fetched: true };
   } finally {
     await rm(partial, { force: true });

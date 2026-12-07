@@ -330,3 +330,64 @@ cached **fails** and tells you which flag to pass:
 | *(none)* | Use the cache only. A missing file is an error |
 | `--fetch` | Fetch what is **missing**. Never touches existing files |
 | `--refetch` | Replace files that already exist. Implies `--fetch` |
+
+## Datasets and indicators (enrichment)
+
+### Dataset
+One source of numbers joined to areas by [GSS code](#gss-code), with a record
+in `data/datasets.json`: its publisher, the source tables, `sourceGeography`
+(what it was published at, e.g. `OA21`), `outputGeography` (what we store, e.g.
+`WD26`), `vintage`, `method`, `lookupVintage`, `fetchedAt`, licence,
+attribution and indicators. The numbers live in `data/indicators/<id>.json`:
+integer counts only, nested per area (`areas[code].ethnicity.white`), keyed by GSS code.
+An area with no data is absent from the file (never null or zero).
+
+### Indicator
+A named measure derived from stored fields (paths such as `ethnicity.white`): a plain count (`population`) or
+parts over a denominator (`noCar` is no-car households over all households).
+Percentages are never stored, they are computed at run time. An indicator is
+neutral: `higherIs` is always `neutral`, because a rank is not a quality ranking.
+
+### Rank scope
+A rank only means something against a stated group: the wards of the same
+local authority, or all wards in England and Wales. Output always names the
+scope next to the rank (`rankScope`).
+
+### Best-fit
+How a lookup assigns an Output Area to a ward that it does not sit wholly
+inside: the whole OA goes to the ward holding most of it (or its population
+centroid). Numbers summed from OAs to wards by a best-fit lookup are an
+approximation of that ward, and say so (`method`, flag `approximateGeography`).
+
+### Vintage vs lookup vintage
+The `vintage` of a dataset is the date its numbers describe (Census 2021:
+21 March 2021). The `lookupVintage` is the vintage of the lookup used to move
+them to another geography (`OA21_WD26_LAD26_EW_LU`: May 2026). The two differ
+by design; changing the lookup changes the sums, so both are recorded.
+
+### Small numbers
+Census 2021 is protected by targeted record swapping and by a cell-key method
+that adds random noise to cell counts; ONS says small counts "were more likely
+to have been perturbed than large counts" (wording in [NOTICE.md](NOTICE.md)).
+The smaller the count, the larger the share of it that may be noise: three
+people of noise is three percentage points on 100 and fifteen on 20.
+
+Our rule, stored in every dataset record (`smallNumbers`) so every tool, page
+and map applies it the same way:
+
+- **`denominatorBelow: 100`**: a ratio whose denominator (its total) is under
+  100 is flagged `smallNumbers`. Show it with a warning and do not rank or
+  compare it closely. Counts are always shown as stored.
+- **`percentDecimals: 0`**: percentages are whole numbers. A decimal would claim
+  precision the noise does not allow, and even at 100 or more a difference of a
+  point or two between areas is within noise.
+
+**This is our own conservative choice.** ONS gives no numeric threshold for
+"small"; 100 and 0 decimals were proposed here and accepted by the maintainer.
+Change them in `SMALL_NUMBERS` in `pipeline/census.ts` and re-run the step; do
+not special-case a consumer. In the real data it affects the nine wards under
+500 residents (mostly City of London and Isles of Scilly) and three wards with
+under 100 households.
+
+Totals differ between tables and from published ward figures by a few counts,
+and that is expected.
