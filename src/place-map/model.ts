@@ -52,6 +52,8 @@ export type AltInput = Readonly<{
   siblings?: readonly Linked[];
   /** Every other place in view (not selected, parent or sibling), of the selected place's level: the plain background with the same edge, each a link. */
   others: (visible: Bounds) => readonly Linked[];
+  /** England and Wales as land, at the map's tier: outside it is the sea colour. Absent when the map has no outlines. */
+  land?: readonly Outline[];
   /** Places that decide how much the map shows besides the selected place and its children (a ward's neighbours). */
   near?: readonly Area[];
   /** A point to mark, such as a postcode, in BNG metres. */
@@ -83,6 +85,9 @@ const LEVEL_NAME: Readonly<Record<string, string>> = { nation: "Nation", region:
 const attributionOf = (geo: Pick<Geography, "wards" | "postcodes">) => [...new Set([...geo.wards.attribution, ...geo.postcodes.attribution])];
 
 /** The tier of the maps whose places (their children) are of a level: everything on a map is drawn at it. */
+/** England and Wales at a tier, as the land the sea colour surrounds. */
+const landAt = (outlines: Outlines | undefined, tier: number) => (outlines === undefined ? {} : { land: outlines.all("nation", tier).map((s) => s.outline) });
+
 const tierOf = (level: "nation" | "region" | "authority" | "ward") => TIER_OF[level];
 
 /** Everything an alternative needs to draw the map of a place; `undefined` for a ward or postcode, which keep their own map. */
@@ -128,7 +133,7 @@ export function altInputFor(geo: Geography, target: Place): AltInput | undefined
   };
   const kind = level === "authority" ? "wards" : itemUnit;
   return {
-    ...base, items, ground, unit: undefined, others, siblings,
+    ...base, items, ground, unit: undefined, others, siblings, ...landAt(outlines, tier),
     ...(shape === undefined ? {} : { selected: { name: target.name, outline: shape.outline } }),
     ...(parentShape === undefined || parentName === undefined ? {} : { parent: { name: parentName, outline: parentShape.outline } }),
     context: `${LEVEL_NAME[level]} with ${words(items.length, kind === "local authorities" ? "local authority" : kind.replace(/s$/, ""), kind)}`,
@@ -155,7 +160,7 @@ export function wardInputFor(
     level: "ward", attribution, title, context, vintage, itemUnit: "wards", items: [], unit: undefined, ground: [],
     selected: { name: ward.name, outline: wards.outline(ward.code, tier).geometry },
     ...(shape === undefined ? {} : { parent: { name: ward.ladName, outline: shape.outline } }),
-    siblings, near, others: (visible) => wards.intersecting(visible).filter((w) => !set.has(w.code)).map(area),
+    siblings, near, others: (visible) => wards.intersecting(visible).filter((w) => !set.has(w.code)).map(area), ...landAt(outlines, tier),
     ...(marker === undefined ? {} : { marker }),
     name: `Map of ${ward.name} and the wards around it, each a link to its page`,
     description: `${ward.name}, ${ward.ladName}, with the other wards of its authority and the wards around it, each a link to its page.`,
@@ -174,7 +179,7 @@ export function indexInputFor(geo: Geography): AltInput | undefined {
     return place === undefined ? [] : [{ name: place.name, outline: shape.outline, href: place.path, item: nationPlaces.indexOf(place) }];
   });
   return {
-    level: "nation", attribution, place: nationPlaces[0]!, ground, unit: undefined, others: () => [],
+    level: "nation", attribution, place: nationPlaces[0]!, ground, unit: undefined, others: () => [], ...landAt(outlines, tier),
     title: "England and Wales", context: `${plural(nationPlaces.length, "nation")}`, vintage: `Boundaries ${outlines.vintage}`, itemUnit: "nations",
     items: nationPlaces.map((p): Item => ({ name: p.name, href: p.path })),
     name: "Map of England and Wales, each nation a link to its page",

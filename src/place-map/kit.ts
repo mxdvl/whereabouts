@@ -141,7 +141,7 @@ export function shell(input: AltInput, { scheme = "auto", embedded = false }: Op
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" role="group" aria-label="${escape(input.name)}" aria-describedby="md" font-family="${STYLE.font}">`,
     `<desc id="md">${escape(input.description)}${parts.note === undefined || parts.note === "" ? "" : ` ${escape(parts.note)}`}</desc>`,
     `<style>${mapStyle(embedded, scheme)}</style>`,
-    `<rect class="bg" width="${SIZE}" height="${SIZE}"/>`,
+    `<rect class="${input.land === undefined ? "bg" : "sea"}" width="${SIZE}" height="${SIZE}"/>`,
     `<clipPath id="mc"><rect x="${clip.left}" y="${clip.top}" width="${clip.right - clip.left}" height="${clip.bottom - clip.top}"/></clipPath>`,
     `<g clip-path="url(#mc)">${parts.map}</g>`,
     ...(embedded ? [] : [

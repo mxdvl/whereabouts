@@ -91,7 +91,7 @@ test("every map kind has the same roles: selected, solid parent, children, sibli
     assert.ok(!svg.includes("--map-bg:"), `${name} leaves the variables to the page`);
     assert.ok(!svg.includes("stroke-dasharray"), `${name}: nothing is dashed`);
     // One distinction among the places in view: siblings are filled with skies, everything else is the plain ground.
-    for (const cls of new Set([...svg.matchAll(/<path d="[^"]*" class="([a-z]+)"/g)].map((m) => m[1]!))) assert.ok(["sb", "ot", "sel", "ch", "par", "sl"].includes(cls), `${name}: ${cls}`);
+    for (const cls of new Set([...svg.matchAll(/<path d="[^"]*" class="([a-z]+)"/g)].map((m) => m[1]!))) assert.ok(["sb", "ot", "sel", "ch", "par", "sl", "land"].includes(cls), `${name}: ${cls}`);
   }
   for (const [name, svg] of Object.entries(maps())) if (name !== "nation") assert.match(svg, /class="par"[^>]*stroke-width="1"/, `${name} parent`);
   for (const [name, svg] of Object.entries(maps())) if (name !== "ward") assert.match(svg, /class="ch"/, `${name} children`);

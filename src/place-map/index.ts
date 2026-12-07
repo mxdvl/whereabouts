@@ -34,6 +34,7 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
   };
 
   const others = input.others(view.visible).map((o) => ({ ...o, polys: project(o.outline, view) }));
+  const land = (input.land ?? []).map((outline) => project(outline, view));
   const siblings = (input.siblings ?? []).map((s) => ({ ...s, polys: project(s.outline, view) }));
   const children = input.ground.map((g) => ({ ...g, polys: project(g.outline, view) }));
   const own = selected === undefined ? undefined : { ...selected, polys: project(selected.outline, view) };
@@ -77,6 +78,7 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
   const legend = input.items.length === 0 ? undefined : textAt("k", frame.left, layout.legendY + 10, 11, `Names are in the list of ${input.itemUnit}, every area is a link`);
   // Back to front: the other places in view (plain ground), siblings (skies), the selected fill, its children (their edges are the ground colour), the parent's boundary, the selected boundary.
   const shapes = [
+    ...land.flatMap((polys) => (d(polys) === "" ? [] : [`<path d="${d(polys)}" class="land" fill-rule="evenodd" pointer-events="none"/>`])),
     ...others.flatMap((o) => drawn(o.href, o.name, o.polys, 'class="ot" stroke-width="0.6" stroke-linejoin="round" fill-rule="evenodd"')),
     ...siblings.flatMap((s) => drawn(s.href, s.name, s.polys, 'class="sb" stroke-width="0.6" stroke-linejoin="round" fill-rule="evenodd"')),
     ...(own === undefined ? [] : [`<path d="${d(own.polys)}" class="sel" fill-rule="evenodd" pointer-events="none"/>`]),

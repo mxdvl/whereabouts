@@ -20,6 +20,8 @@ type Colour = Readonly<{ hex: string; oklch: string }>;
 /** Each variable, without the `--map-` prefix, for light and dark. */
 export const MAP_COLOURS: Readonly<Record<string, Readonly<Record<Scheme, Colour>>>> = {
   bg: { light: PALETTE.clouds, dark: PALETTE.darkClouds },
+  /** Land (England and Wales) is the background; outside it is the sea colour: a step off the land, between it and the siblings. */
+  sea: { light: PALETTE.sea, dark: PALETTE.darkSea },
   ink: { light: PALETTE.earth, dark: PALETTE.clouds },
   muted: { light: PALETTE.muted, dark: PALETTE.mutedDark },
   /** The selected place: the same fill as its siblings; it is told apart by its accent boundary and bold name. */
@@ -53,7 +55,7 @@ export function mapVariables(selector: string, scheme: Scheme | "auto" = "auto")
 
 /** The classes of the map markup, in the variables. */
 export const MAP_RULES = [
-  [".bg", "fill:var(--map-bg)"], [".k", "fill:var(--map-ink)"], [".m", "fill:var(--map-muted)"],
+  [".bg", "fill:var(--map-bg)"], [".sea", "fill:var(--map-sea)"], [".land", "fill:var(--map-bg);stroke:none"], [".k", "fill:var(--map-ink)"], [".m", "fill:var(--map-muted)"],
 [".ink", "stroke:var(--map-ink)"], [".rule", "stroke:var(--map-ink)"],
   [".t", "fill:var(--map-ink)"], [".ts", "fill:var(--map-on-sibling)"], [".on", "fill:var(--map-on-selected)"],
   [".sel", "fill:var(--map-selected);stroke:none"], [".sl", "fill:none;stroke:var(--map-selected-line);pointer-events:none"],
@@ -61,7 +63,7 @@ export const MAP_RULES = [
   [".ch", "stroke:var(--map-bg)"],
   [".sb", "fill:var(--map-sibling);stroke:var(--map-line)"],
   [".ot", "fill:var(--map-bg);stroke:var(--map-line)"],
-  ["a:hover path,a:focus-visible path", "fill:var(--map-hover);fill-opacity:1"],
+  ["a:hover path,a:focus-visible path", "fill:var(--map-hover);fill-opacity:1;stroke-width:1.4"],
   [".dot", "fill:var(--map-selected-line);stroke:var(--map-bg)"],
 ].map(([selector, rule]) => `${selector}{${rule}}`).join("");
 
