@@ -25,7 +25,7 @@ export type Outlines = Readonly<{
   all: (level: OutlineLevel, tier?: number) => readonly Shape[];
   get: (level: OutlineLevel, code: string, tier?: number) => Shape | undefined;
   /** Shapes of a level whose bounding box overlaps the rectangle. */
-  intersecting: (level: OutlineLevel, bounds: Bounds) => readonly Shape[];
+  intersecting: (level: OutlineLevel, bounds: Bounds, tier?: number) => readonly Shape[];
   /** The vintage of the ward boundaries they were dissolved from. */
   vintage: string;
 }>;
@@ -68,7 +68,7 @@ export function parseOutlines(json: unknown): Outlines {
   return {
     all,
     get: (level, code, tier = TIER_OF[level]) => (all(level, tier), byCode.get(`${level}:${tier}`)!.get(code)),
-    intersecting: (level, b) => all(level).filter((s) => s.bounds.minE <= b.maxE && s.bounds.maxE >= b.minE && s.bounds.minN <= b.maxN && s.bounds.maxN >= b.minN),
+    intersecting: (level, b, tier) => all(level, tier).filter((s) => s.bounds.minE <= b.maxE && s.bounds.maxE >= b.minE && s.bounds.minN <= b.maxN && s.bounds.maxN >= b.minN),
     vintage: file.vintage,
   };
 }

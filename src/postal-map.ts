@@ -59,7 +59,7 @@ export function postalInputFor(shapes: PostalShapes, target: Place, { postcodes 
   return {
     level, attribution, place: target, title: `${LEVEL_NAME[level]} ${target.code}`, vintage: `Output Area boundaries ${vintage}`,
     context: level === "sector" ? "Approximate shape, built from Output Areas" : `${childShapes.length.toLocaleString("en-GB")} ${unit}, approximate shapes built from Output Areas`,
-    itemUnit: unit, items, ground, unit: undefined, surroundings: () => [], siblings,
+    itemUnit: unit, items, ground, unit: undefined, others: () => [], siblings,
     selected: { name: level === "sector" ? nameOf("sector", own.code) : own.code, outline: own.outline },
     ...(parentShape === undefined ? {} : { parent: { name: parentShape.code, outline: parentShape.outline } }),
     ...(level === "sector" && postcodes.length > 0 ? { dots: postcodes } : {}),

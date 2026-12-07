@@ -1,44 +1,18 @@
 /**
- * The place map of an administrative place (nation, region, authority): its real boundaries as quiet
- * links, each named over its own area with collision handling (`names.ts`). No markers, pills or
- * postcode dots here; postal places are drawn by `postal-map.ts` from Output Areas.
+ * The place map of any place (index, nation, region, authority, ward, postal): its real boundaries as
+ * quiet links, each named over its own area (`names.ts`). Every level of a map is drawn from one topology at
+ * one tier (`model.ts`), so the selected boundary is the outer edge of its children and coincides with its
+ * parent's. Geometry runs to the edge of the canvas; names and the scale bar keep a margin.
  */
 import { escape } from "../render.ts";
-import type { AltInput, Area } from "./model.ts";
-import { area, extentOf, layoutOf, link, makeView, pathIn, polygonBox, project, shell, spotOf, surroundingsMarkup, textAt, countText, type Options, type Taken } from "./kit.ts";
-import { grid, labelMarkup, placeLabel, type Label } from "./names.ts";
+import { area, extentOf, layoutOf, link, makeView, pathIn, plated, polygonBox, project, shell, spotOf, countText, type Options } from "./kit.ts";
+import { clipPolygons, type Polygon } from "./geometry.ts";
+import type { AltInput } from "./model.ts";
+import { contains, labelMarkup, placeName, type Candidate, type Label, type Taken, type Tone } from "./names.ts";
 
 export type { Options };
 export type { AltInput } from "./model.ts";
-export { altInputFor, indexInputFor } from "./model.ts";
-
-/** Names for the items of a map: biggest first, those with no clear place left off, with a sentence saying so. */
-type Spot = ReturnType<typeof spotOf>;
-
-/** Names for the children (or, on the index map, the nations), then for the siblings that have room for one. Children come first so a sibling never takes their place. */
-function namesOn(input: AltInput, view: ReturnType<typeof makeView>, taken: Taken): Readonly<{ labels: readonly Label[]; siblingLabels: readonly Label[]; note: string }> {
-  const { frame } = view;
-  const crowd = grid(frame);
-  const candidates = input.items.flatMap((item, i) => {
-    const owner = input.ground.find((g) => g.item === i);
-    const polys = owner === undefined ? undefined : project(owner.outline, view);
-    const spot: Spot = item.position !== undefined ? { x: view.x(item.position[0]), y: view.y(item.position[1]), width: Infinity } : polys === undefined ? undefined : spotOf(polys, frame);
-    return spot === undefined ? [] : [{ name: item.name, spot, rank: item.count ?? (polys === undefined ? 0 : area(polygonBox(polys))) }];
-  });
-  // Most important first (the biggest or busiest), ties by name, so the same input gives the same map.
-  const place = (list: typeof candidates) => list.toSorted((a, b) => b.rank - a.rank || a.name.localeCompare(b.name, "en")).flatMap(({ name, spot }) => {
-    const label = spot === undefined ? undefined : placeLabel(name, [spot.x, spot.y], { frame, taken, crowd, limit: 3, room: spot.width });
-    return label === undefined ? [] : [label];
-  });
-  const labels = place(candidates);
-  const siblingLabels = place((input.siblings ?? []).flatMap((s) => {
-    const polys = project(s.outline, view);
-    const spot = spotOf(polys, frame);
-    return spot === undefined ? [] : [{ name: s.name, spot, rank: area(polygonBox(polys)) }];
-  }));
-  const hidden = input.items.length - labels.length;
-  return { labels, siblingLabels, note: hidden <= 0 ? "" : `${labels.length === 0 ? "No names" : `${labels.length} of ${input.items.length} names`} fit; the rest are in the list under the map.` };
-}
+export { altInputFor, indexInputFor, wardInputFor } from "./model.ts";
 
 /** A path as a link (when it has a `href`) with a tooltip. */
 const titled = (href: string, name: string, title: string, shape: string) => (href === "" ? `<g><title>${escape(title)}</title>${shape}</g>` : link(href, name, `<title>${escape(title)}</title>${shape}`));
@@ -48,24 +22,68 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
   const layout = layoutOf(embedded);
   const { frame } = layout;
   const view = makeView(extentOf(input), frame);
-  const d = (outline: Area["outline"], step?: number) => pathIn(project(outline, view), frame, step);
-  const selected = input.selected;
+  const { selected } = input;
+  const d = (polys: readonly Polygon[]) => pathIn(polys);
+  /** A shape as a link with a tooltip, or nothing when none of it is on the canvas. */
+  const drawn = (href: string, name: string, title: string, polys: readonly Polygon[], attributes: string) => {
+    const path = d(polys);
+    return path === "" ? [] : [titled(href, name, title, `<path d="${path}" ${attributes}/>`)];
+  };
 
-  // Back to front: faint surroundings, siblings (a ground tint, links), the selected fill, its children's edges (background-coloured gaps), the parent's boundary, the selected boundary.
-  const siblings = (input.siblings ?? []).map((s) => titled(s.href, s.name, s.name, `<path d="${d(s.outline)}" class="sb" stroke-width="1" stroke-linejoin="round" fill-rule="evenodd"/>`));
-  const parent = input.parent === undefined ? [] : [`<path d="${d(input.parent.outline)}" class="par" fill="none" stroke-width="2.2" stroke-dasharray="8 4" stroke-linejoin="round"><title>${escape(`${input.parent.name}, the parent`)}</title></path>`];
-  const own = selected === undefined ? [] : [`<g><title>${escape(selected.name)}</title><path d="${d(selected.outline)}" class="sel" fill-rule="evenodd"/></g>`];
-  // The selected boundary is drawn last, over the children's edges and the parent's boundary.
-  const edge = selected === undefined ? [] : [`<path d="${d(selected.outline)}" class="sl" stroke-width="3.2" stroke-linejoin="round" fill-rule="evenodd"/>`];
-  // Children: outlined only, but the inside is still clickable (a painted fill with no opacity).
-  const paint = selected === undefined ? "" : ' fill="#000" fill-opacity="0"';
-  const children = input.ground.map((g) => titled(g.href, g.name, `${g.name}${countText(g.count, input.unit)}`, `<path d="${d(g.outline)}" class="${selected === undefined ? "sb" : "ch"}"${paint} stroke-width="1.2" stroke-linejoin="round" fill-rule="evenodd"/>`));
+  const others = input.others(view.visible).map((o) => ({ ...o, polys: project(o.outline, view) }));
+  const siblings = (input.siblings ?? []).map((s) => ({ ...s, polys: project(s.outline, view) }));
+  const children = input.ground.map((g) => ({ ...g, polys: project(g.outline, view) }));
+  const own = selected === undefined ? undefined : { ...selected, polys: project(selected.outline, view) };
+  const parent = input.parent === undefined ? undefined : { ...input.parent, polys: project(input.parent.outline, view) };
+
+  // Back to front: the other places in view (plain ground), siblings (skies), the selected fill, its children (their edges are the ground colour), the parent's boundary, the selected boundary.
+  const shapes = [
+    ...others.flatMap((o) => drawn(o.href, o.name, o.name, o.polys, 'class="ot" stroke-width="1" stroke-linejoin="round" fill-rule="evenodd"')),
+    ...siblings.flatMap((s) => drawn(s.href, s.name, s.name, s.polys, 'class="sb" stroke-width="1" stroke-linejoin="round" fill-rule="evenodd"')),
+    ...(own === undefined ? [] : [`<g><title>${escape(own.name)}</title><path d="${d(own.polys)}" class="sel" fill-rule="evenodd"/></g>`]),
+    // Children: outlined only, but the inside is still clickable (a painted fill with no opacity). Without a selected place (the index) they are siblings.
+    ...children.flatMap((g) => drawn(g.href, g.name, `${g.name}${countText(g.count, input.unit)}`, g.polys, selected === undefined
+      ? 'class="sb" stroke-width="1" stroke-linejoin="round" fill-rule="evenodd"'
+      : 'class="ch" fill="#000" fill-opacity="0" stroke-width="1.2" stroke-linejoin="round" fill-rule="evenodd"')),
+    ...(parent === undefined ? [] : [`<path d="${d(parent.polys)}" class="par" fill="none" stroke-width="2.2" stroke-linejoin="round" pointer-events="none"><title>${escape(`${parent.name}, the parent`)}</title></path>`]),
+    ...(own === undefined ? [] : [`<path d="${d(own.polys)}" class="sl" stroke-width="3.2" stroke-linejoin="round" fill-rule="evenodd"/>`]),
+  ];
   // Postcodes (sector view only): tiny dots on a pixel grid, so overplotting thins. Never links, never labelled.
   const spots = [...new Set((input.dots ?? []).map(([e, nn]) => [view.x(e), view.y(nn)] as const).filter(([x, y]) => x >= frame.left && x <= frame.right && y >= frame.top && y <= frame.bottom).map(([x, y]) => `M${Math.round(x / 1.5) * 1.5} ${Math.round(y / 1.5) * 1.5}h0`))];
   const dots = spots.length === 0 ? [] : [`<path class="ink" d="${spots.join("")}" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-opacity="0.45" pointer-events="none"/>`];
-  const named = namesOn(input, view, []);
-  const y = layout.legendY + 6;
-  const legend = textAt("k", frame.left, y + 4, 11, `Names are in the list of ${input.itemUnit}, every area is a link`);
-  const map = [surroundingsMarkup(input.surroundings(view.visible), view), ...siblings, ...own, ...children, ...parent, ...edge, ...dots, ...named.siblingLabels.map((l) => labelMarkup(l)), ...named.labels.map((l) => labelMarkup(l, selected === undefined ? "t" : "on"))].join("");
-  return shell(input, options, { layout, scale: view.scale, map, note: named.note, legend });
+
+  // Names: the selected place first, then its children, then siblings and the other places by size, the parent last.
+  const taken: Taken = [];
+  const marker = input.marker === undefined ? undefined : { x: view.x(input.marker.position[0]), y: view.y(input.marker.position[1]), label: input.marker.label };
+  if (marker !== undefined) taken.push({ left: marker.x - 40, right: marker.x + 40, top: marker.y - 26, bottom: marker.y + 8 });
+  const filled = [...(own === undefined ? [] : [own.polys]), ...(selected === undefined ? [] : children.map((g) => g.polys))];
+  const skies = [...(selected === undefined ? children.map((g) => g.polys) : []), ...siblings.map((s) => s.polys)];
+  const toneAt = (x: number, y: number): Tone => (filled.some((p) => contains(p, x, y)) ? "on" : skies.some((p) => contains(p, x, y)) ? "ts" : "t");
+  type Named = Readonly<{ name: string; polys: readonly Polygon[]; rank: number; bold?: boolean; avoid?: readonly Polygon[] }>;
+  const candidate = (c: Named): Candidate | undefined => {
+    const shown = clipPolygons(c.polys, frame);
+    const spot = spotOf(c.polys, frame);
+    return spot === undefined || shown.length === 0 ? undefined : { name: c.name, polys: shown, spot: [spot.x, spot.y], tone: "t", ...(c.bold === true ? { bold: true } : {}), ...(c.avoid === undefined ? {} : { avoid: c.avoid }) };
+  };
+  const placeAll = (list: readonly Named[]): readonly Label[] =>
+    list.toSorted((a, b) => b.rank - a.rank || a.name.localeCompare(b.name, "en")).flatMap((c) => {
+      const cand = candidate(c);
+      const label = cand === undefined ? undefined : placeName(cand, frame, taken);
+      return label === undefined ? [] : [{ ...label, tone: toneAt((label.box.left + label.box.right) / 2, (label.box.top + label.box.bottom) / 2) }];
+    });
+  const sized = (polys: readonly Polygon[]) => area(polygonBox(polys));
+  const named = placeAll(children.map((g): Named => ({ name: g.name, polys: g.polys, rank: (g.item === undefined ? undefined : input.items[g.item]?.count) ?? sized(g.polys) })));
+  const labels = [
+    // A place with children is named by its page; naming it over them would cut the name with their edges.
+    ...(own === undefined || children.length > 0 ? [] : placeAll([{ name: own.name, polys: own.polys, rank: Infinity, bold: true }])),
+    ...named,
+    ...placeAll([...siblings, ...others].map((s): Named => ({ name: s.name, polys: s.polys, rank: sized(s.polys) }))),
+    ...(parent === undefined ? [] : placeAll([{ name: parent.name, polys: parent.polys, rank: 0, ...(own === undefined ? {} : { avoid: own.polys }) }])),
+  ];
+  const note = input.items.length === 0 || named.length >= input.items.length ? "" : `${named.length === 0 ? "No names" : `${named.length} of ${input.items.length} names`} fit; the rest are in the list under the map.`;
+  const pin = marker === undefined ? [] : [`<circle class="dot" cx="${marker.x.toFixed(1)}" cy="${marker.y.toFixed(1)}" r="6" stroke-width="2"/>`, `<text class="on" x="${marker.x.toFixed(1)}" y="${(marker.y - 12).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" pointer-events="none">${escape(marker.label)}</text>`];
+
+  const legend = input.items.length === 0 ? undefined : plated("k", frame.left, layout.legendY + 10, 11, `Names are in the list of ${input.itemUnit}, every area is a link`);
+  const map = [...shapes, ...dots, ...labels.map(labelMarkup), ...pin].join("");
+  return shell(input, options, { layout, scale: view.scale, map, note, ...(legend === undefined ? {} : { legend }) });
 }

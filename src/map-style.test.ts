@@ -6,6 +6,8 @@ import { PALETTE } from "./theme.ts";
 import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
 import { placeAt, type Geography } from "./places.ts";
 import { indexMap, placeMapFor } from "./place-maps.ts";
+import { altInputFor } from "./place-map/index.ts";
+import { extentOf, layoutOf, makeView } from "./place-map/kit.ts";
 import { neighbouringWards } from "./queries.ts";
 
 const hex = (name: string, scheme: "light" | "dark") => MAP_COLOURS[name]![scheme].hex;
@@ -30,7 +32,7 @@ test("parent is the text colour; children are the border colour; siblings a tint
 test("contrast: text, lines and boundaries are readable against what they sit on", () => {
   for (const scheme of ["light", "dark"] as const) {
     const c = (a: string, b: string) => contrast(hex(a, scheme), hex(b, scheme));
-    assert.ok(c("ink", "bg") >= 7, `ink on bg ${scheme}`);
+    assert.ok(c("ink", "bg") >= 7, `names on the ground ${scheme}`);
     assert.ok(c("muted", "bg") >= 4.5, `muted on bg ${scheme}`);
     assert.ok(c("on-sibling", "sibling") >= 7, `names on siblings ${scheme}`);
     assert.ok(c("on-selected", "selected") >= 7, `names on the selected fill ${scheme}`);
@@ -39,7 +41,7 @@ test("contrast: text, lines and boundaries are readable against what they sit on
     assert.ok(c("selected-line", "bg") >= 2, `accent on the ground ${scheme}`);
     assert.ok(c("line", "bg") >= 3, `hairlines ${scheme}`);
   }
-  // The dark fill is close to the dark ground (the brief's colour), so the selected place also differs in boundary weight and a dashed parent, never colour alone.
+  // The dark fill is close to the dark ground (the brief's colour), so the selected place also differs in boundary weight, never colour alone.
   assert.ok(contrast(hex("selected-line", "dark"), hex("bg", "dark")) >= 3);
 });
 
@@ -62,25 +64,46 @@ test("every var the rules use is defined, in a fixed scheme or in auto", () => {
 const geo: Geography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
 const at = (level: Parameters<typeof placeAt>[1], code: string) => placeAt(geo, level, code)!;
 
-test("every map kind has the same roles: selected, parent, children, siblings", () => {
-  const authority = placeMapFor(geo, at("authority", "E09000012"), { embedded: true })!.svg;
-  const region = placeMapFor(geo, at("region", "E12000007"), { embedded: true })!.svg;
-  const nation = placeMapFor(geo, at("nation", "E92000001"), { embedded: true })!.svg;
-  const ward = neighbouringWards(geo.wards, "E05009374", undefined, { embedded: true, outlines: geo.outlines! }).svg!;
-  for (const [name, svg] of Object.entries({ authority, region, nation, ward })) {
+test("names are plain text in one of three colours, never stroked, in the rules and in every map", () => {
+  assert.match(MAP_RULES, /\.t\{fill:var\(--map-ink\)\}/);
+  assert.match(MAP_RULES, /\.ts\{fill:var\(--map-on-sibling\)\}/);
+  assert.match(MAP_RULES, /\.on\{fill:var\(--map-on-selected\)\}/);
+  for (const name of ["t", "ts", "on"]) assert.doesNotMatch(MAP_RULES, new RegExp(`\\.${name}\\{[^}]*stroke`), `.${name} has no stroke`);
+  for (const [name, svg] of Object.entries(maps())) {
+    assert.doesNotMatch(svg, /<text[^>]*(stroke|paint-order)/, `${name}: no stroke on text`);
+    const texts = [...svg.matchAll(/<text class="([a-z]+)"/g)].map((m) => m[1]!);
+    for (const cls of texts) assert.ok(["t", "ts", "on", "k", "m"].includes(cls), `${name}: ${cls}`);
+  }
+});
+
+const maps = () => ({
+  authority: placeMapFor(geo, at("authority", "E09000012"), { embedded: true })!.svg,
+  region: placeMapFor(geo, at("region", "E12000007"), { embedded: true })!.svg,
+  nation: placeMapFor(geo, at("nation", "E92000001"), { embedded: true })!.svg,
+  ward: neighbouringWards(geo.wards, "E05009374", undefined, { embedded: true, outlines: geo.outlines! }).svg!,
+});
+
+test("every map kind has the same roles: selected, solid parent, children, siblings (skies), everything else plain", () => {
+  for (const [name, svg] of Object.entries(maps())) {
     assert.match(svg, /class="sel"/, `${name} selected`);
     assert.match(svg, /class="sb"/, `${name} siblings`);
     assert.ok(!svg.includes("--map-bg:"), `${name} leaves the variables to the page`);
+    assert.ok(!svg.includes("stroke-dasharray"), `${name}: nothing is dashed`);
+    // One distinction among the places in view: siblings are filled with skies, everything else is the plain ground.
+    for (const cls of new Set([...svg.matchAll(/<path d="[^"]*" class="([a-z]+)"/g)].map((m) => m[1]!))) assert.ok(["sb", "ot", "sel", "ch", "par", "sl"].includes(cls), `${name}: ${cls}`);
   }
-  for (const [name, svg] of Object.entries({ authority, region, ward })) assert.match(svg, /class="par"[^>]*stroke-dasharray/, `${name} parent`);
-  for (const [name, svg] of Object.entries({ authority, region, nation })) assert.match(svg, /class="ch"/, `${name} children`);
-  assert.ok(!nation.includes('class="par"'), "England has no parent on the map");
+  for (const [name, svg] of Object.entries(maps())) if (name !== "nation") assert.match(svg, /class="par"[^>]*stroke-width="2.2"/, `${name} parent`);
+  for (const [name, svg] of Object.entries(maps())) if (name !== "ward") assert.match(svg, /class="ch"/, `${name} children`);
+  assert.ok(!maps().nation.includes('class="par"'), "England has no parent on the map");
+  assert.match(MAP_RULES, /\.par\{stroke:var\(--map-parent\)\}/);
+  assert.match(MAP_RULES, /\.sb\{fill:var\(--map-sibling\);stroke:var\(--map-line\)\}/);
+  assert.match(MAP_RULES, /\.ot\{fill:var\(--map-bg\);stroke:var\(--map-line\)\}/, "the same thin edge");
 });
 
-test("z-order: selected fill, children, parent, then the selected boundary last", () => {
+test("z-order: others, siblings, selected fill, children, parent, then the selected boundary last", () => {
   const svg = placeMapFor(geo, at("authority", "E09000012"), { embedded: true })!.svg;
   const at_ = (c: string) => svg.indexOf(`class="${c}"`);
-  assert.ok(at_("sb") < at_("sel") && at_("sel") < at_("ch") && at_("ch") < at_("par") && at_("par") < at_("sl"));
+  assert.ok(at_("ot") < at_("sb") && at_("sb") < at_("sel") && at_("sel") < at_("ch") && at_("ch") < at_("par") && at_("par") < at_("sl"));
   assert.equal(svg.lastIndexOf('class="sl"') > svg.lastIndexOf('class="ch"'), true);
 });
 
@@ -90,7 +113,28 @@ test("the index map has no selected place: the nations are siblings", () => {
   assert.equal(svg.match(/class="sb"/g)!.length, 2);
 });
 
-test("siblings are every place in the same parent, not just the neighbours", () => {
-  const svg = placeMapFor(geo, at("region", "E12000007"), { embedded: true })!.svg;
-  assert.equal(svg.match(/class="sb"/g)!.length, 8, "the eight other regions of England");
+test("siblings are every place in the same parent, not just the neighbours; places in other parents are not", () => {
+  const input = altInputFor(geo, at("region", "E12000007"))!;
+  assert.equal(input.siblings!.length, 8, "the eight other regions of England");
+  assert.ok(!input.siblings!.some((s) => s.name === "Wales"));
+  const authority = altInputFor(geo, at("authority", "E09000003"))!;
+  assert.ok(authority.siblings!.some((s) => s.name === "Camden") && !authority.siblings!.some((s) => s.name === "Hertsmere"));
+  assert.ok(authority.others(makeView(extentOf(authority), layoutOf(true).frame).visible).some((o) => o.name === "Hertsmere"), "authorities of other regions in view are plain ground");
+});
+
+/** Every point of a geometry, as `x,y` text. */
+const points = (g: GeoJSON.Polygon | GeoJSON.MultiPolygon) => new Set((g.type === "Polygon" ? [g.coordinates] : g.coordinates).flatMap((p) => p.flatMap((r) => r.map(([x, y]) => `${x},${y}`))));
+
+test("one resolution: the selected boundary is the outer edge of its children and coincides with its parent's", () => {
+  for (const [level, code] of [["authority", "E09000003"], ["region", "E12000007"], ["nation", "E92000001"]] as const) {
+    const input = altInputFor(geo, at(level, code))!;
+    const children = new Set(input.ground.flatMap((g) => [...points(g.outline)]));
+    const selected = points(input.selected!.outline);
+    for (const p of selected) assert.ok(children.has(p), `${level}: ${p} is not a point of a child`);
+    if (input.parent !== undefined) {
+      const parent = points(input.parent.outline);
+      assert.ok([...selected].filter((p) => parent.has(p)).length > 0, `${level}: shares an edge with its parent`);
+    }
+    for (const s of input.siblings ?? []) assert.ok(s.outline.coordinates.length > 0);
+  }
 });

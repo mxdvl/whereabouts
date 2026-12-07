@@ -19,16 +19,18 @@ const rows: readonly Row[] = [
   { id: "nation", title: "Nation: England", selected: "England", parent: "none (a nation is the top)", children: "its regions", siblings: "Wales, the other nation", svg: placeMapFor(geo, at("nation", "E92000001"), { embedded: true })!.svg },
   { id: "region", title: "Region: London", selected: "London", parent: "England", children: "its local authorities", siblings: "the other eight regions of England", svg: placeMapFor(geo, at("region", "E12000007"), { embedded: true })!.svg },
   { id: "authority", title: "Local authority: Hackney", selected: "Hackney", parent: "London", children: "its wards", siblings: "the other London boroughs and the City", svg: placeMapFor(geo, at("authority", "E09000012"), { embedded: true })!.svg },
-  { id: "ward", title: "Ward: Hackney Wick", selected: "Hackney Wick", parent: "Hackney", children: "none (a ward has no areas inside)", siblings: "every other ward of Hackney; neighbours in another authority are only outlined", svg: neighbouringWards(geo.wards, "E05009374", undefined, { embedded: true, outlines: geo.outlines! }).svg! },
-  { id: "index", title: "Index: the nations", selected: "none (the index is not a place)", parent: "none", children: "none", siblings: "England and Wales, each a link, in the tint of siblings", svg: indexMap(geo, "nations", { embedded: true })!.svg },
+  { id: "ward", title: "Ward: Hackney Wick", selected: "Hackney Wick", parent: "Hackney", children: "none (a ward has no areas inside)", siblings: "every other ward of Hackney; wards of other authorities in view are plain ground", svg: neighbouringWards(geo.wards, "E05009374", undefined, { embedded: true, outlines: geo.outlines! }).svg! },
+  { id: "index", title: "Index: the nations", selected: "none (the index is not a place)", parent: "none", children: "none", siblings: "England and Wales, each a link, filled with skies", svg: indexMap(geo, "nations", { embedded: true })!.svg },
 ];
 
 const legend = [
   ["Selected", "filled oklch(21% 0.086 207), boundary in the accent orange, thick"],
-  ["Parent", "boundary in the text colour, dashed"],
+  ["Parent", "boundary in the text colour, solid"],
   ["Children", "outlined in the border colour, names on the selected fill"],
-  ["Siblings", "a filled ground tint, same parent and level, each a link"],
-  ["Everything else", "faint hairlines"],
+  ["Siblings", "filled with skies: same parent and level as the selected place, each a link"],
+  ["Everything else in view", "the plain background with the same thin edge, each a link"],
+  ["Resolution", "every level of a map is drawn from one topology at one tier, so edges coincide"],
+  ["Names", "every place in view, centred, moved only to clear another name and only inside its own place; no strokes"],
 ];
 
 const section = (r: Row) => `<section id="${r.id}"><h2>${escape(r.title)}</h2>

@@ -1,45 +1,28 @@
 /**
- * Names on a map: for places that have a name and no code to show (wards, authorities, regions, nations),
- * the map prints the name, not a number. Names are placed biggest first, each where it crosses the fewest
- * postcode dots and other names, with a leader when moved; one that has no clear place is left off the map
- * (the page's tree lists every place). Recovered from the tag `design/maps-alternatives` (design D), pure.
+ * Names on a map. Every place in view is named if its name fits, by one rule:
+ * 1. The name is centred on its place (the best spot inside it) and may overflow the shape a little, when
+ *    that spot is free of other names.
+ * 2. Otherwise it moves, only to get clear of another name and only to a spot inside its own place (so it
+ *    never lands over other places for no reason), as near the centre as it can.
+ * 3. If neither works, it is left off (the page's list names every place).
+ * A name never has a leader or a marker: it stays on its own place. Names are plain text, never stroked.
+ * Pure and deterministic: places are tried biggest first, ties by name.
  */
 import { escape, n, textWidth } from "../render.ts";
-import type { Rect } from "./geometry.ts";
+import type { Polygon, Rect } from "./geometry.ts";
 
 export type Position = readonly [number, number];
 export type Taken = Rect[];
 
-export type Grid = Readonly<{ add: (x: number, y: number, weight?: number) => void; crowd: (r: Rect) => number }>;
+/** `t` on the page ground, `ts` on a sibling's fill, `on` over the selected fill. */
+export type Tone = "t" | "ts" | "on";
+export type Label = Readonly<{ lines: readonly string[]; x: number; y: number; box: Rect; bold: boolean; tone: Tone }>;
 
-/** Counts of things (dots, filled cells) in 6 px squares; `crowd` sums them under a rectangle. */
-export function grid(frame: Rect, cell = 6): Grid {
-  const cols = Math.ceil((frame.right - frame.left) / cell) + 1, rows = Math.ceil((frame.bottom - frame.top) / cell) + 1;
-  const counts = new Uint16Array(cols * rows);
-  const at = (x: number, y: number) => ({ c: Math.floor((x - frame.left) / cell), r: Math.floor((y - frame.top) / cell) });
-  return {
-    add: (x, y, weight = 1) => {
-      const { c, r } = at(x, y);
-      if (c >= 0 && c < cols && r >= 0 && r < rows) counts[r * cols + c]! += weight;
-    },
-    crowd: (rect) => {
-      const a = at(rect.left, rect.top), b = at(rect.right, rect.bottom);
-      let sum = 0;
-      for (let r = Math.max(a.r, 0); r <= Math.min(b.r, rows - 1); r++) for (let c = Math.max(a.c, 0); c <= Math.min(b.c, cols - 1); c++) sum += counts[r * cols + c]!;
-      return sum;
-    },
-  };
-}
-
-
+export const LABEL = { size: 13, line: 15.5 } as const;
 
 const overlaps = (a: Rect, b: Rect) => !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
 const inside = (a: Rect, f: Rect) => a.left >= f.left && a.right <= f.right && a.top >= f.top && a.bottom <= f.bottom;
 const inflate = (r: Rect, by: number): Rect => ({ left: r.left - by, right: r.right + by, top: r.top - by, bottom: r.bottom + by });
-
-export type Label = Readonly<{ lines: readonly string[]; x: number; y: number; box: Rect; leader?: readonly [number, number, number, number]; anchor: Position; bold: boolean }>;
-
-export const LABEL = { size: 13, line: 15.5 } as const;
 
 /** Break a name over two lines at the space nearest the middle. */
 export function twoLines(text: string): readonly string[] {
@@ -49,45 +32,87 @@ export function twoLines(text: string): readonly string[] {
   return best === -1 ? [text] : [text.slice(0, best), text.slice(best + 1)];
 }
 
-const DIRECTIONS = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
-const RADII = [0, 22, 40, 62, 90, 124];
-
-/** The best clear place for a name near `anchor`, or `undefined` (a hidden name is better than one cut through by dots). */
-export function placeLabel(text: string, anchor: Position, { frame, taken, crowd, limit, bold = false, room = Infinity }: Readonly<{ frame: Rect; taken: Taken; crowd: Grid; limit: number; bold?: boolean; room?: number }>): Label | undefined {
-  const variants = [[text], ...(text.includes(" ") ? [twoLines(text)] : [])];
-  let best: { label: Label; cost: number } | undefined;
-  for (const lines of variants) {
-    const width = Math.max(...lines.map((l) => textWidth(l, bold))) * 1.06 + 6, height = lines.length * LABEL.line + 2;
-    for (const radius of RADII) {
-      for (const angle of radius === 0 ? [0] : DIRECTIONS) {
-        const cx = anchor[0] + radius * Math.cos(angle) * (radius === 0 ? 0 : 1 + width / 140), cy = anchor[1] + radius * Math.sin(angle);
-        const box: Rect = { left: cx - width / 2, right: cx + width / 2, top: cy - height / 2, bottom: cy + height / 2 };
-        if (!inside(box, frame) || taken.some((t) => overlaps(box, inflate(t, 2)))) continue;
-        const crowded = crowd.crowd(box);
-        if (crowded > limit) continue;
-        if (radius === 0 && width > room) continue;
-        const cost = crowded * 4 + radius * 0.4 + (lines.length - 1) * 6 + (radius > 0 ? 8 : 0);
-        if (best === undefined || cost < best.cost) {
-          const leader = radius === 0 ? undefined : leaderFrom(box, anchor);
-          best = { label: { lines, x: cx, y: cy - ((lines.length - 1) * LABEL.line) / 2 + 4.5, box, anchor, bold, ...(leader === undefined ? {} : { leader }) }, cost };
-        }
+/** Even-odd containment in the rings of the polygons (holes are outside). */
+export function contains(polys: readonly Polygon[], x: number, y: number): boolean {
+  let hit = false;
+  for (const polygon of polys) {
+    for (const ring of polygon) {
+      for (let i = 0; i < ring.length - 1; i++) {
+        const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
+        if ((y0 > y) !== (y1 > y) && x < x0 + ((y - y0) / (y1 - y0)) * (x1 - x0)) hit = !hit;
       }
     }
   }
-  if (best !== undefined) taken.push(best.label.box);
-  return best?.label;
+  return hit;
 }
 
-function leaderFrom(box: Rect, anchor: Position): readonly [number, number, number, number] {
-  const x = Math.min(Math.max(anchor[0], box.left), box.right), y = Math.min(Math.max(anchor[1], box.top), box.bottom);
-  return [x, y, anchor[0], anchor[1]];
+/** The share of a rectangle (sampled on a grid) that lies inside the polygons. */
+function share(polys: readonly Polygon[], box: Rect): number {
+  let hits = 0, total = 0;
+  for (let i = 0; i < 9; i++) {
+    for (let j = 0; j < 5; j++) {
+      total++;
+      if (contains(polys, box.left + ((i + 0.5) / 9) * (box.right - box.left), box.top + ((j + 0.5) / 5) * (box.bottom - box.top))) hits++;
+    }
+  }
+  return hits / total;
 }
 
-/** `tone` is the class of the text: `t` on the page ground, `on` over the selected fill. */
-export function labelMarkup(label: Label, tone: "t" | "on" = "t"): string {
+/** Spots inside the polygons on a grid, at most about `cap`, nearest `spot` first. */
+function spotsIn(polys: readonly Polygon[], spot: Position, cap = 360): readonly Position[] {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const polygon of polys) for (const [x, y] of polygon[0]!) { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  const step = Math.max(3, Math.sqrt(((right - left) * (bottom - top)) / cap));
+  const found: Position[] = [];
+  for (let y = top + step / 2; y < bottom; y += step) for (let x = left + step / 2; x < right; x += step) if (contains(polys, x, y)) found.push([x, y]);
+  return found.toSorted((a, b) => Math.hypot(a[0] - spot[0], a[1] - spot[1]) - Math.hypot(b[0] - spot[0], b[1] - spot[1]) || a[0] - b[0] || a[1] - b[1]);
+}
+
+export type Candidate = Readonly<{
+  name: string;
+  /** The place as drawn, in px, cut to the area the names may use. */
+  polys: readonly Polygon[];
+  /** The best spot inside it. */
+  spot: Position;
+  bold?: boolean;
+  tone: Tone;
+  /** Places the name must stay off (a parent's name stays off the selected place, which has names of its own). */
+  avoid?: readonly Polygon[];
+}>;
+
+/** The label of a place, in the first free spot by the rule above, added to `taken`; `undefined` if none. */
+export function placeName({ name, polys, spot, bold = false, tone, avoid }: Candidate, frame: Rect, taken: Taken): Label | undefined {
+  const variants = [[name], ...(name.includes(" ") ? [twoLines(name)] : [])];
+  const boxAt = (lines: readonly string[], cx: number, cy: number): Rect => {
+    const width = Math.max(...lines.map((l) => textWidth(l, bold))) * 1.04 + 4, height = lines.length * LABEL.line;
+    return { left: cx - width / 2, right: cx + width / 2, top: cy - height / 2, bottom: cy + height / 2 };
+  };
+  const free = (box: Rect) => inside(box, frame) && !taken.some((t) => overlaps(box, inflate(t, 1.5))) && (avoid === undefined || share(avoid, box) <= 0.1);
+  const make = (lines: readonly string[], cx: number, cy: number, box: Rect): Label => ({ lines, x: cx, y: cy - ((lines.length - 1) * LABEL.line) / 2 + 4.5, box, bold, tone });
+  let elsewhere: readonly Position[] | undefined;
+  for (const least of [0.7, 0.35]) {
+    for (const lines of variants) {
+      const box = boxAt(lines, spot[0], spot[1]);
+      if (free(box) && share(polys, box) >= least) return keep(make(lines, spot[0], spot[1], box), taken);
+    }
+    elsewhere ??= spotsIn(polys, spot);
+    for (const [cx, cy] of elsewhere) {
+      for (const lines of variants) {
+        const box = boxAt(lines, cx, cy);
+        if (free(box) && share(polys, box) >= least) return keep(make(lines, cx, cy, box), taken);
+      }
+    }
+  }
+  return undefined;
+}
+
+function keep(label: Label, taken: Taken): Label {
+  taken.push(label.box);
+  return label;
+}
+
+/** The markup of a name: plain text, never stroked. */
+export function labelMarkup(label: Label): string {
   const tspans = label.lines.map((line, i) => `<tspan x="${n(label.x)}" dy="${i === 0 ? 0 : LABEL.line}">${escape(line)}</tspan>`).join("");
-  const leader = label.leader === undefined
-    ? ""
-    : `<path class="ln" d="M${n(label.leader[0])} ${n(label.leader[1])}L${n(label.leader[2])} ${n(label.leader[3])}" fill="none" stroke-width="1"/><circle class="${tone === "on" ? "on" : "pt"}" cx="${n(label.anchor[0])}" cy="${n(label.anchor[1])}" r="2"/>`;
-  return `${leader}<text class="${tone}" x="${n(label.x)}" y="${n(label.y)}" text-anchor="middle" font-size="${LABEL.size}" font-weight="${label.bold ? 700 : 400}" stroke-width="3" stroke-linejoin="round" paint-order="stroke" pointer-events="none">${tspans}</text>`;
+  return `<text class="${label.tone}" x="${n(label.x)}" y="${n(label.y)}" text-anchor="middle" font-size="${LABEL.size}" font-weight="${label.bold ? 700 : 400}" pointer-events="none">${tspans}</text>`;
 }

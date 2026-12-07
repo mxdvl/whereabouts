@@ -3,11 +3,11 @@
  * the canvas, a view that fits the areas, and the SVG shell with its title, description, scale bar and attribution.
  * Pure and deterministic.
  */
-import { escape, labelSpot, n, polygons, roundLength, STYLE } from "../render.ts";
+import { escape, labelSpot, LABEL_SIZE, n, polygons, roundLength, STYLE, textWidth } from "../render.ts";
 import { mapStyle } from "../map-style.ts";
 import { clipPolygons, pathOf, ringBox, thin, type Polygon, type Rect } from "./geometry.ts";
 import type { Bounds } from "../wards.ts";
-import type { AltInput, Area, Outline } from "./model.ts";
+import type { AltInput, Outline } from "./model.ts";
 
 export type Scheme = "light" | "dark" | "auto";
 export type Options = Readonly<{ scheme?: Scheme; embedded?: boolean }>;
@@ -60,9 +60,13 @@ const boxOf = (outline: Outline): Bounds => {
   return { minE, minN, maxE, maxN };
 };
 
-/** The bounds of the selected place and its children (not the siblings or the parent, which are context). */
+/** The bounds of the selected place, its children, what it asks to be framed with and its marker (not the siblings or the parent, which are context). */
 export function extentOf(input: AltInput): Bounds {
-  const boxes = [...(input.selected === undefined ? [] : [input.selected]), ...input.ground].map((g) => boxOf(g.outline));
+  const boxes = [...(input.selected === undefined ? [] : [input.selected]), ...input.ground, ...(input.near ?? [])].map((g) => boxOf(g.outline));
+  if (input.marker !== undefined) {
+    const [e, nn] = input.marker.position;
+    boxes.push({ minE: e, maxE: e, minN: nn, maxN: nn });
+  }
   return { minE: Math.min(...boxes.map((b) => b.minE)), maxE: Math.max(...boxes.map((b) => b.maxE)), minN: Math.min(...boxes.map((b) => b.minN)), maxN: Math.max(...boxes.map((b) => b.maxN)) };
 }
 
@@ -73,8 +77,11 @@ export const project = (outline: Outline, view: View): readonly Polygon[] =>
 
 export const pad = (frame: Rect, by: number): Rect => ({ left: frame.left - by, right: frame.right + by, top: frame.top - by, bottom: frame.bottom + by });
 
-/** A path of the outlines in px, cut to the frame (plus a margin the clip hides), thinned to the pixel. */
-export const pathIn = (polys: readonly Polygon[], frame: Rect, step = 1.2): string => pathOf(clipPolygons(polys, pad(frame, 30)), step);
+/** The whole canvas: geometry is drawn to its edges (full bleed); only names and the scale bar keep a margin (the frame). */
+export const CANVAS: Rect = { left: 0, top: 0, right: SIZE, bottom: SIZE };
+
+/** A path of the outlines in px, cut to the canvas (plus a margin the canvas edge hides), thinned to the pixel. */
+export const pathIn = (polys: readonly Polygon[], step = 1.2): string => pathOf(clipPolygons(polys, pad(CANVAS, 30)), step);
 
 export function polygonBox(polys: readonly Polygon[]): Rect {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
@@ -100,15 +107,12 @@ export type Parts = Readonly<{
   layout: Layout;
   /** Pixels per metre, for the scale bar. */
   scale: number;
-  /** Drawn under the frame clip: the map itself. */
+  /** The map itself, drawn to the edges of the canvas. */
   map: string;
   /** Drawn outside the clip, in the whole canvas (small multiples do their own). */
   after?: string;
-  defs?: string;
   note?: string;
   legend?: string;
-  /** Skip the frame clip (small multiples clip their own panels). */
-  unclipped?: boolean;
 }>;
 
 export const textAt = (cls: string, x: number, y: number, size: number, text: string, extra = "") => `<text class="${cls}" x="${n(x)}" y="${n(y)}" font-size="${size}" ${extra}>${escape(text)}</text>`;
@@ -124,6 +128,13 @@ export function wrap(text: string, max: number, size = 12): readonly string[] {
   return line === "" ? lines : [...lines, line];
 }
 
+/** Text on a plate of the ground colour, so it reads whatever the map draws under it. */
+export const plated = (cls: string, x: number, y: number, size: number, text: string, extra = "", bold = false, anchor: "start" | "end" = "start") => {
+  const width = textWidth(text, bold) * (size / LABEL_SIZE) * 0.92 + 12;
+  const left = anchor === "start" ? x - 6 : x - width + 6;
+  return `<rect class="bg" x="${n(left)}" y="${n(y - size)}" width="${n(width)}" height="${n(size + 7)}"/>${textAt(cls, x, y, size, text, extra)}`;
+};
+
 export function shell(input: AltInput, { scheme = "auto", embedded = false }: Options, parts: Parts): string {
   const { layout: { frame, noteY, barY }, scale } = parts;
   const bar = roundLength((frame.right - frame.left) / scale / 5);
@@ -133,33 +144,26 @@ export function shell(input: AltInput, { scheme = "auto", embedded = false }: Op
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" role="group" aria-labelledby="mt" aria-describedby="md" font-family="${STYLE.font}">`,
     `<title id="mt">${escape(input.name)}</title><desc id="md">${escape(input.description)}${parts.note === undefined || parts.note === "" ? "" : ` ${escape(parts.note)}`}</desc>`,
     `<style>${mapStyle(embedded, scheme)}</style>`,
-    `<defs><clipPath id="mf"><rect x="${frame.left}" y="${frame.top}" width="${frame.right - frame.left}" height="${frame.bottom - frame.top}"/></clipPath>${parts.defs ?? ""}</defs>`,
     `<rect class="bg" width="${SIZE}" height="${SIZE}"/>`,
+    parts.map,
     ...(embedded ? [] : [
-      textAt("k", 24, 38, 22, input.title, 'font-weight="700"'),
-      textAt("m", 24, 58, 13, input.context),
-      textAt("m", 24, 75, 12, input.vintage),
+      plated("k", 24, 38, 22, input.title, 'font-weight="700"', true),
+      plated("m", 24, 58, 13, input.context),
+      plated("m", 24, 75, 12, input.vintage),
     ]),
-    parts.unclipped === true ? parts.map : `<g clip-path="url(#mf)">${parts.map}</g>`,
     ...(parts.after === undefined ? [] : [parts.after]),
-    ...noteLines.map((line, i) => textAt("m", frame.left, noteY + i * 15, 12, line)),
+    ...noteLines.map((line, i) => plated("m", frame.left, noteY + i * 15, 12, line)),
     ...(parts.legend === undefined ? [] : [parts.legend]),
+    `<rect class="bg" x="${n(frame.left - 6)}" y="${n(barY - 8)}" width="${n(Math.max(bar * scale, textWidth(barLabel, false) * (11 / LABEL_SIZE)) + 12)}" height="32"/>`,
     `<path class="rule" d="M${frame.left} ${barY}h${n(bar * scale)}" stroke-width="2"/>`,
     textAt("k", frame.left, barY + 16, 11, barLabel),
-    ...(embedded ? [] : input.attribution.map((line, i) => textAt("m", SIZE - 24, barY - 2 + i * 13, 10, line, 'text-anchor="end"'))),
+    ...(embedded ? [] : input.attribution.map((line, i) => plated("m", SIZE - 24, barY - 2 + i * 13, 10, line, 'text-anchor="end"', false, "end"))),
     `</svg>`,
     "",
   ].join("\n");
 }
 
 // --- the ground: boundaries as links, and the faint surroundings ---
-
-/** Hairline outlines of the surroundings: only a hint, never a link, no names. */
-export function surroundingsMarkup(areas: readonly Area[], view: View): string {
-  if (areas.length === 0) return "";
-  const d = pathIn(areas.flatMap((a) => project(a.outline, view)), view.frame, 2.5);
-  return `<path class="cx" d="${d}" fill="none" stroke-width="0.8" stroke-opacity="0.45"/>`;
-}
 
 /** The best place for a name or number inside an area, from the part of it that is on the map; `undefined` if it is not in view. */
 export function spotOf(polys: readonly Polygon[], frame: Rect): Readonly<{ x: number; y: number; width: number }> | undefined {

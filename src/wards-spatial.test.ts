@@ -25,13 +25,15 @@ test("intersecting: a box in the sea finds nothing", () => {
   assert.deepEqual(index.intersecting({ minE: 900_000, maxE: 910_000, minN: 100_000, maxN: 110_000 }), []);
 });
 
-test("the map draws other wards as thin outlines, never the ward or its neighbours twice", () => {
+test("the map draws every ward in view once: the ward selected, its authority's wards as siblings, the rest as plain ground", () => {
   const { svg } = neighbouringWards(index, "E05009374", undefined);
   assert.ok(svg !== undefined);
-  const outlines = svg.match(/<g class="cx" fill="none"[^>]*>(.*?)<\/g>/s)![1]!.match(/<path /g)!.length;
-  assert.ok(outlines > 0);
+  const hrefs = [...svg.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]!);
+  assert.equal(new Set(hrefs).size, hrefs.length, "no ward is drawn twice");
+  assert.ok(!hrefs.some((h) => h.includes(hackneyWick)), "the selected ward is not a link to itself");
   const ward = index.get(hackneyWick)!;
-  // The ward, its neighbours and every other ward of its authority, each drawn once.
-  const drawn = new Set([...ward.neighbours, ...index.wards.filter((w) => w.lad === ward.lad && w.code !== ward.code).map((w) => w.code)]);
-  assert.equal(svg.match(/fill-rule="evenodd"/g)!.length, 2 + drawn.size); // the selected ward: a fill and a boundary
+  const siblings = svg.match(/class="sb"/g)!.length;
+  assert.ok(siblings > 0 && siblings < index.wards.filter((w) => w.lad === ward.lad).length, "siblings are those of Hackney in view");
+  assert.ok(svg.match(/class="ot"/g)!.length > 0, "wards of other authorities in view are plain ground");
+  assert.equal(svg.match(/class="sel"/g)!.length, 1);
 });
