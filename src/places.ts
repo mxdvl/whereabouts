@@ -17,6 +17,7 @@
 import { WardCode } from "./codes.ts";
 import { Postcode, type PostcodeLookup, type PostcodeRecord } from "./postcode.ts";
 import type { Outlines } from "./outlines.ts";
+import type { PostalShapes } from "./postal-map.ts";
 import type { Ward } from "./ward.ts";
 import type { WardIndex } from "./wards.ts";
 
@@ -24,7 +25,7 @@ export const LEVELS = ["nation", "region", "authority", "ward", "area", "distric
 export type Level = (typeof LEVELS)[number];
 
 /** `outlines` (authorities, regions, nations dissolved from the wards) is only needed for maps; pages show none without it. */
-export type Geography = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup; outlines?: Outlines }>;
+export type Geography = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup; outlines?: Outlines; postal?: PostalShapes }>;
 
 /** One place: enough to name it and link to it. `code` is canonical (`E9 5`, not `E9-5`). */
 export type Place = Readonly<{ level: Level; code: string; name: string; path: string }>;

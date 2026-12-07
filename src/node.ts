@@ -4,6 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import type { PostcodeLookup } from "./postcode.ts";
+import { decodePostal, type PostalShapes } from "./postal-map.ts";
 import { parseOutlines, type Outlines } from "./outlines.ts";
 import { postcodesFrom, type ReadArea } from "./postcodes.ts";
 import { parseWards, type WardIndex } from "./wards.ts";
@@ -37,4 +38,18 @@ let outlines: Outlines | undefined;
 /** Load the authority, region and nation outlines (they share the ward topology file) once. */
 export function loadOutlines(): Outlines {
   return (outlines ??= parseOutlines(JSON.parse(readFileSync(wardsFile(), "utf8"))));
+}
+
+let postal: PostalShapes | undefined;
+
+/** Load the postal shapes (sectors, districts, areas) once; `undefined` if `data/postal/` was not built. */
+export function loadPostal(): PostalShapes | undefined {
+  if (postal !== undefined) return postal;
+  try {
+    const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../data/postal/${name}.topo.json`, import.meta.url), "utf8"));
+    return (postal = decodePostal({ sectors: read("sectors"), districts: read("districts"), areas: read("areas") }));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
 }

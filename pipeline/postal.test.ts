@@ -62,3 +62,21 @@ test("each level simplifies into a topology of its own", () => {
   for (const level of POSTAL_LEVELS) equal(simplifiedPostal(level, shapes[level]).type, "Topology");
   equal(areaOf("EC1A"), "EC");
 });
+
+test("a group pinched at a point keeps both of its rings, and a hole left as a polygon of its own subtracts", () => {
+  // Two squares touching only at a corner, one sector; and a donut OA whose hole is a separate, reverse-wound polygon filled by another OA.
+  const square = (x: number, y: number, size: number, reverse = false): number[][] => {
+    const ring = [[x, y], [x, y + size], [x + size, y + size], [x + size, y], [x, y]];
+    return reverse ? ring.toReversed() : ring;
+  };
+  const pinched: Feature[] = [
+    { type: "Feature", properties: { code: "E00000001" }, geometry: { type: "Polygon", coordinates: [square(0, 0, 10)] } },
+    { type: "Feature", properties: { code: "E00000002" }, geometry: { type: "Polygon", coordinates: [square(10, 10, 10)] } },
+    { type: "Feature", properties: { code: "E00000003" }, geometry: { type: "MultiPolygon", coordinates: [[square(100, 100, 30)], [square(110, 110, 10, true)]] } },
+    { type: "Feature", properties: { code: "E00000004" }, geometry: { type: "Polygon", coordinates: [square(110, 110, 10)] } },
+  ] as never;
+  const assigned = majoritySectors(["E00000001", "E00000002", "E00000003", "E00000004"].map((oa) => ({ postcode: "AB1 1AA", oa })));
+  const shapes = dissolvePostal(pinched, assigned);
+  checkPostal(pinched, assigned, shapes);
+  equal(area(shapes.sectors[0]!.geometry), 200 + 900);
+});

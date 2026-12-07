@@ -5,7 +5,7 @@
  * 1. Every live postcode sits in exactly one Output Area (NSPL says which), so each OA is given to the
  *    sector holding the most of its postcodes (its majority sector; ties go to the alphabetically first).
  * 2. The OAs of a sector are dissolved into its shape, those of a district's sectors into the district,
- *    those of an area's districts into the area. `merge` joins them along shared arcs, so no slivers.
+ *    those of an area's districts into the area. `dissolve` (shared with the tiered topology) joins them along shared arcs and classifies the rings, so no slivers.
  * 3. Each level is simplified and quantised into a topology of its own.
  *
  * The postal slice has its own topology: OAs and wards do not share arcs (GLOSSARY.md), so they cannot
@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Topology } from "topojson-specification";
-import { merge, quantize } from "topojson-client";
+import { feature, quantize } from "topojson-client";
 import { topology } from "topojson-server";
 import { planarTriangleArea, presimplify, simplify } from "topojson-simplify";
 import { z } from "zod";
@@ -27,6 +27,7 @@ import { area, outlineFile } from "./geometry.ts";
 import { DATA_DIR } from "./paths.ts";
 import { NSPL_CSV } from "./nspl.ts";
 import type { Feature } from "./geo.ts";
+import { dissolve, solid, type Stored } from "./tiered-topology.ts";
 
 export const POSTAL_DIR = join(DATA_DIR, "postal");
 
@@ -66,12 +67,12 @@ export function majoritySectors(rows: Iterable<OaPostcode>): ReadonlyMap<string,
 }
 
 type Shaped = { type: "Feature"; properties: { code: string; parent?: string }; geometry: GeoJSON.MultiPolygon | GeoJSON.Polygon };
-type OaGeometry = { properties: { code: string } };
+type OaGeometry = Stored & { properties: { code: string } };
 
 /** The full-detail shapes of each level, each with its parent (a sector's district, a district's area). */
 export function dissolvePostal(oas: readonly Feature[], assignment: ReadonlyMap<string, string>): Readonly<Record<PostalLevel, readonly Shaped[]>> {
   const built = topology({ oas: { type: "FeatureCollection", features: [...oas] } } as never);
-  const geometries = (built.objects["oas"] as unknown as { geometries: OaGeometry[] }).geometries;
+  const geometries = (built.objects["oas"] as unknown as { geometries: OaGeometry[] }).geometries.map((g) => solid(built as never, g) as OaGeometry);
   const group = (key: (oa: string) => string | undefined): readonly [string, readonly OaGeometry[]][] => {
     const groups = new Map<string, OaGeometry[]>();
     for (const geometry of geometries) {
@@ -82,13 +83,23 @@ export function dissolvePostal(oas: readonly Feature[], assignment: ReadonlyMap<
   };
   const sectorOfOa = (oa: string) => assignment.get(oa);
   const shape = (code: string, members: readonly OaGeometry[], parent?: string): Shaped => ({
-    type: "Feature", properties: { code, ...(parent === undefined ? {} : { parent }) }, geometry: merge(built as never, members as never) as Shaped["geometry"],
+    type: "Feature", properties: { code, ...(parent === undefined ? {} : { parent }) }, geometry: (feature(built as never, { ...dissolve(built as never, members), properties: {} } as never) as unknown as { geometry: Shaped["geometry"] }).geometry,
   });
   return {
     sectors: group(sectorOfOa).map(([code, members]) => shape(code, members, districtOf(code))),
     districts: group((oa) => { const s = sectorOfOa(oa); return s === undefined ? undefined : districtOf(s); }).map(([code, members]) => shape(code, members, areaOf(code))),
     areas: group((oa) => { const s = sectorOfOa(oa); return s === undefined ? undefined : areaOf(districtOf(s)); }).map(([code, members]) => shape(code, members)),
   };
+}
+
+/**
+ * The ground an Output Area covers, by winding: the source winds outer rings clockwise and holes the
+ * other way, but the ArcGIS conversion sometimes leaves a hole as a polygon of its own, which a
+ * per-polygon area would add instead of subtract. `dissolve` classifies rings by winding too.
+ */
+export function groundArea(geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon): number {
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  return polygons.flat().reduce((total, ring) => total - ring.slice(1).reduce((s, [x1, y1], i) => s + (ring[i]![0]! * y1! - x1! * ring[i]![1]!), 0) / 2, 0);
 }
 
 /**
@@ -100,7 +111,7 @@ export function checkPostal(oas: readonly Feature[], assignment: ReadonlyMap<str
   const codes = new Set(oas.map((oa) => String(oa.properties["code"])));
   for (const oa of assignment.keys()) if (!codes.has(oa)) problems.push(`Output Area ${oa} has postcodes but no boundary`);
   const unassigned = [...codes].filter((oa) => !assignment.has(oa));
-  const covered = oas.filter((oa) => assignment.has(String(oa.properties["code"]))).reduce((sum, oa) => sum + area(oa.geometry as unknown as GeoJSON.Polygon | GeoJSON.MultiPolygon), 0);
+  const covered = oas.filter((oa) => assignment.has(String(oa.properties["code"]))).reduce((sum, oa) => sum + groundArea(oa.geometry as unknown as GeoJSON.Polygon | GeoJSON.MultiPolygon), 0);
   const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(a, b);
   for (const level of POSTAL_LEVELS) {
     for (const { properties, geometry } of shapes[level]) if (geometry.coordinates.length === 0 || area(geometry) <= 0) problems.push(`${level} ${properties.code} has no geometry`);
@@ -119,7 +130,7 @@ export function simplifiedPostal(level: PostalLevel, shapes: readonly Shaped[]):
 }
 
 /** Live postcodes with their OA from the cached NSPL (England and Wales only). */
-async function readOaPostcodes(csv: string): Promise<readonly OaPostcode[]> {
+export async function readOaPostcodes(csv: string): Promise<readonly OaPostcode[]> {
   return withDuckDB(async (db) => {
     const source = `read_csv(${sqlString(csv)}, all_varchar=true)`;
     const names = (await query(db, z.object({ column_name: z.string() }), `describe select * from ${source}`)).map((h) => h.column_name);

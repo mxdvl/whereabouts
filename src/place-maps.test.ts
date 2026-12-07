@@ -13,9 +13,6 @@ test("administrative map output is deterministic", () => {
   assert.ok(indexMap(geo, "nations")?.svg.includes("<svg"));
 });
 
-test("postal pages and their index have one explicit empty map extension point", () => {
+test("the postal areas index has no map", () => {
   assert.equal(indexMap(geo, "areas"), undefined);
-  assert.equal(placeMapFor(geo, at("area", "BN")), undefined);
-  assert.equal(placeMapFor(geo, at("district", "BN1")), undefined);
-  assert.equal(placeMapFor(geo, at("sector", "BN1 1")), undefined);
 });
