@@ -101,12 +101,13 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, parent,
   };
   const nearby = new Set(neighbours.map((a) => a.name));
   const others = siblings.filter((a) => !nearby.has(a.name));
-  // Back to front: other siblings, neighbours (tinted when siblings, else only outlined), the parent's boundary, the selected ward.
+  // Back to front: other siblings, neighbours (tinted when siblings, else only outlined), the selected fill, the parent's boundary, the selected boundary.
   const shapes = [
     ...others.map((area) => drawn(area, "sb", 1)),
     ...neighbours.map((area) => (area.sibling === false ? drawn(area, "ln", 1.2, ' fill="#000" fill-opacity="0"') : drawn(area, "sb", 1.2))),
+    `<path class="sel" d="${path(focus.outline)}" fill-rule="evenodd"/>`,
     ...(parent === undefined ? [] : [`<path class="par" d="${path(parent.outline)}" fill="none" stroke-width="2.2" stroke-dasharray="8 4" stroke-linejoin="round"><title>${escape(`${parent.name}, the parent`)}</title></path>`]),
-    `<path class="sel" d="${path(focus.outline)}" stroke-width="3.2" stroke-linejoin="round" fill-rule="evenodd"/>`,
+    `<path class="sl" d="${path(focus.outline)}" stroke-width="3.2" stroke-linejoin="round" fill-rule="evenodd"/>`,
   ];
 
   /** A name at the area's best place, over two lines if it would crowd. `undefined` if it would not fit on the map. */

@@ -21,9 +21,10 @@ test("the selected place is darkSkies with the accent boundary, in both schemes"
 test("parent is the text colour; children are the border colour; siblings a tint", () => {
   assert.equal(hex("parent", "light"), hex("ink", "light"));
   assert.equal(hex("parent", "dark"), hex("ink", "dark"));
-  assert.equal(hex("child", "light"), PALETTE.skies.hex);
   assert.equal(hex("sibling", "light"), PALETTE.skies.hex);
-  assert.notEqual(hex("sibling", "dark"), hex("bg", "dark"));
+  assert.equal(hex("sibling", "dark"), PALETTE.skies.hex);
+  assert.equal(hex("sibling", "dark"), "#c9e9ef");
+  assert.match(MAP_RULES, /\.ch\{stroke:var\(--map-bg\)\}/, "children's edges are the background");
 });
 
 test("contrast: text, lines and boundaries are readable against what they sit on", () => {
@@ -31,9 +32,8 @@ test("contrast: text, lines and boundaries are readable against what they sit on
     const c = (a: string, b: string) => contrast(hex(a, scheme), hex(b, scheme));
     assert.ok(c("ink", "bg") >= 7, `ink on bg ${scheme}`);
     assert.ok(c("muted", "bg") >= 4.5, `muted on bg ${scheme}`);
-    assert.ok(c("ink", "sibling") >= 4.5, `names on siblings ${scheme}`);
+    assert.ok(c("on-sibling", "sibling") >= 7, `names on siblings ${scheme}`);
     assert.ok(c("on-selected", "selected") >= 7, `names on the selected fill ${scheme}`);
-    assert.ok(c("child", "selected") >= 7, `children's outline on the selected fill ${scheme}`);
     assert.ok(c("parent", "bg") >= 7, `parent boundary ${scheme}`);
     assert.ok(c("selected-line", "selected") >= 3, `accent on the fill ${scheme}`);
     assert.ok(c("selected-line", "bg") >= 2, `accent on the ground ${scheme}`);
@@ -44,9 +44,9 @@ test("contrast: text, lines and boundaries are readable against what they sit on
 });
 
 test("resolveVars: every var() becomes the hex of the scheme, with or without a fallback; deterministic", () => {
-  const svg = '<path style="fill:var(--map-selected)" stroke="var(--map-child, red)"/><g fill="var(--map-sibling,#123456)"/>';
+  const svg = '<path style="fill:var(--map-selected)" stroke="var(--map-sibling, red)"/><g fill="var(--map-sibling,#123456)"/>';
   assert.equal(resolveVars(svg), '<path style="fill:#001f25" stroke="#c9e9ef"/><g fill="#c9e9ef"/>');
-  assert.equal(resolveVars(svg, "dark"), '<path style="fill:#001f25" stroke="#c9e9ef"/><g fill="#284f53"/>');
+  assert.equal(resolveVars(svg, "dark"), '<path style="fill:#001f25" stroke="#c9e9ef"/><g fill="#c9e9ef"/>');
   assert.equal(resolveVars(svg), resolveVars(svg));
   assert.throws(() => resolveVars("var(--map-nope)"), /unknown map colour/);
   assert.equal(resolveVars("var(--other)"), "var(--other)");
@@ -75,6 +75,13 @@ test("every map kind has the same roles: selected, parent, children, siblings", 
   for (const [name, svg] of Object.entries({ authority, region, ward })) assert.match(svg, /class="par"[^>]*stroke-dasharray/, `${name} parent`);
   for (const [name, svg] of Object.entries({ authority, region, nation })) assert.match(svg, /class="ch"/, `${name} children`);
   assert.ok(!nation.includes('class="par"'), "England has no parent on the map");
+});
+
+test("z-order: selected fill, children, parent, then the selected boundary last", () => {
+  const svg = placeMapFor(geo, at("authority", "E09000012"), { embedded: true })!.svg;
+  const at_ = (c: string) => svg.indexOf(`class="${c}"`);
+  assert.ok(at_("sb") < at_("sel") && at_("sel") < at_("ch") && at_("ch") < at_("par") && at_("par") < at_("sl"));
+  assert.equal(svg.lastIndexOf('class="sl"') > svg.lastIndexOf('class="ch"'), true);
 });
 
 test("the index map has no selected place: the nations are siblings", () => {

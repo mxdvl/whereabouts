@@ -51,10 +51,12 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
   const d = (outline: Area["outline"], step?: number) => pathIn(project(outline, view), frame, step);
   const selected = input.selected;
 
-  // Back to front: faint surroundings, the siblings (a ground tint, links), the parent's boundary, the selected place, its children.
+  // Back to front: faint surroundings, siblings (a ground tint, links), the selected fill, its children's edges (background-coloured gaps), the parent's boundary, the selected boundary.
   const siblings = (input.siblings ?? []).map((s) => titled(s.href, s.name, s.name, `<path d="${d(s.outline)}" class="sb" stroke-width="1" stroke-linejoin="round" fill-rule="evenodd"/>`));
   const parent = input.parent === undefined ? [] : [`<path d="${d(input.parent.outline)}" class="par" fill="none" stroke-width="2.2" stroke-dasharray="8 4" stroke-linejoin="round"><title>${escape(`${input.parent.name}, the parent`)}</title></path>`];
-  const own = selected === undefined ? [] : [`<g><title>${escape(selected.name)}</title><path d="${d(selected.outline)}" class="sel" stroke-width="3.2" stroke-linejoin="round" fill-rule="evenodd"/></g>`];
+  const own = selected === undefined ? [] : [`<g><title>${escape(selected.name)}</title><path d="${d(selected.outline)}" class="sel" fill-rule="evenodd"/></g>`];
+  // The selected boundary is drawn last, over the children's edges and the parent's boundary.
+  const edge = selected === undefined ? [] : [`<path d="${d(selected.outline)}" class="sl" stroke-width="3.2" stroke-linejoin="round" fill-rule="evenodd"/>`];
   // Children: outlined only, but the inside is still clickable (a painted fill with no opacity).
   const paint = selected === undefined ? "" : ' fill="#000" fill-opacity="0"';
   const children = input.ground.map((g) => titled(g.href, g.name, `${g.name}${countText(g.count, input.unit)}`, `<path d="${d(g.outline)}" class="${selected === undefined ? "sb" : "ch"}"${paint} stroke-width="1.2" stroke-linejoin="round" fill-rule="evenodd"/>`));
@@ -64,6 +66,6 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
   const named = namesOn(input, view, []);
   const y = layout.legendY + 6;
   const legend = textAt("k", frame.left, y + 4, 11, `Names are in the list of ${input.itemUnit}, every area is a link`);
-  const map = [surroundingsMarkup(input.surroundings(view.visible), view), ...siblings, ...parent, ...own, ...children, ...dots, ...named.siblingLabels.map((l) => labelMarkup(l)), ...named.labels.map((l) => labelMarkup(l, selected === undefined ? "t" : "on"))].join("");
+  const map = [surroundingsMarkup(input.surroundings(view.visible), view), ...siblings, ...own, ...children, ...parent, ...edge, ...dots, ...named.siblingLabels.map((l) => labelMarkup(l)), ...named.labels.map((l) => labelMarkup(l, selected === undefined ? "t" : "on"))].join("");
   return shell(input, options, { layout, scale: view.scale, map, note: named.note, legend });
 }

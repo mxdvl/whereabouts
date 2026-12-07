@@ -5,8 +5,9 @@
  * swaps each `var(--map-name)` (and any fallback) for the hex of the chosen scheme (`resolveVars`).
  *
  * The roles, the same on every map kind: the selected place is filled and outlined in the accent; its
- * parent's boundary is in the text colour; its children are outlined in the border colour; its siblings are
- * a filled ground tint; everything else is a faint hairline.
+ * parent's boundary is in the text colour; the edges between its children are the background colour (gaps in
+ * the fill); its siblings are a filled skies tint; everything else is a faint hairline. Back to front:
+ * surroundings, siblings, selected fill, children edges, parent, selected boundary.
  */
 import { PALETTE } from "./theme.ts";
 
@@ -25,9 +26,10 @@ export const MAP_COLOURS: Readonly<Record<string, Readonly<Record<Scheme, Colour
   "on-selected": { light: PALETTE.clouds, dark: PALETTE.clouds },
   /** The parent's boundary: the text colour. */
   parent: { light: PALETTE.earth, dark: PALETTE.clouds },
-  /** Children's outlines: the page's border colour (the dark page border would vanish on the selected fill, so the light one). */
-  child: { light: PALETTE.skies, dark: PALETTE.skies },
-  sibling: { light: PALETTE.skies, dark: PALETTE.darkGround },
+  /** Siblings and the ground tint: skies in both schemes. */
+  sibling: { light: PALETTE.skies, dark: PALETTE.skies },
+  /** Text on the sibling tint. */
+  "on-sibling": { light: PALETTE.earth, dark: PALETTE.earth },
   line: { light: PALETTE.line, dark: PALETTE.lineDark },
 };
 
@@ -47,11 +49,11 @@ export function mapVariables(selector: string, scheme: Scheme | "auto" = "auto")
 export const MAP_RULES = [
   [".bg", "fill:var(--map-bg)"], [".k", "fill:var(--map-ink)"], [".m", "fill:var(--map-muted)"],
   [".ln", "stroke:var(--map-line)"], [".ink", "stroke:var(--map-ink)"], [".rule", "stroke:var(--map-ink)"],
-  [".t", "fill:var(--map-ink);stroke:var(--map-bg)"],
+  [".t", "fill:var(--map-on-sibling);stroke:var(--map-sibling)"], [".pt", "fill:var(--map-on-sibling)"],
   [".on", "fill:var(--map-on-selected);stroke:var(--map-selected)"],
-  [".sel", "fill:var(--map-selected);stroke:var(--map-selected-line)"],
+  [".sel", "fill:var(--map-selected);stroke:none"], [".sl", "fill:none;stroke:var(--map-selected-line);pointer-events:none"],
   [".par", "stroke:var(--map-parent)"],
-  [".ch", "stroke:var(--map-child)"],
+  [".ch", "stroke:var(--map-bg)"],
   [".sb", "fill:var(--map-sibling);stroke:var(--map-bg)"],
   [".cx", "stroke:var(--map-line)"],
   [".dot", "fill:var(--map-selected-line);stroke:var(--map-bg)"],

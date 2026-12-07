@@ -88,6 +88,6 @@ export function labelMarkup(label: Label, tone: "t" | "on" = "t"): string {
   const tspans = label.lines.map((line, i) => `<tspan x="${n(label.x)}" dy="${i === 0 ? 0 : LABEL.line}">${escape(line)}</tspan>`).join("");
   const leader = label.leader === undefined
     ? ""
-    : `<path class="ln" d="M${n(label.leader[0])} ${n(label.leader[1])}L${n(label.leader[2])} ${n(label.leader[3])}" fill="none" stroke-width="1"/><circle class="${tone === "on" ? "on" : "k"}" cx="${n(label.anchor[0])}" cy="${n(label.anchor[1])}" r="2"/>`;
+    : `<path class="ln" d="M${n(label.leader[0])} ${n(label.leader[1])}L${n(label.leader[2])} ${n(label.leader[3])}" fill="none" stroke-width="1"/><circle class="${tone === "on" ? "on" : "pt"}" cx="${n(label.anchor[0])}" cy="${n(label.anchor[1])}" r="2"/>`;
   return `${leader}<text class="${tone}" x="${n(label.x)}" y="${n(label.y)}" text-anchor="middle" font-size="${LABEL.size}" font-weight="${label.bold ? 700 : 400}" stroke-width="3" stroke-linejoin="round" paint-order="stroke" pointer-events="none">${tspans}</text>`;
 }
