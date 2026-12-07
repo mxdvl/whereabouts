@@ -55,7 +55,7 @@ export function mapVariables(selector: string, scheme: Scheme | "auto" = "auto")
 
 /** The classes of the map markup, in the variables. */
 export const MAP_RULES = [
-  [".bg", "fill:var(--map-bg)"], [".sea", "fill:var(--map-sea)"], [".land", "fill:var(--map-bg);stroke:none"], [".k", "fill:var(--map-ink)"], [".m", "fill:var(--map-muted)"],
+  [".bg", "fill:var(--map-bg)"], [".sea", "fill:var(--map-sea)"], [".land", "fill:var(--map-bg);stroke:var(--map-ink);stroke-width:1.2;stroke-linejoin:round"], [".k", "fill:var(--map-ink)"], [".m", "fill:var(--map-muted)"],
 [".ink", "stroke:var(--map-ink)"], [".rule", "stroke:var(--map-ink)"],
   [".t", "fill:var(--map-ink)"], [".ts", "fill:var(--map-on-sibling)"], [".on", "fill:var(--map-on-selected)"],
   [".sel", "fill:var(--map-selected);stroke:none"], [".sl", "fill:none;stroke:var(--map-selected-line);pointer-events:none"],
