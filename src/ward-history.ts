@@ -30,7 +30,7 @@ const Entry = z
   .object({
     /**
      * Every name the code has had, in order of first appearance; one name is a plain string.
-     * Omitted for a ward in `to` that never changed name: its name is in `data/wards.topojson`.
+     * Omitted for a ward in `to` that never changed name: its name is in `data/england-wales.topo.json`.
      */
     names: z.union([z.string().min(1).transform((name) => [name]), z.array(z.string().min(1)).min(1)]).optional(),
     /** Index of the first vintage the code is in. Omitted when 0. */

@@ -4,51 +4,16 @@
  */
 
 import { FONT_FAMILY } from "./fonts.ts";
-import { PALETTE } from "./theme.ts";
 
 type Position = readonly number[];
 export type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
-
-export type MapArea = Readonly<{
-  name: string;
-  outline: Outline;
-  /** Makes the area a link in the SVG (clickable in a browser, ignored when rasterised). */
-  href?: string;
-}>;
-
-export type MapInput = Readonly<{
-  /** A single point to mark, such as a postcode, as `[easting, northing]`. */
-  marker?: Readonly<{ label: string; position: readonly [number, number] }>;
-  title: string;
-  subtitle: string;
-  focus: MapArea;
-  neighbours: readonly MapArea[];
-  attribution: readonly string[];
-  /**
-   * Other areas to draw behind the rest as thin outlines in the neighbours' fill colour with faded names (not links; `href` is ignored), given the part of the plane the
-   * map shows. Anything outside the canvas is cut off by the SVG itself, so returning a few too many is fine.
-   */
-  context?: (visible: Bounds) => readonly MapArea[];
-  /**
-   * For a page that already shows the title, subtitle and attribution: leave them out and use
-   * the room they would take. Standalone maps (PNGs, SVG text) keep them.
-   */
-  embedded?: boolean;
-}>;
 
 /** A rectangle in metres (BNG eastings and northings). */
 export type Bounds = Readonly<{ minE: number; minN: number; maxE: number; maxN: number }>;
 
 export const SIZE = 800;
 export const MAP = { left: 24, top: 72, right: 776, bottom: 704 } as const;
-export const STYLE = {
-  background: PALETTE.clouds.hex,
-  text: PALETTE.earth.hex,
-  muted: PALETTE.muted.hex,
-  neighbour: { fill: PALETTE.skies.hex, stroke: PALETTE.clouds.hex },
-  focus: { fill: PALETTE.glint.hex, stroke: PALETTE.clouds.hex },
-  font: `'${FONT_FAMILY}', sans-serif`,
-} as const;
+export const STYLE = { font: `'${FONT_FAMILY}', sans-serif` } as const;
 
 
 
@@ -58,123 +23,6 @@ export const LINE_HEIGHT = 1.2 * LABEL_SIZE;
 const LABEL_PULL = 0.6;
 
 
-
-export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribution, marker, context, embedded = false }: MapInput): string {
-  // Embedded: no header above and no attribution below, so the map and the scale bar move out.
-  const frame = embedded ? { ...MAP, top: 24, bottom: SIZE - 48 } : MAP;
-  const areas = [...neighbours, focus]; // focus last, so it draws on top
-  let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
-  for (const { outline } of areas) {
-    for (const polygon of polygons(outline)) {
-      for (const [e, nn] of polygon[0]!) {
-        minE = Math.min(minE, e!); maxE = Math.max(maxE, e!);
-        minN = Math.min(minN, nn!); maxN = Math.max(maxN, nn!);
-      }
-    }
-  }
-  if (marker) {
-    const [e, nn] = marker.position;
-    minE = Math.min(minE, e); maxE = Math.max(maxE, e);
-    minN = Math.min(minN, nn); maxN = Math.max(maxN, nn);
-  }
-  const scale = Math.min((frame.right - frame.left) / (maxE - minE), (frame.bottom - frame.top) / (maxN - minN));
-  const offsetX = frame.left + ((frame.right - frame.left) - (maxE - minE) * scale) / 2;
-  const offsetY = frame.top + ((frame.bottom - frame.top) - (maxN - minN) * scale) / 2;
-  // Context outlines cover the whole canvas, under the header and footer too.
-  const visible: Bounds = {
-    minE: minE - offsetX / scale,
-    maxE: minE + (SIZE - offsetX) / scale,
-    minN: maxN - (SIZE - offsetY) / scale,
-    maxN: maxN + offsetY / scale,
-  };
-  const x = (e: number) => offsetX + (e - minE) * scale;
-  const y = (nn: number) => offsetY + (maxN - nn) * scale; // north is up
-
-  const path = (outline: Outline) =>
-    polygons(outline)
-      .flatMap((polygon) => polygon.map((ring) => `M${ring.map(([e, nn]) => `${n(x(e!))} ${n(y(nn!))}`).join("L")}Z`))
-      .join("");
-
-  const surroundings = context === undefined ? [] : context(visible);
-  const shapes = areas.map((area, i) => {
-    const style = i === areas.length - 1 ? STYLE.focus : STYLE.neighbour;
-    const width = i === areas.length - 1 ? 3 : 1.2;
-    const shape = `<path class="${i === areas.length - 1 ? "fc" : "nb"}" d="${path(area.outline)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${width}" stroke-linejoin="round" fill-rule="evenodd"/>`;
-    return area.href === undefined ? shape : `<a href="${escape(area.href)}" aria-label="${escape(area.name)}">${shape}</a>`;
-  });
-
-  /** A name at the area's best place, over two lines if it would crowd. `undefined` if it would not fit on the map. */
-  function label(area: MapArea, { bold, faded }: { bold: boolean; faded: boolean }): string | undefined {
-    const spot = labelSpot(area.outline);
-    const lines = splitLabel(area.name, spot.width * scale, bold);
-    const reach = (Math.max(...lines.map((line) => textWidth(line, bold))) / 2) + 4;
-    const cx = x(spot.x), cy = y(spot.y);
-    const fits = cx - reach >= frame.left && cx + reach <= frame.right && cy - LINE_HEIGHT >= frame.top && cy + LINE_HEIGHT <= frame.bottom;
-    if (faded && !fits) return undefined;
-    const top = cy - ((lines.length - 1) * LINE_HEIGHT) / 2;
-    const tspans = lines.map((line, k) => `<tspan x="${n(cx)}" dy="${k === 0 ? 0 : n(LINE_HEIGHT)}">${escape(line)}</tspan>`).join("");
-    const look = faded ? `class="m" fill="${STYLE.muted}" fill-opacity="0.7"` : `class="t" fill="${STYLE.text}"`;
-    return `<text x="${n(cx)}" y="${n(top)}" text-anchor="middle" pointer-events="none" font-size="${LABEL_SIZE}" font-weight="${bold ? 700 : 400}" ${look}>${tspans}</text>`;
-  }
-
-  const labels = areas.map((area, i) => label(area, { bold: i === areas.length - 1, faded: false }));
-  const surroundingLabels = surroundings.map((area) => label(area, { bold: false, faded: true })).filter((markup) => markup !== undefined);
-
-  const dot = marker
-    ? [
-        `<circle class="dot" cx="${n(x(marker.position[0]))}" cy="${n(y(marker.position[1]))}" r="6" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="2"/>`,
-        `<text class="t" x="${n(x(marker.position[0]))}" y="${n(y(marker.position[1]) - 12)}" text-anchor="middle" font-size="13" font-weight="700" fill="${STYLE.text}">${escape(marker.label)}</text>`,
-      ]
-    : [];
-
-  const bar = roundLength(((frame.right - frame.left) / scale) / 5);
-  const barX = frame.left, barY = frame.bottom + 22;
-  const barLabel = bar >= 1000 ? `${bar / 1000} km` : `${bar} m`;
-  const footer = attribution.map(
-    (line, i) => `<text class="m" x="${SIZE - 24}" y="${barY + 14 + i * 13}" text-anchor="end" font-size="10" fill="${STYLE.muted}">${escape(line)}</text>`,
-  );
-
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" font-family="${STYLE.font}">`,
-    `<style>${stylesheet()}</style>`,
-    `<rect class="bg" width="${SIZE}" height="${SIZE}" fill="${STYLE.background}"/>`,
-    ...(surroundings.length === 0
-      ? []
-      : [
-          `<g class="ol" fill="none" stroke="${STYLE.neighbour.fill}" stroke-width="1" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
-        ]),
-    ...(embedded
-      ? []
-      : [
-          `<text class="t" x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
-          `<text class="m" x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
-        ]),
-    ...surroundingLabels,
-    ...shapes,
-    ...labels,
-    ...dot,
-    `<path class="rule" d="M${n(barX)} ${n(barY)}h${n(bar * scale)}" stroke="${STYLE.text}" stroke-width="2"/>`,
-    `<text class="t" x="${n(barX)}" y="${n(barY + 16)}" font-size="11" fill="${STYLE.text}">${barLabel}</text>`,
-    ...(embedded ? [] : footer),
-    `</svg>`,
-    "",
-  ].join("\n");
-}
-
-
-
-/** One line, or two if the name would crowd the edges of `available` px and has a space to break at. */
-export function splitLabel(name: string, available: number, bold: boolean): readonly string[] {
-  if (textWidth(name, bold) <= available * 0.85) return [name];
-  let best: readonly string[] = [name];
-  let widest = Infinity;
-  for (let i = name.indexOf(" "); i !== -1; i = name.indexOf(" ", i + 1)) {
-    const lines = [name.slice(0, i), name.slice(i + 1)] as const;
-    const width = Math.max(textWidth(lines[0], bold), textWidth(lines[1], bold));
-    if (width < widest) [best, widest] = [lines, width];
-  }
-  return best;
-}
 
 /**
  * Where to put a label, and how wide the area is there: the best place in the largest
@@ -323,40 +171,4 @@ export function n(value: number): string {
 /** Rough text width in px: IBM Plex Sans averages about 0.55em a character (0.6em in bold). */
 export function textWidth(text: string, bold: boolean): number {
   return text.length * LABEL_SIZE * (bold ? 0.6 : 0.55);
-}
-
-/**
- * Colours for browsers. The colours above are plain attributes, so resvg draws the light
- * sRGB map; these rules override them. First the dark scheme in sRGB hex, then, where the
- * browser knows `oklch()`, the palette's own colours for both schemes so the SVG matches the
- * page exactly on wide-gamut screens. resvg ignores media queries and `@supports` blocks.
- */
-function stylesheet(): string {
-  return [
-    `@media (prefers-color-scheme: dark){${rules("dark", "hex")}}`,
-    `@supports (color: oklch(0% 0 0)){${rules("light", "oklch")}@media (prefers-color-scheme: dark){${rules("dark", "oklch")}}}`,
-  ].join("");
-}
-
-export function rules(scheme: "light" | "dark", format: "hex" | "oklch"): string {
-  const dark = scheme === "dark";
-  const c = {
-    background: dark ? PALETTE.darkClouds : PALETTE.clouds,
-    text: dark ? PALETTE.clouds : PALETTE.earth,
-    muted: dark ? PALETTE.mutedDark : PALETTE.muted,
-    area: dark ? PALETTE.darkSkies : PALETTE.skies,
-    focus: PALETTE.glint,
-  };
-  return [
-    [".bg", `fill:${c.background[format]}`],
-    [".t", `fill:${c.text[format]}`],
-    [".m", `fill:${c.muted[format]}`],
-    [".nb", `fill:${c.area[format]};stroke:${c.background[format]}`],
-    [".fc", `fill:${c.focus[format]};stroke:${c.background[format]}`],
-    [".ol", `stroke:${c.area[format]}`],
-    [".dot", `fill:${c.text[format]};stroke:${c.background[format]}`],
-    [".rule", `stroke:${c.text[format]}`],
-  ]
-    .map(([selector, declarations]) => `${selector}{${declarations}}`)
-    .join("");
 }

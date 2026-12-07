@@ -18,7 +18,6 @@
   "previews": {},
   "build": { "command": "node worker/generate.ts" },
   "rules": [
-    { "type": "Text", "globs": ["**/*.topojson"], "fallthrough": false },
     { "type": "Data", "globs": ["**/*.br", "**/*.ttf"], "fallthrough": false }
   ]
 }

@@ -1,6 +1,7 @@
 /** HTML pages: pure functions from structured query results to markup. No I/O. */
 import { EXAMPLES, jsonExample } from "./examples.ts";
 import { PALETTE } from "./theme.ts";
+import { mapVariables } from "./map-style.ts";
 import { LADDER_CSS } from "./ladder/l3-details.ts";
 import { html, raw, type Html } from "./html.ts";
 import type { NeighbourResult, PostcodeAnswer } from "./queries.ts";
@@ -44,6 +45,7 @@ const STYLE = `
     :root { --background: ${PALETTE.darkClouds.oklch}; --surface: ${PALETTE.darkSkies.oklch}; --text: ${PALETTE.clouds.oklch}; --muted: ${PALETTE.mutedDark.oklch}; --link: ${PALETTE.ocean.oklch}; --border: ${PALETTE.darkSkies.oklch}; }
   }
 }
+${mapVariables(":root")}
 * { box-sizing: border-box; }
 body { margin: 0; font: 1rem/1.5 var(--font); color: var(--text); background: var(--background); }
 header, main, footer { max-width: 52rem; margin: 0 auto; padding: 1rem; }
@@ -59,7 +61,6 @@ a:focus-visible, pre:focus-visible, input:focus-visible, button:focus-visible { 
 svg { display: block; max-width: 100%; height: auto; margin: 1rem 0; border: 1px solid var(--border); }
 .caption { color: var(--muted); font-size: .875rem; margin: -.5rem 0 1rem; }
 svg a { cursor: pointer; }
-svg a:hover path, svg a:focus-visible path { fill: var(--accent); fill-opacity: .35; }
 svg a:focus-visible { outline: 3px solid var(--focus); }
 form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: stretch; }
 label { display: block; font-weight: 600; flex: 1 0 100%; }

@@ -5,7 +5,7 @@ This repository has two kinds of content under two licences.
 | Content | Licence |
 | --- | --- |
 | Source code (`src/`, `pipeline/`, tests, docs) | [MIT](LICENSE) |
-| Built data (`data/*.json`, `data/*.topojson`) and anything rendered from it | [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) (OGL) |
+| Built data (`data/*.json`, `data/*.topo.json`) and anything rendered from it | [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) (OGL) |
 
 The built data is derived from Office for National Statistics (ONS) products
 that are published under the OGL. ONS requires the statements below to be

@@ -265,9 +265,10 @@ boundary. Postcode areas, districts and sectors are never drawn as shapes.
 
 ### Outlines
 The shapes of local authorities, regions and nations, [dissolved](#dissolve-merge) from
-the ward boundaries and then simplified separately for each level (about 1 km² of detail
-for nations, 0.3 km² for regions, 0.1 km² for authorities). They sit in `data/outlines/`
-and are built by `mise run data -- outlines`. In Wales, which has no regions, the
+the ward boundaries over the same arcs as the wards, in `data/england-wales.topo.json`
+(built by `mise run data -- topology`). Every point is tagged with the map tier it is
+for, so a nation map keeps about 1 km² of detail, a region 0.3 km² and an authority
+0.1 km²; the precision of the coordinates is the same for all. In Wales, which has no regions, the
 authorities are the next level down from the nation.
 
 ## Geometry formats
@@ -316,7 +317,7 @@ cached file has a sidecar `.meta.json` recording its source, vintage, fetch
 time and size.
 
 ### Built data
-`data/*.json` (and later `*.topojson`). The deterministic, committed output
+`data/*.json` (and later `*.topo.json`). The deterministic, committed output
 of the pipeline: stable key order, one record per line, so git diffs show
 real changes.
 

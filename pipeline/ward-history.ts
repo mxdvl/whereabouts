@@ -161,7 +161,7 @@ export type NomisWards = z.infer<typeof NomisWards>;
 
 export const NOMIS_WARDS_FILE = join(DATA_DIR, "geography", "nomis-wards-2022.json");
 
-/** Things that must hold; throws listing every failure. `latestCodes` are the codes in `data/wards.topojson`. */
+/** Things that must hold; throws listing every failure. `latestCodes` are the codes in `data/england-wales.topo.json`. */
 export function checkVintages(inputs: readonly VintageRows[], latestCodes: Iterable<string>): void {
   const problems: string[] = [];
   const keys = inputs.map((i) => formatVintage(i.vintage));
@@ -177,7 +177,7 @@ export function checkVintages(inputs: readonly VintageRows[], latestCodes: Itera
     const present = new Set(latest.rows.map((r) => r.code));
     const missing = [...latestCodes].filter((code) => !present.has(code as WardCode));
     if (missing.length > 0) {
-      problems.push(`${missing.length} codes in data/wards.topojson are not in ${formatVintage(latest.vintage)}: ${missing.slice(0, 5)}`);
+      problems.push(`${missing.length} codes in data/england-wales.topo.json are not in ${formatVintage(latest.vintage)}: ${missing.slice(0, 5)}`);
     }
   }
   if (problems.length > 0) throw new Error(`Ward history failed checks:\n- ${problems.join("\n- ")}`);
@@ -293,8 +293,8 @@ export function summarise(history: RawWardHistory) {
 
 // -------------------------------------------------------------- the step
 
-/** Codes in the built `data/wards.topojson`. */
-export async function topologyWardCodes(path = join(DATA_DIR, "wards.topojson")): Promise<readonly string[]> {
+/** Codes in the built `data/england-wales.topo.json`. */
+export async function topologyWardCodes(path = join(DATA_DIR, "england-wales.topo.json")): Promise<readonly string[]> {
   const topology = z
     .object({
       objects: z.object({

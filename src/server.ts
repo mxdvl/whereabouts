@@ -120,7 +120,7 @@ export function createServer({ wards: index, postcodes, rasterise, outlines, bas
       annotations,
     },
     async ({ ward: query, authority, svg }) => {
-      const { structured: plain, svg: markup } = neighbouringWards(index, query, authority);
+      const { structured: plain, svg: markup } = neighbouringWards(index, query, authority, { outlines });
       if (plain.status !== "found") {
         return { content: [{ type: "text", text: unresolvedText(query, plain) }], structuredContent: linked(plain) };
       }
@@ -166,7 +166,7 @@ export function createServer({ wards: index, postcodes, rasterise, outlines, bas
       annotations,
     },
     async ({ postcode: input }) => {
-      const { structured, svg } = lookupPostcode(index, postcodes, input);
+      const { structured, svg } = lookupPostcode(index, postcodes, input, { outlines });
       if (structured.status === "invalid") {
         const typed = findTyped(geo, input);
         if (typed !== undefined && typed.level !== "postcode") {

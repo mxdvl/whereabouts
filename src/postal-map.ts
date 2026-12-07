@@ -19,7 +19,7 @@ export type PostalLevelName = "sectors" | "districts" | "areas";
 export type PostalShape = Readonly<{ code: string; parent?: string; outline: Outline }>;
 export type PostalShapes = Readonly<Record<PostalLevelName, readonly PostalShape[]>>;
 
-/** Decode the three `data/postal/*.topojson` files (as parsed JSON). */
+/** Decode the three `data/postal/*.topo.json` files (as parsed JSON). */
 export function decodePostal(files: Readonly<Record<PostalLevelName, unknown>>): PostalShapes {
   const decode = (level: PostalLevelName): readonly PostalShape[] => {
     const topology = files[level] as Topology;
@@ -48,17 +48,20 @@ export function postalInputFor(shapes: PostalShapes, target: Place, { postcodes 
   const own = (level === "sector" ? shapes.sectors : level === "district" ? shapes.districts : shapes.areas).find((s) => s.code === target.code);
   if (own === undefined) return undefined;
   // The subject's children are the areas drawn; a sector, with none, is drawn itself.
-  const childShapes = level === "area" ? shapes.districts.filter((s) => s.parent === target.code) : level === "district" ? shapes.sectors.filter((s) => s.parent === target.code) : [own];
+  const childShapes = level === "area" ? shapes.districts.filter((s) => s.parent === target.code) : level === "district" ? shapes.sectors.filter((s) => s.parent === target.code) : [];
   const childLevel = level === "area" ? "district" : "sector";
-  const ground: Ground[] = childShapes.map((s, item) => ({ name: nameOf(level === "sector" ? "sector" : childLevel, s.code), outline: s.outline, href: level === "sector" ? "" : pathFor(childLevel, s.code), item }));
+  const ground: Ground[] = childShapes.map((s, item) => ({ name: nameOf(level === "sector" ? "sector" : childLevel, s.code), outline: s.outline, href: pathFor(childLevel, s.code), item }));
   const items: Item[] = ground.map((g) => ({ name: g.name, href: g.href }));
   // Faint neighbours: the subject's siblings (a sector's district-mates, a district's area-mates).
-  const siblings: readonly Area[] = (level === "sector" ? shapes.sectors.filter((s) => s.parent === own.parent && s.code !== own.code) : level === "district" ? shapes.districts.filter((s) => s.parent === own.parent && s.code !== own.code) : shapes.areas.filter((s) => s.code !== own.code)).map((s) => ({ name: s.code, outline: s.outline }));
+  const siblings: readonly (Area & Readonly<{ href: string }>)[] = (level === "sector" ? shapes.sectors.filter((s) => s.parent === own.parent && s.code !== own.code) : level === "district" ? shapes.districts.filter((s) => s.parent === own.parent && s.code !== own.code) : shapes.areas.filter((s) => s.code !== own.code)).map((s) => ({ name: level === "sector" ? nameOf("sector", s.code) : s.code, outline: s.outline, href: pathFor(level, s.code) }));
+  const parentShape = level === "sector" ? shapes.districts.find((s) => s.code === own.parent) : level === "district" ? shapes.areas.find((s) => s.code === own.parent) : undefined;
   const unit = level === "area" ? "postcode districts" : "postcode sectors";
   return {
     level, attribution, place: target, title: `${LEVEL_NAME[level]} ${target.code}`, vintage: `Output Area boundaries ${vintage}`,
     context: level === "sector" ? "Approximate shape, built from Output Areas" : `${childShapes.length.toLocaleString("en-GB")} ${unit}, approximate shapes built from Output Areas`,
-    itemUnit: unit, items, ground, unit: undefined, surroundings: () => siblings,
+    itemUnit: unit, items, ground, unit: undefined, others: () => [], siblings,
+    selected: { name: level === "sector" ? nameOf("sector", own.code) : own.code, outline: own.outline },
+    ...(parentShape === undefined ? {} : { parent: { name: parentShape.code, outline: parentShape.outline } }),
     ...(level === "sector" && postcodes.length > 0 ? { dots: postcodes } : {}),
     name: `Map of ${LEVEL_NAME[level].toLowerCase()} ${target.code}${level === "sector" ? "" : ` and its ${unit}, each a link to its page`}`,
     description: `An approximate shape of ${LEVEL_NAME[level].toLowerCase()} ${target.code}: Royal Mail publishes no boundary, so it is built from Output Areas.${level === "sector" && postcodes.length > 0 ? " Tiny dots show where its postcodes are." : ""}`,
