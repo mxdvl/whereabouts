@@ -1,6 +1,6 @@
 ---
-"@mxdvl/whereabouts": patch
+"@mxdvl/whereabouts": minor
 
 ---
 
-Report the package version in the MCP server handshake.
+First tracked release: the package version is reported in the MCP server handshake.
