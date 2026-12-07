@@ -36,7 +36,7 @@ test("E9 is the district, not its sectors; E9 5 is the sector, not its postcodes
   ok(codes("E9", "district").includes("E9"));
   for (const q of ["E9 5", "e95", " e9  5 "]) {
     deepEqual(listed(q), ["sector:E9 5"], q);
-    equal(onlyMatch(searchPlaces(geo, q))?.path, "/sectors/E9-5", q);
+    equal(onlyMatch(searchPlaces(geo, q))?.path, "/postal/e9-5", q);
   }
 });
 
@@ -45,18 +45,18 @@ test("BN11 is both the district and the sector BN1 1: neither descends from the 
 });
 
 test("a full postcode and a GSS code are one match; unknown postcodes match nothing", () => {
-  equal(onlyMatch(searchPlaces(geo, "e15 2gw"))?.path, "/postcodes/E15-2GW");
-  equal(onlyMatch(searchPlaces(geo, "E05009374"))?.path, "/wards/E05009374");
-  equal(onlyMatch(searchPlaces(geo, "E09000012"))?.path, "/authorities/E09000012");
+  equal(onlyMatch(searchPlaces(geo, "e15 2gw"))?.path, "/postal/e15-2gw");
+  equal(onlyMatch(searchPlaces(geo, "E05009374"))?.path, "/administrative/E05009374");
+  equal(onlyMatch(searchPlaces(geo, "E09000012"))?.path, "/administrative/E09000012");
   equal(searchPlaces(geo, "E1 9ZZ").total, 0);
 });
 
 test("Hackney is the authority alone; Cardiff too; Wales is the nation and the ward in England", () => {
   deepEqual(listed("Hackney"), ["authority:Hackney"]);
-  equal(onlyMatch(searchPlaces(geo, "Hackney"))?.path, "/authorities/E09000012");
-  equal(onlyMatch(searchPlaces(geo, "Cardiff"))?.path, "/authorities/W06000015");
+  equal(onlyMatch(searchPlaces(geo, "Hackney"))?.path, "/administrative/E09000012");
+  equal(onlyMatch(searchPlaces(geo, "Cardiff"))?.path, "/administrative/W06000015");
   deepEqual(listed("Wales"), ["nation:Wales", "ward:Wales"]);
-  equal(onlyMatch(searchPlaces(geo, "hackney wick"))?.path, "/wards/E05009374");
+  equal(onlyMatch(searchPlaces(geo, "hackney wick"))?.path, "/administrative/E05009374");
 });
 
 test("Abbey lists the wards, exact before word-start before contains, alphabetical within a tier", () => {
@@ -120,7 +120,7 @@ test("results page: grouped headings, numbered lists, no parentheses, muted cont
 test("/search redirects when one result remains; JSON carries total, shown and showAllPath", async () => {
   equal((await get("/search?q=BN")).status, 200);
   for (const q of ["E15%202GW", "Cardiff", "Hackney", "E9%205", "E05009374"]) equal((await get(`/search?q=${q}`)).status, 302, q);
-  equal((await get("/search?q=Hackney")).headers.get("location"), "/authorities/E09000012");
+  equal((await get("/search?q=Hackney")).headers.get("location"), "/administrative/E09000012");
   const json: any = await (await get("/search?q=Wales", JSON_)).json();
   equal(json.status, "found");
   equal(json.query, "Wales");
@@ -128,7 +128,7 @@ test("/search redirects when one result remains; JSON carries total, shown and s
   deepEqual(json.groups.map((g: any) => g.level), ["nation", "ward"]);
   deepEqual(Object.keys(json.groups[0]).toSorted(), ["items", "label", "level", "shown", "total"]);
   const item = json.groups[0].items[0];
-  equal(item.url, "https://example.test/nations/W92000004");
+  equal(item.url, "https://example.test/administrative/W92000004");
   deepEqual(Object.keys(item).toSorted(), ["code", "level", "name", "path", "url"]);
   const abbey: any = await (await get("/search?q=Abbey", JSON_)).json();
   const g = abbey.groups[0];

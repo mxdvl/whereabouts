@@ -32,7 +32,7 @@ test("/: HTML landing uses the request origin; other Accept stays plain text", a
   const body = await page.text();
   ok(body.includes("https://example.test/mcp"));
   ok(body.includes('action="/search"') && body.includes('lang="en-GB"'));
-  ok(body.includes("/postcodes/E15-2GW") && body.includes("Hackney%20Wick"));
+  ok(body.includes("/postal/e15-2gw") && body.includes("Hackney%20Wick"));
   const text = await get("/");
   match(text.headers.get("content-type")!, /text\/plain/);
   ok((await text.text()).includes("https://example.test/mcp"));
@@ -53,7 +53,7 @@ test("every example on the root page resolves, in HTML and as JSON", async () =>
 });
 
 test("HTML pages carry security headers and no scripts", async () => {
-  const response = await get("/postcodes/E15-2GW", HTML);
+  const response = await get("/postal/e15-2gw", HTML);
   equal(response.headers.get("content-security-policy"), "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   equal(response.headers.get("x-frame-options"), "DENY");
   equal(response.headers.get("x-content-type-options"), "nosniff");
@@ -63,18 +63,18 @@ test("HTML pages carry security headers and no scripts", async () => {
 });
 
 test("postcode page: ward link, map, vintages; neighbour links resolve", async () => {
-  const body = await (await get("/postcodes/E15-2GW", HTML)).text();
-  ok(body.includes('<a href="/wards/E05009374">Hackney Wick</a>'));
+  const body = await (await get("/postal/e15-2gw", HTML)).text();
+  ok(body.includes('<a href="/administrative/E05009374">Hackney Wick</a>'));
   ok(body.includes('<svg role="img"'));
   ok(body.includes("Open Government Licence"));
-  const ward = await (await get("/wards/E05009374", HTML)).text();
-  const links = [...ward.matchAll(/href="(\/wards\/E\d+)"/g)].map((m) => m[1]!);
+  const ward = await (await get("/administrative/E05009374", HTML)).text();
+  const links = [...ward.matchAll(/href="(\/administrative\/E05\d+)"/g)].map((m) => m[1]!);
   ok(links.length >= 6);
   for (const link of links) equal((await get(link, HTML)).status, 200, link);
 });
 
 test("postcode JSON is the tool's structured shape", async () => {
-  const response = await get("/postcodes/E15-2GW", JSON_);
+  const response = await get("/postal/e15-2gw", JSON_);
   equal(response.status, 200);
   const data: any = await response.json();
   equal(data.status, "found");
@@ -84,29 +84,29 @@ test("postcode JSON is the tool's structured shape", async () => {
   ok(data.vintage.wards && data.vintage.postcodes && data.attribution.length > 0);
 });
 
-test("non-canonical postcodes redirect with 308", async () => {
-  for (const path of ["/postcodes/E152GW", "/postcodes/e15-2gw", "/postcodes/E15%202GW", "/postcodes/e15%202gw"]) {
+test("one URL per postcode: other spellings and the old flat paths are plain 404s, never redirects", async () => {
+  for (const path of ["/postal/E15-2GW", "/postal/e152gw", "/postal/e15%202gw", "/postcodes/E15-2GW", "/wards/E05009374", "/authorities/E09000012", "/sectors/E9-5"]) {
     const response = await get(path);
-    equal(response.status, 308, path);
-    equal(response.headers.get("location"), "/postcodes/E15-2GW", path);
+    equal(response.status, 404, path);
+    equal(response.headers.get("location"), null, path);
   }
 });
 
 test("invalid, unknown and Scottish postcodes and unknown wards are 404", async () => {
-  equal((await get("/postcodes/banana", HTML)).status, 404);
-  const invalid: any = await (await get("/postcodes/banana", JSON_)).json();
+  equal((await get("/postal/banana", HTML)).status, 404);
+  const invalid: any = await (await get("/postal/banana", JSON_)).json();
   equal(invalid.status, "invalid");
-  equal((await get("/postcodes/EH1-1YZ", JSON_)).status, 404);
-  equal((await get("/postcodes/E1-9ZZ", HTML)).status, 404);
-  equal((await get("/wards/E05999999", HTML)).status, 404);
-  equal((await get("/wards/Hackney%20Wick", HTML)).status, 404);
-  equal((await get("/wards/Abbey", JSON_)).status, 404, "names are not ward codes");
+  equal((await get("/postal/eh1-1yz", JSON_)).status, 404);
+  equal((await get("/postal/e1-9zz", HTML)).status, 404);
+  equal((await get("/administrative/E05999999", HTML)).status, 404);
+  equal((await get("/administrative/Hackney%20Wick", HTML)).status, 404);
+  equal((await get("/administrative/Abbey", JSON_)).status, 404, "names are not ward codes");
   equal((await get("/nope", HTML)).status, 404);
-  equal((await get("/postcodes/E15-2GW/extra", HTML)).status, 404);
+  equal((await get("/postal/e15-2gw/extra", HTML)).status, 404);
 });
 
 test("ward JSON is the neighbouring_wards shape", async () => {
-  const response = await get("/wards/E05009374", JSON_);
+  const response = await get("/administrative/E05009374", JSON_);
   equal(response.status, 200);
   const data: any = await response.json();
   equal(data.status, "found");
@@ -115,19 +115,11 @@ test("ward JSON is the neighbouring_wards shape", async () => {
   equal(data.svg, undefined);
 });
 
-test("ward codes are canonicalised with a 308 that keeps the query string", async () => {
-  const response = await get("/wards/e05009374?x=1");
-  equal(response.status, 308);
-  equal(response.headers.get("location"), "/wards/E05009374?x=1");
-  const postcode = await get("/postcodes/e152gw?x=1");
-  equal(postcode.headers.get("location"), "/postcodes/E15-2GW?x=1");
-});
-
-test("trailing slashes redirect to the canonical URL; double slashes never redirect off-site", async () => {
-  for (const [path, location] of [["/wards/E05009374/", "/wards/E05009374"], ["/postcodes/E15-2GW/?a=b", "/postcodes/E15-2GW?a=b"], ["/search/?q=x", "/search?q=x"]] as const) {
+test("trailing slashes are not aliases; double slashes never redirect off-site", async () => {
+  for (const path of ["/administrative/E05009374/", "/postal/e15-2gw/?a=b", "/search/?q=x"]) {
     const response = await get(path);
-    equal(response.status, 308, path);
-    equal(response.headers.get("location"), location, path);
+    equal(response.status, 404, path);
+    equal(response.headers.get("location"), null, path);
   }
   for (const path of ["//evil.test/", "//evil.test/x/", "///"]) {
     const response = await get(path, HTML);
@@ -138,9 +130,9 @@ test("trailing slashes redirect to the canonical URL; double slashes never redir
 test("one format rule: HTML only for text/html; everything else is JSON, except / which is text", async () => {
   for (const headers of [{}, { accept: "*/*" }, { accept: "text/*" }, { accept: "application/json" }, { accept: "text/html;q=0, */*" }]) {
     const label = JSON.stringify(headers);
-    const ok_ = await get("/postcodes/E15-2GW", headers);
+    const ok_ = await get("/postal/e15-2gw", headers);
     match(ok_.headers.get("content-type")!, /application\/json/, label);
-    for (const path of ["/postcodes/banana", "/postcodes/E1-9ZZ", "/wards/E05999999", "/nope", "/search?q=zzzzqqq"]) {
+    for (const path of ["/postal/banana", "/postal/e1-9zz", "/administrative/E05999999", "/nope", "/search?q=zzzzqqq"]) {
       const response = await get(path, headers);
       equal(response.status, 404, `${path} ${label}`);
       match(response.headers.get("content-type")!, /application\/json/, `${path} ${label}`);
@@ -149,11 +141,11 @@ test("one format rule: HTML only for text/html; everything else is JSON, except 
     match((await get("/", headers)).headers.get("content-type")!, /text\/plain/, label);
     match((await get("/search?q=Abbey", headers)).headers.get("content-type")!, /application\/json/, label);
   }
-  match((await get("/postcodes/E15-2GW", { accept: "text/html;q=0.9, application/json;q=0.1" })).headers.get("content-type")!, /text\/html/);
+  match((await get("/postal/e15-2gw", { accept: "text/html;q=0.9, application/json;q=0.1" })).headers.get("content-type")!, /text\/html/);
 });
 
 test("every negotiated response says Vary: Accept; CSP and framing protection are on every HTML response", async () => {
-  for (const path of ["/", "/postcodes/E15-2GW", "/wards/E05009374", "/search?q=Abbey", "/search?q=zzzzqqq", "/postcodes/banana", "/nope"]) {
+  for (const path of ["/", "/postal/e15-2gw", "/administrative/E05009374", "/search?q=Abbey", "/search?q=zzzzqqq", "/postal/banana", "/nope"]) {
     for (const headers of [HTML, JSON_, {}]) {
       const response = await get(path, headers);
       equal(response.headers.get("vary"), "accept", `${path} ${JSON.stringify(headers)}`);
@@ -170,7 +162,7 @@ test("every negotiated response says Vary: Accept; CSP and framing protection ar
 });
 
 test("HEAD has the headers of GET and no body", async () => {
-  const response = await handle(new Request("https://example.test/postcodes/E15-2GW", { method: "HEAD", headers: HTML }), deps);
+  const response = await handle(new Request("https://example.test/postal/e15-2gw", { method: "HEAD", headers: HTML }), deps);
   equal(response.status, 200);
   match(response.headers.get("content-type")!, /text\/html/);
   equal(response.headers.get("vary"), "accept");
@@ -180,13 +172,13 @@ test("HEAD has the headers of GET and no body", async () => {
 test("/search redirects to a single result and lists several", async () => {
   const postcode = await get("/search?q=e15%202gw");
   equal(postcode.status, 302);
-  equal(postcode.headers.get("location"), "/postcodes/E15-2GW");
+  equal(postcode.headers.get("location"), "/postal/e15-2gw");
   const ward = await get("/search?q=hackney%20wick");
   equal(ward.status, 302);
-  equal(ward.headers.get("location"), "/wards/E05009374");
+  equal(ward.headers.get("location"), "/administrative/E05009374");
   const many = await get("/search?q=Abbey", HTML);
   equal(many.status, 200);
-  ok((await many.text()).includes('href="/wards/E05'));
+  ok((await many.text()).includes('href="/administrative/E05'));
   const json: any = await (await get("/search?q=Abbey", JSON_)).json();
   equal(json.status, "found");
   ok(json.groups[0].items.length > 1);
@@ -213,7 +205,7 @@ test("/search: unknown postcodes are 404 not a redirect; empty and over-long que
 
 test("user input is escaped everywhere it is echoed", async () => {
   const evil = "<script>alert(1)</script>";
-  for (const path of [`/search?q=${encodeURIComponent(evil)}`, `/postcodes/${encodeURIComponent(evil)}`, `/wards/${encodeURIComponent(evil)}`, `/${encodeURIComponent(evil)}`]) {
+  for (const path of [`/search?q=${encodeURIComponent(evil)}`, `/postal/${encodeURIComponent(evil)}`, `/administrative/${encodeURIComponent(evil)}`, `/${encodeURIComponent(evil)}`]) {
     const body = await (await get(path, HTML)).text();
     ok(!body.includes(evil), path);
     ok(!body.includes("<script"), path);
@@ -224,7 +216,7 @@ test("user input is escaped everywhere it is echoed", async () => {
 
 test("quotes in user input cannot break out of attributes, <title> or <meta>", async () => {
   const evil = `"><img src=x onerror=alert(1)>'`;
-  for (const path of [`/search?q=${encodeURIComponent(evil)}`, `/postcodes/${encodeURIComponent(evil)}`, `/${encodeURIComponent(evil)}`]) {
+  for (const path of [`/search?q=${encodeURIComponent(evil)}`, `/postal/${encodeURIComponent(evil)}`, `/${encodeURIComponent(evil)}`]) {
     const body = await (await get(path, HTML)).text();
     ok(!body.includes("<img"), path);
     ok(!body.includes(evil), path);
@@ -242,16 +234,14 @@ test("the map's aria-label is escaped and not read as a replacement pattern", ()
 });
 
 test("bad percent-encoding and control characters are 404s, never errors or header injection", async () => {
-  for (const path of ["/postcodes/%", "/postcodes/%E0%A4%A", "/postcodes/E15%00", "/wards/%", "/wards/%00", "/wards/E05009374%0d%0aSet-Cookie:x=1", "/%", "/%00"]) {
+  for (const path of ["/postal/%", "/postal/%E0%A4%A", "/postal/e15%00", "/administrative/%", "/administrative/%00", "/administrative/E05009374%0d%0aSet-Cookie:x=1", "/%", "/%00"]) {
     for (const headers of [HTML, JSON_]) {
       const response = await get(path, headers);
       equal(response.status, 404, path);
       equal(response.headers.get("set-cookie"), null, path);
     }
   }
-  const spaced = await get("/postcodes/E15%0d%0a2GW");
-  equal(spaced.status, 308, "line breaks are whitespace; the redirect target is rebuilt from the parsed postcode");
-  equal(spaced.headers.get("location"), "/postcodes/E15-2GW");
+  equal((await get("/postal/e15%0d%0a2gw")).status, 404, "line breaks are not part of a code");
   const search = await get("/search?q=%00%0d%0a", HTML);
   ok(search.status === 404);
   const bad = await get("/search?q=%", HTML);

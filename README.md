@@ -24,7 +24,7 @@ Needs **Node.js 26 or newer** (it uses `Temporal`). Add it to your MCP client:
 | --- | --- |
 | `find_postcode` | Where is this postcode? Ward, local authority, sector, location, links to findthatpostcode and OpenStreetMap, and a map with the postcode marked. |
 | `find_ward` | Look up wards by name (English or Welsh) or code, optionally narrowed by `authority`. |
-| `postcode_area` | A postcode area (`E`), district (`E9`) or sector (`E9 5`) in any case or spacing: counts, wards, local authorities, and page URLs for its parent and children. |
+| `postcode_area` | A postcode area (`E`), district (`E9`) or sector (`E9 5`) in any case or spacing: counts, wards, local authorities, page URLs for its parent and children, and a PNG map of its postcodes over the wards or authorities they fall in. |
 | `neighbouring_wards` | The wards that border a ward, with a PNG map. `svg: true` also returns the SVG. |
 
 Ward names are not unique (there are 12 called "Abbey"). An ambiguous name returns the candidates;
@@ -43,10 +43,10 @@ The deployed Worker also serves people. One rule everywhere: a URL returns HTML 
 | URL | Shows |
 | --- | --- |
 | `/` | What this is, a search box, how to connect an MCP client (plain text for non-browsers) |
-| `/postcodes/E15-2GW` | Ward, map, location, links. `E152GW`, `e15 2gw` redirect (308) here |
-| `/wards/E05009374` | Ward details, map, neighbouring wards |
-| `/nations`, `/nations/E92000001` | Entry to the administrative hierarchy: nation, then `/regions/E12000007` (England only), then `/authorities/E09000012`, then wards. Wales has authorities directly under it |
-| `/areas`, `/areas/E`, `/districts/E9`, `/sectors/E9-5` | The postal hierarchy: area, district, sector, postcode. Codes are upper case; the space in a sector is `-`; other spellings redirect (308) |
+| `/postal/e15-2gw` | A postcode: ward, map, location, links. The code shape tells the level: `/postal/hp` area, `/postal/hp11` district, `/postal/hp11-1` sector, `/postal/hp11-1aa` postcode. Lower case, `-` for the space; no other spelling resolves |
+| `/administrative/E05009374` | Ward details, map, neighbouring wards. The GSS code tells the level: `E05` ward, `E06`-`E09` authority, `E12` region, `E92` nation |
+| `/administrative` | The nations: England and Wales, then regions, authorities and wards |
+| `/postal` | The postcode areas: then districts, sectors and postcodes |
 | `/search?q=` | A postcode, a name or a code: redirects to the page when one result remains, or lists results by level. `&show=wards` lists every ward of a capped group |
 | `/mcp` | The MCP endpoint (streamable HTTP) |
 
@@ -60,6 +60,14 @@ Every page names how it relates to other places, in HTML and in JSON (`links: { 
 - **Names.** Wards, authorities, regions and nations match in three tiers, all listed: the exact name, the start of a word, inside a word. `bn` lists the area BN, then the ward Shobnall, whose name merely contains it. Within a group: tier, then alphabetical.
 - **Descendants are hidden.** A result inside another result of the same list is dropped, because following the shown one reaches it. Postcodes: area > district > sector > postcode. Administrative: nation > region > authority > ward. Never across the two, never siblings: `BN` is the area and Shobnall, `BN1` the district and its sibling districts, `Hackney` the authority and not its wards, `BN11` both the district BN11 and the sector BN1 1.
 - **One result left redirects (302)** to its page; otherwise the results are listed by level, 25 per group. A capped group says "Showing the first 25 of 140 wards." and links to `&show=wards`, which lists up to 1,000. JSON groups carry `total`, `shown` and `showAllPath`.
+
+### Maps
+
+Place pages use a native HTML `<details>` ladder, with no client JavaScript. The administrative slice is nation → region → authority → ward; the postal slice is area → district → sector → postcode. The first level is open. Deeper levels open only where the tree has at most 25 nodes or the preceding level has one child. A ward and authority additionally show a nested **Related postcodes** tree; postal pages and postcode units show **Related administrative areas**. The subject is the page title and is never repeated in a section heading. Sector labels end in `··`, meaning any postcode unit suffix. Very long postcode levels remain capped and link to their narrower sector page.
+
+Administrative maps name real areas with collision handling. Postal maps have one deliberate extension point but render nothing until OA21-derived outlines are built: no marker pills and no interim dots. The future postal shapes will assign each Output Area to its majority sector, dissolve OAs into sectors, sectors into districts and districts into areas; only a sector view will add tiny unlabelled, unlinked postcode dots. These approximate shapes need a caption explaining their edge effect.
+
+Wards, authorities, regions and nations live in one TopoJSON, `data/england-wales.topo.json` (about 10 MB, 2 MB with Brotli), built offline by `mise run data -- topology` from the cached wards and the postcode manifest. Every level is made of the same arcs, so their edges coincide exactly, and every level has the same precision (7 m grid). Each point is tagged with the coarsest map tier that needs it (nations, regions, authorities, wards; `src/tiers.ts`), so a nation map decodes a few thousand points rather than the 900,000 of the wards. The tier-and-dissolve logic is generic (`pipeline/tiered-topology.ts`) so a later postal build can reuse it.
 
 Pages are server-rendered with no JavaScript and no external requests. HTML comes from `src/pages.ts`, routing from `src/http.ts`, and both reuse the domain functions in `src/queries.ts`, which the MCP tools also use.
 

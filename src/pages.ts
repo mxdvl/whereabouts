@@ -1,6 +1,8 @@
 /** HTML pages: pure functions from structured query results to markup. No I/O. */
 import { EXAMPLES, jsonExample } from "./examples.ts";
 import { PALETTE } from "./theme.ts";
+import { mapVariables } from "./map-style.ts";
+import { LADDER_CSS } from "./ladder/l3-details.ts";
 import { html, raw, type Html } from "./html.ts";
 import type { NeighbourResult, PostcodeAnswer } from "./queries.ts";
 import type { SearchResult } from "./search.ts";
@@ -43,6 +45,7 @@ const STYLE = `
     :root { --background: ${PALETTE.darkClouds.oklch}; --surface: ${PALETTE.darkSkies.oklch}; --text: ${PALETTE.clouds.oklch}; --muted: ${PALETTE.mutedDark.oklch}; --link: ${PALETTE.ocean.oklch}; --border: ${PALETTE.darkSkies.oklch}; }
   }
 }
+${mapVariables(":root")}
 * { box-sizing: border-box; }
 body { margin: 0; font: 1rem/1.5 var(--font); color: var(--text); background: var(--background); }
 header, main, footer { max-width: 52rem; margin: 0 auto; padding: 1rem; }
@@ -56,8 +59,8 @@ h1 { line-height: 1.2; margin: .5rem 0 1rem; }
 a { color: var(--link); }
 a:focus-visible, pre:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 svg { display: block; max-width: 100%; height: auto; margin: 1rem 0; border: 1px solid var(--border); }
+.caption { color: var(--muted); font-size: .875rem; margin: -.5rem 0 1rem; }
 svg a { cursor: pointer; }
-svg a:hover path, svg a:focus-visible path { fill: var(--accent); fill-opacity: .35; }
 svg a:focus-visible { outline: 3px solid var(--focus); }
 form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: stretch; }
 label { display: block; font-weight: 600; flex: 1 0 100%; }
@@ -75,6 +78,7 @@ dd { margin: 0; }
 pre { overflow-x: auto; padding: 1rem; background: var(--surface); border: 1px solid var(--border); }
 h2 { margin-top: 1.5rem; }
 .muted { color: var(--muted); }
+${LADDER_CSS}
 h3 { margin: 1rem 0 .25rem; font-size: 1rem; color: var(--muted); }
 footer { color: var(--muted); font-size: .875rem; border-top: 1px solid var(--border); }
 footer p { margin: .25rem 0; }
@@ -131,7 +135,7 @@ export function landingPage(origin: string, provenance: Provenance): Html {
     html`<h1>Whereabouts</h1>
 <p>Consistent, structured answers and maps about UK geography (England and Wales so far): which ward a postcode is in, and which wards border which. The same data is available to people here and to AI assistants over MCP.</p>
 <h2>Browse</h2>
-<p>Start from the <a href="/nations">nations</a> (England, Wales) or the <a href="/areas">postcode areas</a>. Every page names the places it sits in, the places it holds and its neighbours, each a link.</p>
+<p>Start from the <a href="/administrative">nations</a> (England, Wales) or the <a href="/postal">postcode areas</a>. Every page names the places it sits in, the places it holds and its neighbours, each a link.</p>
 <h2>Search</h2>
 <p>Search for a postcode, a postcode area like BN, a ward or a local authority. Every place that matches is listed, whatever its level, except places inside another match; a query with one match left goes straight to it.</p>
 <h2>Try it</h2>

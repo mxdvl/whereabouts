@@ -7,6 +7,7 @@
 #   mise run worktree -- <branch>...   a worktree per branch, sharing the data cache
 #   mise run preview    create a Worker Preview for this branch (never production) and print its URL
 #   mise run deploy     deploy to production, after checks and a confirmation
+#   mise run design:maps   the map style gallery (/tmp/whereabouts-map-styles.html, docs/design/maps/index.html)
 #   mise run links:check   request every external link for a few test codes (network; not in CI)
 #   mise run data -- wards --fetch    pipeline steps (offline unless --fetch/--refetch)
 #   mise run data -- census --fetch   Census 2021 from Nomis, one-off (about 1,200 requests, 70 MB)
@@ -82,6 +83,11 @@ run = "node scripts/agent.mjs start"
 [tasks.agents]
 description = "List background agents with tokens, cost and any usage limit; show <id>, stop <id>, resume --all"
 run = "node scripts/agent.mjs"
+
+[tasks."design:maps"]
+description = "One page comparing every map kind, light and dark: /tmp/whereabouts-map-styles.html and docs/design/maps/index.html (offline)"
+depends = ["install"]
+run = "node scripts/design-maps.ts"
 
 [tasks."links:check"]
 description = "Check every external link in the catalogue against the live services (USES THE NETWORK, about 25 requests; not part of check or CI)"

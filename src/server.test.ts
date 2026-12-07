@@ -77,7 +77,7 @@ test("find_place: every level, with page URLs", async () => {
   const bn = await call(client, "find_place", { query: "BN" });
   equal(bn.structuredContent.status, "found");
   equal(bn.structuredContent.groups[0].level, "area");
-  equal(bn.structuredContent.groups[0].items[0].url, "https://whereabouts.mxdvl.com/areas/BN");
+  equal(bn.structuredContent.groups[0].items[0].url, "https://whereabouts.mxdvl.com/postal/bn");
   const none = await call(client, "find_place", { query: "Narnia" });
   equal(none.structuredContent.status, "notFound");
 });
@@ -113,11 +113,11 @@ test("postcode_area: any case or spacing, with page URLs for every place mention
     const result = await call(client, "postcode_area", { code });
     equal(result.structuredContent.status, "found", code);
     equal(result.structuredContent.code, "E9 5");
-    equal(result.structuredContent.url, "https://whereabouts.mxdvl.com/sectors/E9-5");
+    equal(result.structuredContent.url, "https://whereabouts.mxdvl.com/postal/e9-5");
   }
   const district = await call(client, "postcode_area", { code: "e9" });
   equal(district.structuredContent.level, "district");
-  ok(district.structuredContent.authorities.some((a: { url: string }) => a.url === "https://whereabouts.mxdvl.com/authorities/E09000012"));
+  ok(district.structuredContent.authorities.some((a: { url: string }) => a.url === "https://whereabouts.mxdvl.com/administrative/E09000012"));
   ok((district.structuredContent.links.contains.postcodes?.length ?? 0) <= 50);
   equal((await call(client, "postcode_area", { code: "nonsense!" })).structuredContent.status, "invalid");
   equal((await call(client, "postcode_area", { code: "ZZ99" })).structuredContent.status, "notFound");
@@ -126,11 +126,11 @@ test("postcode_area: any case or spacing, with page URLs for every place mention
 test("results carry page URLs; a bare district points to postcode_area", async () => {
   const client = await connect();
   const ward = await call(client, "neighbouring_wards", { ward: "E05009374" });
-  equal(ward.structuredContent.ward.url, "https://whereabouts.mxdvl.com/wards/E05009374");
-  ok(ward.structuredContent.neighbours.every((n: { url: string }) => n.url.includes("/wards/")));
+  equal(ward.structuredContent.ward.url, "https://whereabouts.mxdvl.com/administrative/E05009374");
+  ok(ward.structuredContent.neighbours.every((n: { url: string }) => n.url.includes("/administrative/")));
   const found = await call(client, "find_postcode", { postcode: "E15 2GW" });
-  equal(found.structuredContent.pages.sector, "https://whereabouts.mxdvl.com/sectors/E15-2");
-  ok(found.structuredContent.pages.authority.includes("/authorities/"));
+  equal(found.structuredContent.pages.sector, "https://whereabouts.mxdvl.com/postal/e15-2");
+  ok(found.structuredContent.pages.authority.includes("/administrative/E0"));
   const bare = await call(client, "find_postcode", { postcode: "E9" });
   ok(bare.content[0]?.text?.includes("postcode_area"));
 });

@@ -3,6 +3,7 @@ import type { Topology } from "topojson-specification";
 import { z } from "zod";
 import { WardCode } from "./codes.ts";
 import { YearMonthCodec } from "./temporal.ts";
+import { atTier } from "./tiers.ts";
 import { Ward } from "./ward.ts";
 
 const File = z.object({
@@ -11,6 +12,7 @@ const File = z.object({
   source: z.string(),
   transform: z.object({ scale: z.tuple([z.number(), z.number()]), translate: z.tuple([z.number(), z.number()]) }),
   attribution: z.array(z.string()).readonly(),
+  params: z.object({ tiers: z.array(z.number()) }).loose().optional(),
   objects: z.object({
     wards: z.object({
       type: z.literal("GeometryCollection"),
@@ -26,8 +28,8 @@ export type WardIndex = Readonly<{
   attribution: readonly string[];
   wards: readonly Ward[];
   get: (code: WardCode) => Ward | undefined;
-  /** The ward's outline as GeoJSON in BNG metres (EPSG:27700). */
-  outline: (code: WardCode) => GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
+  /** The ward's outline as GeoJSON in BNG metres (EPSG:27700), with the points of map tier `tier` (default: all of them, the ward map's). */
+  outline: (code: WardCode, tier?: number) => GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
   search: (query: string, authority?: string) => readonly Ward[];
   /** Wards whose bounding box overlaps the rectangle (BNG metres), in file order. A superset of those that truly intersect it. */
   intersecting: (bounds: Bounds) => readonly Ward[];
@@ -96,6 +98,7 @@ export function parseWards(json: unknown): WardIndex {
     authority: normalise(ward.ladName),
   }));
   const topology = file as unknown as Topology;
+  const coarser = new Map<number, Topology>();
   let boxes: Float64Array | undefined; // minE, minN, maxE, maxN for each ward, built on first use
 
   return {
@@ -103,10 +106,12 @@ export function parseWards(json: unknown): WardIndex {
     attribution: file.attribution,
     wards,
     get: (code) => wards[byCode.get(code) ?? -1],
-    outline: (code) => {
+    outline: (code, tier) => {
       const i = byCode.get(code);
       if (i === undefined) throw new Error(`Unknown ward ${code}`);
-      return feature(topology, geometries[i] as never) as never;
+      const finest = (file.params?.tiers.length ?? 1) - 1;
+      const at = tier === undefined || tier >= finest ? topology : (coarser.get(tier) ?? coarser.set(tier, atTier(topology, tier, finest)).get(tier)!);
+      return feature(at, (at === topology ? geometries[i] : (at.objects["wards"] as unknown as { geometries: unknown[] }).geometries[i]) as never) as never;
     },
     intersecting: (bounds) => {
       boxes ??= wardBoxes(file.arcs as readonly (readonly (readonly [number, number])[])[], file.transform, geometries.map((g) => (g as { arcs?: unknown }).arcs));

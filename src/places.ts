@@ -16,13 +16,15 @@
  */
 import { WardCode } from "./codes.ts";
 import { Postcode, type PostcodeLookup, type PostcodeRecord } from "./postcode.ts";
+import type { Outlines } from "./outlines.ts";
 import type { Ward } from "./ward.ts";
 import type { WardIndex } from "./wards.ts";
 
 export const LEVELS = ["nation", "region", "authority", "ward", "area", "district", "sector", "postcode"] as const;
 export type Level = (typeof LEVELS)[number];
 
-export type Geography = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup }>;
+/** `outlines` (authorities, regions, nations dissolved from the wards) is only needed for maps; pages show none without it. */
+export type Geography = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup; outlines?: Outlines }>;
 
 /** One place: enough to name it and link to it. `code` is canonical (`E9 5`, not `E9-5`). */
 export type Place = Readonly<{ level: Level; code: string; name: string; path: string }>;
@@ -54,21 +56,41 @@ export const allLinks = ({ parents, contains, neighbours }: Links): readonly Lin
 /** Lists of postcodes are capped; a sector has up to a few hundred. */
 export const MAX_POSTCODES = 300;
 
-const SEGMENT: Readonly<Record<Level, string>> = {
-  nation: "nations",
-  region: "regions",
-  authority: "authorities",
-  ward: "wards",
-  area: "areas",
-  district: "districts",
-  sector: "sectors",
-  postcode: "postcodes",
-};
+/** The two slices of the geography: the first path segment of every place page. */
+export const SLICES = ["administrative", "postal"] as const;
+export type SliceName = (typeof SLICES)[number];
 
-/** `E9 5` -> `E9-5`: the form codes take in URLs. */
-export const toSegment = (code: string): string => code.replaceAll(" ", "-");
+const POSTAL_LEVELS: readonly Level[] = ["area", "district", "sector", "postcode"];
 
-export const pathFor = (level: Level, code: string): string => `/${SEGMENT[level]}/${toSegment(code)}`;
+/** `E9 5` -> `e9-5`: the form postal codes take in URLs. */
+export const toSegment = (code: string): string => code.toLowerCase().replaceAll(" ", "-");
+
+/** `/administrative/E05009374` (the GSS code is the identity) or `/postal/e9-5qt` (lowercase, `-` for the space). */
+export const pathFor = (level: Level, code: string): string =>
+  POSTAL_LEVELS.includes(level) ? `/postal/${toSegment(code)}` : `/administrative/${code}`;
+
+/** The administrative level a GSS code belongs to, from its three-character prefix. */
+export function administrativeLevel(code: string): Level | undefined {
+  const kind = /^[EW](\d\d)\d{6}$/.exec(code)?.[1];
+  if (kind === undefined) return undefined;
+  if (kind === "05") return "ward";
+  if (kind === "12") return "region";
+  if (kind === "92") return "nation";
+  return ["06", "07", "08", "09"].includes(kind) ? "authority" : undefined;
+}
+
+/** The postal level a lowercase path segment spells (`hp`, `hp11`, `hp11-1`, `hp11-1aa`), by its shape alone. */
+export function postalLevel(segment: string): Level | undefined {
+  if (/^[a-z]{1,2}$/.test(segment)) return "area";
+  if (/^[a-z]{1,2}\d[a-z\d]?$/.test(segment)) return "district";
+  if (/^[a-z]{1,2}\d[a-z\d]?-\d$/.test(segment)) return "sector";
+  if (/^[a-z]{1,2}\d[a-z\d]?-\d[a-z]{2}$/.test(segment)) return "postcode";
+  return undefined;
+}
+
+/** The level a place path names, or `undefined` for a segment that spells none. Strict: no case folding, so one URL per place. */
+export const levelOfPath = (slice: string, segment: string): Level | undefined =>
+  slice === "administrative" ? administrativeLevel(segment) : slice === "postal" ? postalLevel(segment) : undefined;
 
 const place = (level: Level, code: string, name: string = code): Place => ({ level, code, name, path: pathFor(level, code) });
 const link = (target: Place, count?: number, unit?: Unit): Link => (count === undefined ? target : { ...target, count, ...(unit === undefined ? {} : { unit }) });

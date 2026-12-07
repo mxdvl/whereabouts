@@ -22,10 +22,14 @@ A postcode unit without its last two characters, e.g. `E9 5`. Sectors are
 know which postcodes belong to a sector, not where its edge is.
 
 ### Postcode district
-The part before the space, e.g. `E9`.
+The part before the space, e.g. `E9`. Like sectors, districts have no official
+boundary.
 
 ### Postcode area
-The leading letters, e.g. `E`.
+The leading letters, e.g. `E`. Areas have no official boundary either: Royal Mail
+publishes no boundaries for areas, districts or sectors, only the postcodes
+themselves. Our shapes for them are therefore derived, never official: see
+[postal outline](#postal-outline).
 
 ### Output Area (OA)
 ([ONS: Census 2021 geographies](https://www.ons.gov.uk/methodology/geography/ukgeographies/censusgeographies/census2021geographies))
@@ -251,6 +255,22 @@ Combining many areas into one by removing the shared boundaries between
 them, e.g. LADs into a region. Regions and nations are made this way
 because ONS publishes no region boundaries.
 
+### Postal outline
+A derived, approximate shape for a postcode sector, district or area. Each OA is assigned to its [majority sector](#majority-sector); sector shapes are unions of those OAs, district shapes unions of sectors, and area shapes unions of districts. A sector view is the lowest denominator and may additionally show tiny unlabelled postcode-unit dots. No identity markers or pills are used.
+
+### Real boundary
+A shape published by ONS: wards, and the local authorities, regions and nations
+[dissolved](#dissolve-merge) from them. Maps outline or shade these and draw no other
+boundary. Postcode areas, districts and sectors are never drawn as shapes.
+
+### Outlines
+The shapes of local authorities, regions and nations, [dissolved](#dissolve-merge) from
+the ward boundaries over the same arcs as the wards, in `data/england-wales.topo.json`
+(built by `mise run data -- topology`). Every point is tagged with the map tier it is
+for, so a nation map keeps about 1 km² of detail, a region 0.3 km² and an authority
+0.1 km²; the precision of the coordinates is the same for all. In Wales, which has no regions, the
+authorities are the next level down from the nation.
+
 ## Geometry formats
 
 ### GeoJSON
@@ -297,7 +317,7 @@ cached file has a sidecar `.meta.json` recording its source, vintage, fetch
 time and size.
 
 ### Built data
-`data/*.json` (and later `*.topojson`). The deterministic, committed output
+`data/*.json` (and later `*.topo.json`). The deterministic, committed output
 of the pipeline: stable key order, one record per line, so git diffs show
 real changes.
 

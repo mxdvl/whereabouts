@@ -10,7 +10,7 @@
   "files": [
     "dist",
     "fonts",
-    "data/wards.topojson",
+    "data/england-wales.topo.json",
     "data/datasets.json",
     "data/indicators",
     "data/postcodes",
