@@ -99,3 +99,8 @@ description = "Deploy to production (whereabouts.mxdvl.com)"
 depends = ["check"]
 confirm = "Deploy to PRODUCTION at whereabouts.mxdvl.com?"
 run = "pnpm exec wrangler deploy"
+
+[tasks.site]
+description = "Pre-build every page except postcodes into dist/site/ (offline, no fetching)"
+depends = ["install"]
+run = "node --max-old-space-size=4096 pipeline/site.ts"

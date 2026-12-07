@@ -58,7 +58,7 @@ header { border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap;
 h1 { line-height: 1.2; margin: .5rem 0 1rem; }
 a { color: var(--link); }
 a:focus-visible, pre:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-svg { display: block; max-width: 100%; height: auto; margin: 1rem 0; border: 1px solid var(--border); }
+svg, img.map { display: block; max-width: 100%; height: auto; margin: 1rem 0; border: 1px solid var(--border); }
 .caption { color: var(--muted); font-size: .875rem; margin: -.5rem 0 1rem; }
 svg a { cursor: pointer; }
 svg a:focus-visible { outline: 3px solid var(--focus); }
@@ -127,6 +127,9 @@ export function figure(svg: string, name: string): Html {
   return raw(svg.replace("<svg ", () => html`<svg role="img" aria-label="${name}" `.text));
 }
 
+/** A map as an image of its own SVG file, which carries its light and dark rules. */
+export const mapImage = (src: string, name: string): Html => html`<img class="map" src="${src}" alt="${name}" width="800" height="800">`;
+
 export function landingPage(origin: string, provenance: Provenance): Html {
   const config = JSON.stringify({ mcpServers: { whereabouts: { url: `${origin}/mcp` } } }, null, 2);
   return layout(
@@ -172,7 +175,8 @@ ${nav?.sections}`,
   );
 }
 
-export function wardPage(result: NeighbourResult, provenance: Provenance, nav?: Navigation): Html {
+/** `map` replaces the inline map (the pre-built site shows an `<img>` of the map's own SVG file). */
+export function wardPage(result: NeighbourResult, provenance: Provenance, nav?: Navigation, map?: Html): Html {
   const r = result.structured;
   if (r.status !== "found") throw new Error("wardPage needs a found ward");
   const { ward, neighbours = [] } = r;
@@ -180,7 +184,7 @@ export function wardPage(result: NeighbourResult, provenance: Provenance, nav?: 
     `${ward.name}, ${ward.authority} · whereabouts`,
     `${ward.name} ward in ${ward.authority} and its ${neighbours.length} neighbouring wards.`,
     html`<h1>${ward.name}</h1>
-${result.svg === undefined ? "" : figure(result.svg, `Map of ${ward.name} ward and its ${neighbours.length} neighbouring wards`)}
+${map ?? (result.svg === undefined ? "" : figure(result.svg, `Map of ${ward.name} ward and its ${neighbours.length} neighbouring wards`))}
 ${nav?.details}
 ${nav?.sections}`,
     provenance,
