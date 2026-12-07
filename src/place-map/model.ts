@@ -4,7 +4,7 @@
  * runs on Workers like the rest. See GitHub issue 37 and pull request 38.
  */
 import { WardCode } from "../codes.ts";
-import { authorities as allAuthorities, linksFor, nations as allNations, regions as allRegions, type Geography, type Link, type Place } from "../places.ts";
+import { authorities as allAuthorities, linksFor, pathFor, nations as allNations, regions as allRegions, type Geography, type Link, type Place } from "../places.ts";
 import { postcodeProvenance } from "../queries.ts";
 import type { Bounds } from "../wards.ts";
 
@@ -41,6 +41,12 @@ export type AltInput = Readonly<{
   ground: readonly Ground[];
   /** Postcode locations as tiny unlabelled dots, for the sector view only; never links. Easting and northing in BNG metres. */
   dots?: readonly (readonly [number, number])[];
+  /** The place the map is about, filled and outlined in the accent. Absent on the index map. */
+  selected?: Area;
+  /** Its direct parent's boundary, in the text colour. */
+  parent?: Area;
+  /** Every sibling (same parent, same level), a ground tint, each a link. */
+  siblings?: readonly (Area & Readonly<{ href: string }>)[];
   /** Faint surroundings in view, as outlines only. */
   surroundings: (visible: Bounds) => readonly Area[];
   /** The accessible name and a description of the map. */
@@ -92,19 +98,25 @@ export function altInputFor(geo: Geography, target: Place): AltInput | undefined
     return shape === undefined ? [] : [{ name: link.name, outline: shape.outline, href: link.path, item }];
   });
   const items = links.map((l): Item => ({ name: l.name, href: l.path, ...(l.count === undefined ? {} : { count: l.count }) }));
-  const shown = new Set(links.map((l) => l.code));
+  const shape = outlines?.get(level, target.code);
+  const ownNames = level === "nation" ? nationNames : level === "region" ? regionNames : authorityNames;
+  const sameLevel = outlines === undefined ? [] : outlines.all(level);
+  const kin = sameLevel.filter((s) => s.code !== target.code && shape !== undefined && s.parent === shape.parent);
+  const siblings = kin.map((s) => ({ name: ownNames.get(s.code) ?? s.code, outline: s.outline, href: pathFor(level, s.code) }));
+  const parentShape = shape?.parent === undefined ? undefined : (outlines?.get("region", shape.parent) ?? outlines?.get("nation", shape.parent));
+  const parentName = shape?.parent === undefined ? undefined : (regionNames.get(shape.parent) ?? nationNames.get(shape.parent));
+  const kinCodes = new Set([target.code, ...kin.map((s) => s.code)]);
   const surroundings = (visible: Bounds): readonly Area[] => {
-    if (level === "authority") return outlines === undefined ? [] : outlines.intersecting("authority", visible).filter((s) => s.code !== target.code).map((s) => ({ name: authorityNames.get(s.code) ?? s.code, outline: s.outline }));
     if (outlines === undefined) return [];
-    const lower = level === "nation" ? "nation" : "region";
-    return [
-      ...outlines.intersecting(lower, visible).filter((s) => s.code !== target.code).map((s) => ({ name: (level === "nation" ? nationNames : regionNames).get(s.code) ?? s.code, outline: s.outline })),
-      ...(level === "region" ? outlines.intersecting("nation", visible).filter((s) => s.code[0] !== target.code[0]).map((s) => ({ name: nationNames.get(s.code) ?? s.code, outline: s.outline })) : []),
-    ].filter((a) => !shown.has(a.name));
+    const faint = (l: "nation" | "region" | "authority", own: ReadonlyMap<string, string>) => outlines.intersecting(l, visible).filter((s) => !kinCodes.has(s.code) && s.code !== parentShape?.code).map((s) => ({ name: own.get(s.code) ?? s.code, outline: s.outline }));
+    if (level === "authority") return faint("authority", authorityNames);
+    return level === "region" ? [...faint("region", regionNames), ...faint("nation", nationNames)] : faint("nation", nationNames);
   };
   const kind = level === "authority" ? "wards" : itemUnit;
   return {
-    ...base, items, ground, unit: undefined, surroundings,
+    ...base, items, ground, unit: undefined, surroundings, siblings,
+    ...(shape === undefined ? {} : { selected: { name: target.name, outline: shape.outline } }),
+    ...(parentShape === undefined || parentName === undefined ? {} : { parent: { name: parentName, outline: parentShape.outline } }),
     context: `${LEVEL_NAME[level]} with ${words(items.length, kind === "local authorities" ? "local authority" : kind.replace(/s$/, ""), kind)}`,
     vintage: level === "authority" ? wardVintage : `Boundaries ${outlines?.vintage ?? ""}`,
     name: `Map of ${target.name} and its ${itemUnit}, each a link to its page`,

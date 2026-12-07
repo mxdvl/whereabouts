@@ -1,11 +1,11 @@
 /**
- * What the place map is made of: colours for light and dark (checked for contrast in the tests),
+ * What the place map is made of: the colour variables (`../map-style.ts`, checked for contrast in the tests),
  * the canvas, a view that fits the areas, and the SVG shell with its title, description, scale bar and attribution.
  * Pure and deterministic.
  */
 import { escape, labelSpot, n, polygons, roundLength, STYLE } from "../render.ts";
-import { clipPolygons, colour, pathOf, ringBox, thin, type Polygon, type Rect } from "./geometry.ts";
-import { PALETTE } from "../theme.ts";
+import { mapStyle } from "../map-style.ts";
+import { clipPolygons, pathOf, ringBox, thin, type Polygon, type Rect } from "./geometry.ts";
 import type { Bounds } from "../wards.ts";
 import type { AltInput, Area, Outline } from "./model.ts";
 
@@ -15,20 +15,7 @@ export type Position = readonly [number, number];
 
 export const SIZE = 800;
 
-// --- colour ---
-
-type Palette = Readonly<{
-  bg: string; ink: string; muted: string; ground: string; line: string;
-}>;
-
-export const COLOURS: Readonly<Record<"light" | "dark", Palette>> = {
-  light: {
-    bg: PALETTE.clouds.hex, ink: PALETTE.earth.hex, muted: PALETTE.muted.hex, ground: PALETTE.skies.hex, line: "#5f8588",
-  },
-  dark: {
-    bg: PALETTE.darkClouds.hex, ink: PALETTE.clouds.hex, muted: PALETTE.mutedDark.hex, ground: colour(0.4, 0.045, 205).hex, line: "#7ea9ae",
-  },
-};
+// --- colour: the variables of `../map-style.ts`; the classes used here are defined there ---
 
 /** WCAG relative luminance and contrast ratio of two sRGB hex colours. */
 export function contrast(a: string, b: string): number {
@@ -39,17 +26,6 @@ export function contrast(a: string, b: string): number {
   const [x, y] = [luminance(a), luminance(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
-
-function rules(scheme: "light" | "dark"): string {
-  const c = COLOURS[scheme];
-  return [
-    [".bg", `fill:${c.bg}`], [".k", `fill:${c.ink}`], [".m", `fill:${c.muted}`], 
-    [".ln", `stroke:${c.line}`], [".ink", `stroke:${c.ink}`], [".rule", `stroke:${c.ink}`], [".t", `fill:${c.ink};stroke:${c.bg}`],
-    [".gd", `fill:${c.ground};stroke:${c.bg}`], [".cx", `stroke:${c.line}`], [".sg", `stroke:${c.line}`],
-  ].map(([selector, declaration]) => `${selector}{${declaration}}`).join("");
-}
-
-const stylesheet = (scheme: Scheme) => (scheme === "auto" ? `${rules("light")}@media (prefers-color-scheme: dark){${rules("dark")}}` : rules(scheme));
 
 // --- layout of the canvas ---
 
@@ -84,9 +60,9 @@ const boxOf = (outline: Outline): Bounds => {
   return { minE, minN, maxE, maxN };
 };
 
-/** The bounds of all the areas. */
+/** The bounds of the selected place and its children (not the siblings or the parent, which are context). */
 export function extentOf(input: AltInput): Bounds {
-  const boxes = input.ground.map((g) => boxOf(g.outline));
+  const boxes = [...(input.selected === undefined ? [] : [input.selected]), ...input.ground].map((g) => boxOf(g.outline));
   return { minE: Math.min(...boxes.map((b) => b.minE)), maxE: Math.max(...boxes.map((b) => b.maxE)), minN: Math.min(...boxes.map((b) => b.minN)), maxN: Math.max(...boxes.map((b) => b.maxN)) };
 }
 
@@ -156,7 +132,7 @@ export function shell(input: AltInput, { scheme = "auto", embedded = false }: Op
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" role="group" aria-labelledby="mt" aria-describedby="md" font-family="${STYLE.font}">`,
     `<title id="mt">${escape(input.name)}</title><desc id="md">${escape(input.description)}${parts.note === undefined || parts.note === "" ? "" : ` ${escape(parts.note)}`}</desc>`,
-    `<style>${stylesheet(scheme)}</style>`,
+    `<style>${mapStyle(embedded, scheme)}</style>`,
     `<defs><clipPath id="mf"><rect x="${frame.left}" y="${frame.top}" width="${frame.right - frame.left}" height="${frame.bottom - frame.top}"/></clipPath>${parts.defs ?? ""}</defs>`,
     `<rect class="bg" width="${SIZE}" height="${SIZE}"/>`,
     ...(embedded ? [] : [

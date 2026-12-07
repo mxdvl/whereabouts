@@ -1,0 +1,70 @@
+/**
+ * The one colour table of every map, from the palette, as CSS custom properties (`--map-*`).
+ * The HTML pages define them once on `:root` (`pages.ts`); an inline SVG just uses them, so it follows the
+ * page theme. A standalone SVG carries its own definition block. resvg cannot resolve `var()`, so the PNG
+ * swaps each `var(--map-name)` (and any fallback) for the hex of the chosen scheme (`resolveVars`).
+ *
+ * The roles, the same on every map kind: the selected place is filled and outlined in the accent; its
+ * parent's boundary is in the text colour; its children are outlined in the border colour; its siblings are
+ * a filled ground tint; everything else is a faint hairline.
+ */
+import { PALETTE } from "./theme.ts";
+
+export type Scheme = "light" | "dark";
+type Colour = Readonly<{ hex: string; oklch: string }>;
+
+/** Each variable, without the `--map-` prefix, for light and dark. */
+export const MAP_COLOURS: Readonly<Record<string, Readonly<Record<Scheme, Colour>>>> = {
+  bg: { light: PALETTE.clouds, dark: PALETTE.darkClouds },
+  ink: { light: PALETTE.earth, dark: PALETTE.clouds },
+  muted: { light: PALETTE.muted, dark: PALETTE.mutedDark },
+  /** The selected place: filled, whatever the scheme. */
+  selected: { light: PALETTE.darkSkies, dark: PALETTE.darkSkies },
+  "selected-line": { light: PALETTE.glint, dark: PALETTE.glint },
+  /** Text drawn on the selected fill (its children's names). */
+  "on-selected": { light: PALETTE.clouds, dark: PALETTE.clouds },
+  /** The parent's boundary: the text colour. */
+  parent: { light: PALETTE.earth, dark: PALETTE.clouds },
+  /** Children's outlines: the page's border colour (the dark page border would vanish on the selected fill, so the light one). */
+  child: { light: PALETTE.skies, dark: PALETTE.skies },
+  sibling: { light: PALETTE.skies, dark: PALETTE.darkGround },
+  line: { light: PALETTE.line, dark: PALETTE.lineDark },
+};
+
+const declarations = (scheme: Scheme, format: "hex" | "oklch") =>
+  Object.entries(MAP_COLOURS).map(([name, c]) => `--map-${name}:${c[scheme][format]}`).join(";");
+
+/**
+ * The definitions, for `selector` (`:root` on pages, `svg` in a standalone map): sRGB first, then the palette's own
+ * oklch where the browser has it. `auto` follows `prefers-color-scheme`; `light` and `dark` are fixed.
+ */
+export function mapVariables(selector: string, scheme: Scheme | "auto" = "auto"): string {
+  const block = (s: Scheme) => `${selector}{${declarations(s, "hex")}}@supports (color: oklch(0% 0 0)){${selector}{${declarations(s, "oklch")}}}`;
+  return scheme === "auto" ? `${block("light")}@media (prefers-color-scheme: dark){${block("dark")}}` : block(scheme);
+}
+
+/** The classes of the map markup, in the variables. */
+export const MAP_RULES = [
+  [".bg", "fill:var(--map-bg)"], [".k", "fill:var(--map-ink)"], [".m", "fill:var(--map-muted)"],
+  [".ln", "stroke:var(--map-line)"], [".ink", "stroke:var(--map-ink)"], [".rule", "stroke:var(--map-ink)"],
+  [".t", "fill:var(--map-ink);stroke:var(--map-bg)"],
+  [".on", "fill:var(--map-on-selected);stroke:var(--map-selected)"],
+  [".sel", "fill:var(--map-selected);stroke:var(--map-selected-line)"],
+  [".par", "stroke:var(--map-parent)"],
+  [".ch", "stroke:var(--map-child)"],
+  [".sb", "fill:var(--map-sibling);stroke:var(--map-bg)"],
+  [".cx", "stroke:var(--map-line)"],
+  [".dot", "fill:var(--map-selected-line);stroke:var(--map-bg)"],
+].map(([selector, rule]) => `${selector}{${rule}}`).join("");
+
+/** The `<style>` content of a map: its own definitions when standalone, only the rules when a page defines the variables. */
+export const mapStyle = (embedded: boolean, scheme: Scheme | "auto" = "auto"): string => `${embedded ? "" : mapVariables("svg", scheme)}${MAP_RULES}`;
+
+/** For resvg: each `var(--map-name)` or `var(--map-name, fallback)` becomes the hex of `scheme`. Unknown names are a bug. */
+export function resolveVars(svg: string, scheme: Scheme = "light"): string {
+  return svg.replace(/var\(--map-([a-z-]+)(?:\s*,[^)]*)?\)/g, (_, name: string) => {
+    const colour = MAP_COLOURS[name];
+    if (colour === undefined) throw new Error(`unknown map colour --map-${name}`);
+    return colour[scheme].hex;
+  });
+}

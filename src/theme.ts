@@ -20,4 +20,9 @@ export const PALETTE = {
   /** Dark scheme only. */
   darkClouds: { oklch: "oklch(28.9% 0.0749 211)", hex: "#00333f" },
   darkSkies: { oklch: "oklch(21% 0.086 207)", hex: "#001f25" },
+  /** Not on the site: the tint of sibling areas on the dark scheme. */
+  darkGround: { oklch: "oklch(40% 0.045 205)", hex: "#284f53" },
+  /** Not on the site: hairlines of faint areas, light and dark. */
+  line: { oklch: "oklch(60% 0.04 205)", hex: "#64888c" },
+  lineDark: { oklch: "oklch(70% 0.045 205)", hex: "#7ea7ac" },
 } as const;
