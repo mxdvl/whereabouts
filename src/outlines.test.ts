@@ -64,3 +64,17 @@ test("the shared topology stays within the size budget", () => {
   const bytes = statSync(FILE).size;
   ok(bytes < 12_000_000, `${bytes} bytes`);
 });
+
+test("at one tier an authority's outline is the outer edge of its wards: every point of it is a point of a ward", () => {
+  const hackney = "E09000012";
+  for (const tier of [2, 3]) {
+    const points = new Set<string>();
+    for (const ward of wards.wards.filter((w) => w.lad === hackney)) {
+      const g = wards.outline(ward.code, tier).geometry;
+      for (const polygon of g.type === "Polygon" ? [g.coordinates] : g.coordinates) for (const ring of polygon) for (const [x, y] of ring) points.add(`${x},${y}`);
+    }
+    const g = outlines.get("authority", hackney, tier)!.outline;
+    for (const polygon of g.type === "Polygon" ? [g.coordinates] : g.coordinates) for (const ring of polygon) for (const [x, y] of ring) ok(points.has(`${x},${y}`), `tier ${tier}: ${x},${y}`);
+  }
+  ok(wards.outline("E05009374" as never, 2).geometry.coordinates.flat(2).length <= wards.outline("E05009374" as never).geometry.coordinates.flat(2).length);
+});

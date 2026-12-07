@@ -22,8 +22,8 @@ export type Shape = Readonly<{
 
 export type Outlines = Readonly<{
   /** Every shape of a level, in file order. */
-  all: (level: OutlineLevel) => readonly Shape[];
-  get: (level: OutlineLevel, code: string) => Shape | undefined;
+  all: (level: OutlineLevel, tier?: number) => readonly Shape[];
+  get: (level: OutlineLevel, code: string, tier?: number) => Shape | undefined;
   /** Shapes of a level whose bounding box overlaps the rectangle. */
   intersecting: (level: OutlineLevel, bounds: Bounds) => readonly Shape[];
   /** The vintage of the ward boundaries they were dissolved from. */
@@ -33,8 +33,8 @@ export type Outlines = Readonly<{
 const File = z.object({ type: z.literal("Topology"), vintage: z.string(), params: z.object({ tiers: z.array(z.number()) }) }).loose();
 
 const OBJECT_OF = { nation: "nations", region: "regions", authority: "authorities" } as const;
-/** The detail tier of each level's map (see `tiers` in pipeline/topology.ts). */
-const TIER_OF = { nation: 0, region: 1, authority: 2 } as const;
+/** The detail tier of the map whose places are of this level (see `tiers` in pipeline/topology.ts): a map draws everything at the tier of its children. */
+export const TIER_OF = { nation: 0, region: 1, authority: 2, ward: 3 } as const;
 
 function boundsOf(outline: Outline): Bounds {
   let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
@@ -51,22 +51,23 @@ function boundsOf(outline: Outline): Bounds {
 export function parseOutlines(json: unknown): Outlines {
   const file = File.parse(json);
   const source = json as Topology;
-  const decoded = new Map<OutlineLevel, readonly Shape[]>();
-  const byCode = new Map<OutlineLevel, ReadonlyMap<string, Shape>>();
-  const all = (level: OutlineLevel): readonly Shape[] => {
-    const known = decoded.get(level);
+  const decoded = new Map<string, readonly Shape[]>();
+  const byCode = new Map<string, ReadonlyMap<string, Shape>>();
+  const all = (level: OutlineLevel, tier: number = TIER_OF[level]): readonly Shape[] => {
+    const key = `${level}:${tier}`;
+    const known = decoded.get(key);
     if (known !== undefined) return known;
     const name = OBJECT_OF[level];
-    const topology = atTier(source, TIER_OF[level], file.params.tiers.length - 1);
+    const topology = atTier(source, tier, file.params.tiers.length - 1);
     const collection = feature(topology, topology.objects[name] as never) as unknown as GeoJSON.FeatureCollection<Outline, { code: string; parent?: string }>;
     const shapes = collection.features.map((f) => ({ code: f.properties.code, parent: f.properties.parent, outline: f.geometry, bounds: boundsOf(f.geometry) }));
-    decoded.set(level, shapes);
-    byCode.set(level, new Map(shapes.map((s) => [s.code, s])));
+    decoded.set(key, shapes);
+    byCode.set(key, new Map(shapes.map((s) => [s.code, s])));
     return shapes;
   };
   return {
     all,
-    get: (level, code) => (all(level), byCode.get(level)!.get(code)),
+    get: (level, code, tier = TIER_OF[level]) => (all(level, tier), byCode.get(`${level}:${tier}`)!.get(code)),
     intersecting: (level, b) => all(level).filter((s) => s.bounds.minE <= b.maxE && s.bounds.maxE >= b.minE && s.bounds.minN <= b.maxN && s.bounds.maxN >= b.minN),
     vintage: file.vintage,
   };
