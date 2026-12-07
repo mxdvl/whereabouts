@@ -2,6 +2,7 @@ import { equal, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import packageJson from "../package.json" with { type: "json" };
 import { toPng } from "./png.ts";
 import { createServer } from "./server.ts";
 import { loadWards, openPostcodes } from "./node.ts";
@@ -20,6 +21,7 @@ const call = async (client: Client, name: string, args: Record<string, unknown>)
 
 test("tools are listed, read-only, with output schemas", async () => {
   const client = await connect();
+  equal(client.getServerVersion()?.version, packageJson.version);
   const { tools } = await client.listTools();
   equal(tools.map((t) => t.name).toSorted().join(), "find_place,find_postcode,find_ward,neighbouring_wards,postcode_area");
   for (const tool of tools) {

@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import packageJson from "../package.json" with { type: "json" };
 import { BASE_URL, findTyped, linksFor, linksOut, parseTyped, pathFor, placeAt, postcodesIn, urlFor } from "./places.ts";
 import { searchPlaces, onlyMatch } from "./search.ts";
 import type { Outlines } from "./outlines.ts";
@@ -83,7 +84,7 @@ export function createServer({ wards: index, postcodes, rasterise, outlines, bas
         ? { ...result, candidates: result.candidates.map(withUrls) }
         : result;
 
-  const server = new McpServer({ name: "whereabouts", version: "0.0.1" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "whereabouts", version: packageJson.version }, { instructions: INSTRUCTIONS });
   const annotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
 
   server.registerTool(
