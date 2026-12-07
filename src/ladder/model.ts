@@ -67,7 +67,7 @@ export function ladderOf(geo: Geography, target: Place): Ladder {
   // administrative subtree, while a postal area exposes districts then sectors.
   // Descend within the subject's own slice only, and never to a place already shown: a nation or region
   // lists authorities (their wards are one click down), an area lists districts and their sectors.
-  const stop: Level = target.level === "nation" || target.level === "region" ? "authority" : slice === "administrative" ? "ward" : "sector";
+  const stop: Level = target.level === "nation" ? "authority" : slice === "administrative" ? "ward" : "sector";
   const ownTree = (link: Link): Node => {
     const place = placeAt(geo, link.level, link.code);
     if (place === undefined || link.level === stop || link.level === "ward" || link.level === "postcode" || link.level === "sector") return fromLink(link);

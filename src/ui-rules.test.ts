@@ -33,18 +33,17 @@ test("routes: every place has one URL; old flat paths and other spellings are 40
 
 const depth = (markup: string): number => {
   let level = 0, deepest = 0;
-  for (const tag of markup.match(/<\/?ol>/g) ?? []) { level += tag === "<ol>" ? 1 : -1; deepest = Math.max(deepest, level); }
+  for (const tag of markup.match(/<\/?ul>/g) ?? []) { level += tag === "<ul>" ? 1 : -1; deepest = Math.max(deepest, level); }
   return deepest;
 };
 
-test("the ladder is a nest of ordered lists with one more step of indent per level", async () => {
+test("the ladder is a nest of unordered lists, each level indented with a left border", async () => {
   const page = await (await get("/administrative/E05013964")).text();
   const tree = page.slice(page.indexOf("Related postcodes"));
-  assert.equal(depth(tree.slice(0, tree.indexOf("</main>"))), 3, "area, district, sector: three levels of <ol>");
-  assert.match(tree, /<ol><li><details open><summary>/);
-  const css = /\.ladder ol \{ margin: [^}]*padding-left: ([\d.]+)rem; \} \.ladder ol ol \{ [^}]*padding-left: ([\d.]+)rem;/.exec(page);
-  assert.ok(css, "nested lists carry their own indent in the page's CSS");
-  assert.ok(Number(css![1]) > 0 && Number(css![2]) > 0);
+  assert.equal(depth(tree.slice(0, tree.indexOf("</div>"))), 3, "area, district, sector: three levels of <ul>");
+  assert.match(tree, /<ul><li><details><summary>/);
+  const css = /\.ladder ul ul \{[^}]*padding-left: ([\d.]+)rem;[^}]*border-left: /.exec(page);
+  assert.ok(css && Number(css[1]) > 0, "nested lists carry an indent and a left border in the page's CSS");
   assert.ok(!page.includes("<script"), "no JavaScript");
 });
 

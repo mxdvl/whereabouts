@@ -7,5 +7,5 @@ export function renderLadder(geo: Geography, target: Place) {
   return L3.render(ladderOf(geo, target));
 }
 
-export { LADDER_CSS, openDepth } from "./l3-details.ts";
+export { LADDER_CSS } from "./l3-details.ts";
 export { ladderOf, type Ladder, type Node } from "./model.ts";
