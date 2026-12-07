@@ -53,7 +53,7 @@ export function postalInputFor(shapes: PostalShapes, target: Place, { postcodes 
   const ground: Ground[] = childShapes.map((s, item) => ({ name: nameOf(level === "sector" ? "sector" : childLevel, s.code), outline: s.outline, href: pathFor(childLevel, s.code), item }));
   const items: Item[] = ground.map((g) => ({ name: g.name, href: g.href }));
   // Faint neighbours: the subject's siblings (a sector's district-mates, a district's area-mates).
-  const siblings: readonly Area[] = (level === "sector" ? shapes.sectors.filter((s) => s.parent === own.parent && s.code !== own.code) : level === "district" ? shapes.districts.filter((s) => s.parent === own.parent && s.code !== own.code) : shapes.areas.filter((s) => s.code !== own.code)).map((s) => ({ name: level === "sector" ? nameOf("sector", s.code) : s.code, outline: s.outline, href: pathFor(level, s.code) }));
+  const siblings: readonly (Area & Readonly<{ href: string }>)[] = (level === "sector" ? shapes.sectors.filter((s) => s.parent === own.parent && s.code !== own.code) : level === "district" ? shapes.districts.filter((s) => s.parent === own.parent && s.code !== own.code) : shapes.areas.filter((s) => s.code !== own.code)).map((s) => ({ name: level === "sector" ? nameOf("sector", s.code) : s.code, outline: s.outline, href: pathFor(level, s.code) }));
   const parentShape = level === "sector" ? shapes.districts.find((s) => s.code === own.parent) : level === "district" ? shapes.areas.find((s) => s.code === own.parent) : undefined;
   const unit = level === "area" ? "postcode districts" : "postcode sectors";
   return {
