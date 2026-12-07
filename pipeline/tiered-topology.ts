@@ -57,14 +57,44 @@ function solid(full: Topology, geometry: Stored): Stored {
 }
 
 /**
+ * `mergeArcs` returns a group pinched at a point (the South East) as pieces of one ring, each open: it
+ * ends where the next piece starts. Open pieces are chained end to start until they close, so no ring
+ * is ever drawn with a straight line from its end back to its start.
+ */
+export function closeRings(rings: readonly number[][], coordinatesOf: (rings: number[][]) => readonly (readonly number[])[]): number[][] {
+  /** Metres between two points. Pieces of a pinched ring meet within a few metres, not exactly. */
+  const gap = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
+  const ends = (arcs: number[]) => {
+    const points = coordinatesOf([arcs]);
+    return { first: points[0]!, last: points.at(-1)! };
+  };
+  const pending = rings.map((arcs) => arcs.slice());
+  const done: number[][] = [];
+  while (pending.length > 0) {
+    let chain: number[] = pending.shift()!;
+    for (;;) {
+      const { first, last } = ends(chain);
+      if (gap(first, last) < 1) break;
+      const near = pending.map((other, i) => ({ i, d: gap(ends(other).first, last) })).filter(({ d }) => d < 25).toSorted((a, b) => a.d - b.d)[0];
+      if (near === undefined) break;
+      const next = near.i;
+      chain = [...chain, ...pending.splice(next, 1)[0]!];
+    }
+    done.push(chain);
+  }
+  return done;
+}
+
+/**
  * Dissolve `members` along their shared arcs into a MultiPolygon. `mergeArcs` returns one polygon
  * per connected group, with the largest ring as exterior and every other ring as a hole; but a
  * group pinched at a point has several exteriors (the South East does). So rings are classified
  * here by winding, as the source wound its outer rings, and each hole goes to the smallest exterior around it.
  */
 function dissolve(full: Topology, members: readonly Stored[]): { type: "MultiPolygon"; arcs: number[][][][] } {
-  const rings = (mergeArcs(full, members as never).arcs as unknown as number[][][][]).flat().map((arcs) => {
-    const coordinates = (feature(full, { type: "Polygon", arcs: [arcs] } as never) as unknown as { geometry: GeoJSON.Polygon }).geometry.coordinates[0]!;
+  const coordinatesOf = (arcs: number[][]) => (feature(full, { type: "Polygon", arcs } as never) as unknown as { geometry: GeoJSON.Polygon }).geometry.coordinates[0]!;
+  const rings = closeRings((mergeArcs(full, members as never).arcs as unknown as number[][][][]).flat() as unknown as number[][], coordinatesOf).map((arcs) => {
+    const coordinates = coordinatesOf([arcs]);
     return { arcs, coordinates, area: signedArea(coordinates) };
   }).filter((ring) => ring.area !== 0);
   // Outer rings of the source are all wound one way; the biggest ring tells which.
@@ -76,7 +106,7 @@ function dissolve(full: Topology, members: readonly Stored[]): { type: "MultiPol
     const best = polygons.toSorted((a, b) => score(b) - score(a) || Math.abs(a.outer.area) - Math.abs(b.outer.area))[0];
     best?.holes.push(hole);
   }
-  return { type: "MultiPolygon", arcs: polygons.map(({ outer, holes }) => [outer.arcs, ...holes.map((h) => h.arcs)]) };
+  return { type: "MultiPolygon", arcs: polygons.map(({ outer, holes }) => [outer.arcs, ...holes.map((h) => h.arcs)]) as unknown as number[][][][] };
 }
 
 /**
