@@ -71,6 +71,9 @@ const png = (rasterise: Rasterise, svg: string) => ({
   mimeType: "image/png",
 });
 
+/** `1 ward`, `2 wards`: the singular for one. */
+const count = (n: number, word: string, plural = `${word}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? word : plural}`;
+
 export function createServer({ wards: index, postcodes, rasterise, outlines, baseUrl = BASE_URL }: ServerOptions): McpServer {
   const geo = { wards: index, postcodes, ...(outlines === undefined ? {} : { outlines }) };
   const wardUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}${pathFor("ward", code)}`;
@@ -285,7 +288,7 @@ export function createServer({ wards: index, postcodes, rasterise, outlines, bas
       };
       const map = placeMapFor(geo, here);
       const text = [
-        `${here.level[0]!.toUpperCase()}${here.level.slice(1)} ${here.code}: ${counts.postcodes} postcodes${here.level === "sector" ? "" : `, ${counts.children} ${childKey}`}${counts.wards === undefined ? "" : `, ${counts.wards} wards`}, ${counts.authorities} local authorities.`,
+        `${here.level[0]!.toUpperCase()}${here.level.slice(1)} ${here.code}: ${count(counts.postcodes, "postcode")}${here.level === "sector" ? "" : `, ${count(counts.children, childKey.replace(/s$/, ""))}`}${counts.wards === undefined ? "" : `, ${count(counts.wards, "ward")}`}, ${count(counts.authorities, "local authority", "local authorities")}.`,
         `Page: ${urlFor(baseUrl, here)}`,
         ...(authoritiesIn.length === 0 ? [] : [`Authorities: ${authoritiesIn.slice(0, 10).map((a) => `${a.name} ${a.url}`).join("; ")}`]),
         ...(map?.caption === undefined ? [] : [map.caption]),
