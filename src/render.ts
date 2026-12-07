@@ -143,6 +143,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, parent,
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" font-family="${STYLE.font}">`,
     `<style>${mapStyle(embedded)}</style>`,
+    `<defs><clipPath id="mf"><rect x="${frame.left}" y="${frame.top}" width="${frame.right - frame.left}" height="${frame.bottom - frame.top}"/></clipPath></defs>`,
     `<rect class="bg" width="${SIZE}" height="${SIZE}"/>`,
     ...(surroundings.length === 0
       ? []
@@ -156,7 +157,7 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, parent,
           `<text class="m" x="24" y="58" font-size="13">${escape(subtitle)}</text>`,
         ]),
     ...surroundingLabels,
-    ...shapes,
+    `<g clip-path="url(#mf)">${shapes.join("")}</g>`,
     ...labels,
     ...dot,
     `<path class="rule" d="M${n(barX)} ${n(barY)}h${n(bar * scale)}" stroke-width="2"/>`,
