@@ -39,16 +39,22 @@ export type ReadArea = (area: string) => Uint8Array | undefined;
  */
 export function postcodesFrom(manifestJson: unknown, read: ReadArea): PostcodeLookup {
   const manifest = Manifest.parse(manifestJson);
+  // Decompressed areas: a few at a time (the biggest is ~100,000 lines), oldest out first, to stay inside a Worker's memory.
   const areas = new Map<string, readonly string[] | undefined>();
   const records = new Map<string, readonly PostcodeRecord[]>();
+  const KEEP = 3;
+  const remember = <T>(cache: Map<string, T>, key: string, value: T): T => {
+    cache.delete(key);
+    cache.set(key, value);
+    while (cache.size > KEEP) cache.delete(cache.keys().next().value!);
+    return value;
+  };
   const wardAreas = new Map<string, ReadonlyMap<string, number>>();
 
   const load = (area: string): readonly string[] | undefined => {
-    if (!areas.has(area)) {
-      const bytes = read(area);
-      areas.set(area, bytes && brotliDecompressSync(bytes).toString().trimEnd().split("\n"));
-    }
-    return areas.get(area);
+    if (areas.has(area)) return remember(areas, area, areas.get(area));
+    const bytes = read(area);
+    return remember(areas, area, bytes && brotliDecompressSync(bytes).toString().trimEnd().split("\n"));
   };
 
   return {
@@ -61,8 +67,8 @@ export function postcodesFrom(manifestJson: unknown, read: ReadArea): PostcodeLo
       authorities: new Map(Object.entries(manifest.authorities)),
     },
     inArea: (area) => {
-      if (!records.has(area)) records.set(area, (load(area) ?? []).map((line) => PostcodeRecord.parse(line.split(","))));
-      return records.get(area)!;
+      const known = records.get(area);
+      return remember(records, area, known ?? (load(area) ?? []).map((line) => PostcodeRecord.parse(line.split(","))));
     },
     wardAreas: (ward) => {
       if (!wardAreas.has(ward)) {
