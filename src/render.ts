@@ -4,7 +4,7 @@
  */
 
 import { FONT_FAMILY } from "./fonts.ts";
-import { PALETTE } from "./theme.ts";
+import { mapStyle } from "./map-style.ts";
 
 type Position = readonly number[];
 export type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
@@ -14,6 +14,8 @@ export type MapArea = Readonly<{
   outline: Outline;
   /** Makes the area a link in the SVG (clickable in a browser, ignored when rasterised). */
   href?: string;
+  /** A neighbour in the same parent (the default): drawn as a ground tint. One in another parent is only outlined. */
+  sibling?: boolean;
 }>;
 
 export type MapInput = Readonly<{
@@ -23,6 +25,10 @@ export type MapInput = Readonly<{
   subtitle: string;
   focus: MapArea;
   neighbours: readonly MapArea[];
+  /** The parent's boundary (the local authority), in the text colour. */
+  parent?: MapArea;
+  /** Every other place in the same parent, linked and tinted; names only where they fit. */
+  siblings?: readonly MapArea[];
   attribution: readonly string[];
   /**
    * Other areas to draw behind the rest as thin outlines in the neighbours' fill colour with faded names (not links; `href` is ignored), given the part of the plane the
@@ -41,14 +47,7 @@ export type Bounds = Readonly<{ minE: number; minN: number; maxE: number; maxN: 
 
 export const SIZE = 800;
 export const MAP = { left: 24, top: 72, right: 776, bottom: 704 } as const;
-export const STYLE = {
-  background: PALETTE.clouds.hex,
-  text: PALETTE.earth.hex,
-  muted: PALETTE.muted.hex,
-  neighbour: { fill: PALETTE.skies.hex, stroke: PALETTE.clouds.hex },
-  focus: { fill: PALETTE.glint.hex, stroke: PALETTE.clouds.hex },
-  font: `'${FONT_FAMILY}', sans-serif`,
-} as const;
+export const STYLE = { font: `'${FONT_FAMILY}', sans-serif` } as const;
 
 
 
@@ -59,7 +58,7 @@ const LABEL_PULL = 0.6;
 
 
 
-export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribution, marker, context, embedded = false }: MapInput): string {
+export function renderNeighbourMap({ title, subtitle, focus, neighbours, parent, siblings = [], attribution, marker, context, embedded = false }: MapInput): string {
   // Embedded: no header above and no attribution below, so the map and the scale bar move out.
   const frame = embedded ? { ...MAP, top: 24, bottom: SIZE - 48 } : MAP;
   const areas = [...neighbours, focus]; // focus last, so it draws on top
@@ -96,12 +95,19 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
       .join("");
 
   const surroundings = context === undefined ? [] : context(visible);
-  const shapes = areas.map((area, i) => {
-    const style = i === areas.length - 1 ? STYLE.focus : STYLE.neighbour;
-    const width = i === areas.length - 1 ? 3 : 1.2;
-    const shape = `<path class="${i === areas.length - 1 ? "fc" : "nb"}" d="${path(area.outline)}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="${width}" stroke-linejoin="round" fill-rule="evenodd"/>`;
-    return area.href === undefined ? shape : `<a href="${escape(area.href)}" aria-label="${escape(area.name)}">${shape}</a>`;
-  });
+  const drawn = (area: MapArea, cls: string, width: number, extra = "") => {
+    const shape = `<path class="${cls}" d="${path(area.outline)}"${extra} stroke-width="${width}" stroke-linejoin="round" fill-rule="evenodd"/>`;
+    return area.href === undefined ? shape : `<a href="${escape(area.href)}" aria-label="${escape(area.name)}"><title>${escape(area.name)}</title>${shape}</a>`;
+  };
+  const nearby = new Set(neighbours.map((a) => a.name));
+  const others = siblings.filter((a) => !nearby.has(a.name));
+  // Back to front: other siblings, neighbours (tinted when siblings, else only outlined), the parent's boundary, the selected ward.
+  const shapes = [
+    ...others.map((area) => drawn(area, "sb", 1)),
+    ...neighbours.map((area) => (area.sibling === false ? drawn(area, "ln", 1.2, ' fill="#000" fill-opacity="0"') : drawn(area, "sb", 1.2))),
+    ...(parent === undefined ? [] : [`<path class="par" d="${path(parent.outline)}" fill="none" stroke-width="2.2" stroke-dasharray="8 4" stroke-linejoin="round"><title>${escape(`${parent.name}, the parent`)}</title></path>`]),
+    `<path class="sel" d="${path(focus.outline)}" stroke-width="3.2" stroke-linejoin="round" fill-rule="evenodd"/>`,
+  ];
 
   /** A name at the area's best place, over two lines if it would crowd. `undefined` if it would not fit on the map. */
   function label(area: MapArea, { bold, faded }: { bold: boolean; faded: boolean }): string | undefined {
@@ -113,17 +119,17 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
     if (faded && !fits) return undefined;
     const top = cy - ((lines.length - 1) * LINE_HEIGHT) / 2;
     const tspans = lines.map((line, k) => `<tspan x="${n(cx)}" dy="${k === 0 ? 0 : n(LINE_HEIGHT)}">${escape(line)}</tspan>`).join("");
-    const look = faded ? `class="m" fill="${STYLE.muted}" fill-opacity="0.7"` : `class="t" fill="${STYLE.text}"`;
+    const look = faded ? `class="m" fill-opacity="0.7"` : bold ? `class="on" stroke-width="3" stroke-linejoin="round" paint-order="stroke"` : `class="t" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`;
     return `<text x="${n(cx)}" y="${n(top)}" text-anchor="middle" pointer-events="none" font-size="${LABEL_SIZE}" font-weight="${bold ? 700 : 400}" ${look}>${tspans}</text>`;
   }
 
-  const labels = areas.map((area, i) => label(area, { bold: i === areas.length - 1, faded: false }));
-  const surroundingLabels = surroundings.map((area) => label(area, { bold: false, faded: true })).filter((markup) => markup !== undefined);
+  const labels = [...neighbours.map((area) => label(area, { bold: false, faded: false })), label(focus, { bold: true, faded: false })];
+  const surroundingLabels = [...others, ...surroundings].map((area) => label(area, { bold: false, faded: true })).filter((markup) => markup !== undefined);
 
   const dot = marker
     ? [
-        `<circle class="dot" cx="${n(x(marker.position[0]))}" cy="${n(y(marker.position[1]))}" r="6" fill="${STYLE.text}" stroke="${STYLE.background}" stroke-width="2"/>`,
-        `<text class="t" x="${n(x(marker.position[0]))}" y="${n(y(marker.position[1]) - 12)}" text-anchor="middle" font-size="13" font-weight="700" fill="${STYLE.text}">${escape(marker.label)}</text>`,
+        `<circle class="dot" cx="${n(x(marker.position[0]))}" cy="${n(y(marker.position[1]))}" r="6" stroke-width="2"/>`,
+        `<text class="on" x="${n(x(marker.position[0]))}" y="${n(y(marker.position[1]) - 12)}" text-anchor="middle" font-size="13" font-weight="700" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${escape(marker.label)}</text>`,
       ]
     : [];
 
@@ -131,30 +137,30 @@ export function renderNeighbourMap({ title, subtitle, focus, neighbours, attribu
   const barX = frame.left, barY = frame.bottom + 22;
   const barLabel = bar >= 1000 ? `${bar / 1000} km` : `${bar} m`;
   const footer = attribution.map(
-    (line, i) => `<text class="m" x="${SIZE - 24}" y="${barY + 14 + i * 13}" text-anchor="end" font-size="10" fill="${STYLE.muted}">${escape(line)}</text>`,
+    (line, i) => `<text class="m" x="${SIZE - 24}" y="${barY + 14 + i * 13}" text-anchor="end" font-size="10">${escape(line)}</text>`,
   );
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" font-family="${STYLE.font}">`,
-    `<style>${stylesheet()}</style>`,
-    `<rect class="bg" width="${SIZE}" height="${SIZE}" fill="${STYLE.background}"/>`,
+    `<style>${mapStyle(embedded)}</style>`,
+    `<rect class="bg" width="${SIZE}" height="${SIZE}"/>`,
     ...(surroundings.length === 0
       ? []
       : [
-          `<g class="ol" fill="none" stroke="${STYLE.neighbour.fill}" stroke-width="1" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
+          `<g class="cx" fill="none" stroke-width="1" stroke-opacity="0.45" stroke-linejoin="round">${surroundings.map((area) => `<path d="${path(area.outline)}"/>`).join("")}</g>`,
         ]),
     ...(embedded
       ? []
       : [
-          `<text class="t" x="24" y="38" font-size="22" font-weight="700" fill="${STYLE.text}">${escape(title)}</text>`,
-          `<text class="m" x="24" y="58" font-size="13" fill="${STYLE.muted}">${escape(subtitle)}</text>`,
+          `<text class="k" x="24" y="38" font-size="22" font-weight="700">${escape(title)}</text>`,
+          `<text class="m" x="24" y="58" font-size="13">${escape(subtitle)}</text>`,
         ]),
     ...surroundingLabels,
     ...shapes,
     ...labels,
     ...dot,
-    `<path class="rule" d="M${n(barX)} ${n(barY)}h${n(bar * scale)}" stroke="${STYLE.text}" stroke-width="2"/>`,
-    `<text class="t" x="${n(barX)}" y="${n(barY + 16)}" font-size="11" fill="${STYLE.text}">${barLabel}</text>`,
+    `<path class="rule" d="M${n(barX)} ${n(barY)}h${n(bar * scale)}" stroke-width="2"/>`,
+    `<text class="k" x="${n(barX)}" y="${n(barY + 16)}" font-size="11">${barLabel}</text>`,
     ...(embedded ? [] : footer),
     `</svg>`,
     "",
@@ -323,40 +329,4 @@ export function n(value: number): string {
 /** Rough text width in px: IBM Plex Sans averages about 0.55em a character (0.6em in bold). */
 export function textWidth(text: string, bold: boolean): number {
   return text.length * LABEL_SIZE * (bold ? 0.6 : 0.55);
-}
-
-/**
- * Colours for browsers. The colours above are plain attributes, so resvg draws the light
- * sRGB map; these rules override them. First the dark scheme in sRGB hex, then, where the
- * browser knows `oklch()`, the palette's own colours for both schemes so the SVG matches the
- * page exactly on wide-gamut screens. resvg ignores media queries and `@supports` blocks.
- */
-function stylesheet(): string {
-  return [
-    `@media (prefers-color-scheme: dark){${rules("dark", "hex")}}`,
-    `@supports (color: oklch(0% 0 0)){${rules("light", "oklch")}@media (prefers-color-scheme: dark){${rules("dark", "oklch")}}}`,
-  ].join("");
-}
-
-export function rules(scheme: "light" | "dark", format: "hex" | "oklch"): string {
-  const dark = scheme === "dark";
-  const c = {
-    background: dark ? PALETTE.darkClouds : PALETTE.clouds,
-    text: dark ? PALETTE.clouds : PALETTE.earth,
-    muted: dark ? PALETTE.mutedDark : PALETTE.muted,
-    area: dark ? PALETTE.darkSkies : PALETTE.skies,
-    focus: PALETTE.glint,
-  };
-  return [
-    [".bg", `fill:${c.background[format]}`],
-    [".t", `fill:${c.text[format]}`],
-    [".m", `fill:${c.muted[format]}`],
-    [".nb", `fill:${c.area[format]};stroke:${c.background[format]}`],
-    [".fc", `fill:${c.focus[format]};stroke:${c.background[format]}`],
-    [".ol", `stroke:${c.area[format]}`],
-    [".dot", `fill:${c.text[format]};stroke:${c.background[format]}`],
-    [".rule", `stroke:${c.text[format]}`],
-  ]
-    .map(([selector, declarations]) => `${selector}{${declarations}}`)
-    .join("");
 }

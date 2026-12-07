@@ -12,6 +12,7 @@ import { pathFor } from "./places.ts";
 import { parsePostcode, postcodeParts, type Postcode, type PostcodeLookup } from "./postcode.ts";
 import { renderNeighbourMap, type MapArea } from "./render.ts";
 import type { Ward } from "./ward.ts";
+import type { Outlines } from "./outlines.ts";
 import type { Bounds, WardIndex } from "./wards.ts";
 
 export const MAX_CANDIDATES = 25;
@@ -21,6 +22,8 @@ export type MapOptions = Readonly<{
   svg?: boolean;
   /** The page shows the title and attribution itself, so the map leaves them out. */
   embedded?: boolean;
+  /** For the boundary of the ward's local authority, drawn as its parent. */
+  outlines?: Outlines | undefined;
 }>;
 
 export type WardOut = Readonly<{
@@ -83,16 +86,25 @@ export function findWard(index: WardIndex, query: string, authority?: string): W
   return { status: "found", ward: toWardOut(resolution.ward), ...wardProvenance(index) };
 }
 
-/** Every other ward that overlaps the part of the plane the map shows (the ward and its neighbours are drawn separately). */
+/** Every other ward that overlaps the part of the plane the map shows (the ward, its neighbours and the rest of its authority are drawn separately). */
 function surroundings(index: WardIndex, ward: Ward, visible: Bounds): readonly MapArea[] {
-  const drawn = new Set<string>([ward.code, ...ward.neighbours]);
+  const drawn = new Set<string>([ward.code, ...ward.neighbours, ...index.wards.filter((w) => w.lad === ward.lad).map((w) => w.code)]);
   return index.intersecting(visible).filter((other) => !drawn.has(other.code)).map((other) => ({ name: other.name, outline: index.outline(other.code).geometry }));
+}
+
+/** What the ward map says besides the ward: its neighbours (tinted when in the same authority), the rest of the authority's wards, and the authority's boundary. */
+function placeOf(index: WardIndex, ward: Ward, outlines: Outlines | undefined): Readonly<{ neighbours: readonly MapArea[]; siblings: readonly MapArea[]; parent?: MapArea }> {
+  const area = (w: Ward, sibling: boolean): MapArea => ({ name: w.name, outline: index.outline(w.code).geometry, href: pathFor("ward", w.code), sibling });
+  const neighbours = ward.neighbours.map((code) => index.get(code)).filter((w) => w !== undefined).map((w) => area(w, w.lad === ward.lad));
+  const siblings = index.wards.filter((w) => w.lad === ward.lad && w.code !== ward.code).map((w) => area(w, true));
+  const shape = outlines?.get("authority", ward.lad);
+  return { neighbours, siblings, ...(shape === undefined ? {} : { parent: { name: ward.ladName, outline: shape.outline } }) };
 }
 
 export type NeighbourResult = Readonly<{ structured: WardResult; svg?: string }>;
 
 /** A ward, its neighbours and the map of both. `svg` is present only when found and not opted out. */
-export function neighbouringWards(index: WardIndex, query: string, authority?: string, { svg: withSvg = true, embedded = false }: MapOptions = {}): NeighbourResult {
+export function neighbouringWards(index: WardIndex, query: string, authority?: string, { svg: withSvg = true, embedded = false, outlines }: MapOptions = {}): NeighbourResult {
   const resolution = resolve(index, query, authority);
   if (resolution.status !== "found") return { structured: unresolved(index, resolution) };
 
@@ -104,7 +116,7 @@ export function neighbouringWards(index: WardIndex, query: string, authority?: s
     title: `${focus.name}, ${focus.authority}`,
     subtitle: `${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"} · boundaries ${provenance.vintage}`,
     focus: { name: focus.name, outline: index.outline(ward.code).geometry },
-    neighbours: ward.neighbours.map((code) => ({ name: index.get(code)!.name, outline: index.outline(code).geometry, href: pathFor("ward", code) })),
+    ...placeOf(index, ward, outlines),
     attribution: provenance.attribution,
     context: (visible) => surroundings(index, ward, visible),
     embedded,
@@ -139,7 +151,7 @@ export const postcodeProvenance = (wards: WardIndex, postcodes: PostcodeLookup) 
 });
 
 /** Where is this postcode (any case or spacing)? */
-export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, input: string, { svg: withSvg = true, embedded = false }: MapOptions = {}): PostcodeAnswer {
+export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, input: string, { svg: withSvg = true, embedded = false, outlines }: MapOptions = {}): PostcodeAnswer {
   const provenance = postcodeProvenance(wards, postcodes);
   const postcode = parsePostcode(input);
   if (postcode === undefined) return { structured: { status: "invalid", ...provenance } };
@@ -167,7 +179,7 @@ export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, inpu
     title: postcode,
     subtitle: `${ward.name}, ${ward.ladName} · wards ${provenance.vintage.wards}, postcodes ${provenance.vintage.postcodes}`,
     focus: { name: ward.name, outline: wards.outline(ward.code).geometry },
-    neighbours: ward.neighbours.map((code) => ({ name: wards.get(code)!.name, outline: wards.outline(code).geometry, href: pathFor("ward", code) })),
+    ...placeOf(wards, ward, outlines),
     marker: { label: postcode, position: toBng(latitude, longitude) },
     attribution: provenance.attribution,
     context: (visible) => surroundings(wards, ward, visible),

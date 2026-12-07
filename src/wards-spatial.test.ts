@@ -28,8 +28,10 @@ test("intersecting: a box in the sea finds nothing", () => {
 test("the map draws other wards as thin outlines, never the ward or its neighbours twice", () => {
   const { svg } = neighbouringWards(index, "E05009374", undefined);
   assert.ok(svg !== undefined);
-  const outlines = svg.match(/<g class="ol" fill="none" stroke="#c9e9ef"[^>]*>(.*?)<\/g>/s)![1]!.match(/<path /g)!.length;
+  const outlines = svg.match(/<g class="cx" fill="none"[^>]*>(.*?)<\/g>/s)![1]!.match(/<path /g)!.length;
   assert.ok(outlines > 0);
   const ward = index.get(hackneyWick)!;
-  assert.equal(svg.match(/fill-rule="evenodd"/g)!.length, 1 + ward.neighbours.length);
+  // The ward, its neighbours and every other ward of its authority, each drawn once.
+  const drawn = new Set([...ward.neighbours, ...index.wards.filter((w) => w.lad === ward.lad && w.code !== ward.code).map((w) => w.code)]);
+  assert.equal(svg.match(/fill-rule="evenodd"/g)!.length, 1 + drawn.size);
 });

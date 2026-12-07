@@ -80,7 +80,7 @@ test("areas with an href become links around their shape; the PNG still renders"
     neighbours: [{ name: "A & B", href: "/administrative/E05000001", outline: poly([100, 0], [200, 0], [200, 100], [100, 100]) }],
     attribution: [],
   });
-  assert.match(svg, /<a href="\/administrative\/E05000001" aria-label="A &amp; B"><path /);
+  assert.match(svg, /<a href="\/administrative\/E05000001" aria-label="A &amp; B"><title>A &amp; B<\/title><path /);
   assert.equal(svg.match(/<a /g)?.length, 1);
   assert.ok(toPng(svg).length > 1000);
 });
@@ -93,7 +93,7 @@ test("a name that fits stays on one line; one that crowds its area splits at the
   assert.deepEqual(splitLabel("Cwmbrân", 10, false), ["Cwmbrân"]); // nowhere to break
 });
 
-test("context areas are thin, skies-coloured and unlinked; their names show only where they fit on the map, not in the footer", async () => {
+test("context areas are thin hairlines in the map's line colour and unlinked; their names show only where they fit on the map, not in the footer", async () => {
   const { renderNeighbourMap } = await import("./render.ts");
   const svg = renderNeighbourMap({
     title: "T",
@@ -107,31 +107,35 @@ test("context areas are thin, skies-coloured and unlinked; their names show only
     ],
   });
   assert.doesNotMatch(svg, /stroke-dasharray/);
-  assert.match(svg, new RegExp(`<g class="ol" fill="none" stroke="${PALETTE.skies.hex}"`));
+  assert.match(svg, /<g class="cx" fill="none" stroke-width="1" stroke-opacity="0.45"/);
   assert.match(svg, />Near</);
   assert.doesNotMatch(svg, /Far away/);
   assert.doesNotMatch(svg, /ignored/);
 });
 
-test("the SVG carries a dark scheme for browsers; the PNG is unaffected by it", async () => {
+test("the SVG uses the map variables, defines them once for both schemes, and the PNG resolves them to light hex", async () => {
   const { renderNeighbourMap } = await import("./render.ts");
   const { toPng } = await import("./png.ts");
-  const svg = renderNeighbourMap({
+  const input = {
     title: "T",
     subtitle: "S",
     focus: { name: "Focus", outline: poly([0, 0], [100, 0], [100, 100], [0, 100]) },
     neighbours: [{ name: "A", outline: poly([100, 0], [200, 0], [200, 100], [100, 100]) }],
     attribution: ["Source"],
     marker: { label: "X", position: [50, 50] },
-  });
-  assert.match(svg, /<style>@media \(prefers-color-scheme: dark\)\{/);
-  assert.ok(svg.includes(`.bg{fill:${PALETTE.darkClouds.hex}}`));
-  assert.ok(svg.includes(`@supports (color: oklch(0% 0 0)){.bg{fill:${PALETTE.clouds.oklch}}`), "light oklch");
-  assert.ok(svg.includes(`.bg{fill:${PALETTE.darkClouds.oklch}}`), "dark oklch");
-  // Every class used in the markup has a dark rule, and light colours stay as attributes for resvg.
+  } as const;
+  const svg = renderNeighbourMap(input);
+  assert.match(svg, /<style>svg\{--map-bg:#edfdff;/);
+  assert.ok(svg.includes(`@media (prefers-color-scheme: dark){svg{--map-bg:${PALETTE.darkClouds.hex};`));
+  assert.ok(svg.includes(`--map-bg:${PALETTE.darkClouds.oklch}`), "dark oklch");
+  assert.ok(svg.includes(".bg{fill:var(--map-bg)}"));
+  // Every class used in the markup has a rule, and no colour is a literal in the markup.
   for (const name of new Set([...svg.matchAll(/class="([a-z]+)"/g)].map((m) => m[1]!))) assert.ok(svg.includes(`.${name}{`), name);
-  assert.ok(svg.includes(`<rect class="bg" width="800" height="800" fill="${PALETTE.clouds.hex}"`));
+  assert.doesNotMatch(svg.split("</style>")[1]!, /(?:fill|stroke)="#(?!000")[0-9a-f]+"/);
+  // A page defines the variables itself: the embedded map carries none.
+  assert.doesNotMatch(renderNeighbourMap({ ...input, embedded: true }), /--map-bg:/);
   assert.ok(toPng(svg).length > 1000);
+  assert.ok(toPng(svg, 800, "dark").length > 1000);
 });
 
 test("embedded maps leave out the title, subtitle and attribution, and use the room", async () => {
