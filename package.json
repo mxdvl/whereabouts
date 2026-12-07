@@ -10,7 +10,8 @@
   "files": [
     "dist",
     "fonts",
-    "data/england-wales.topo.json",
+    "data/england-wales.head.txt",
+    "data/england-wales.arcs.bin",
     "data/datasets.json",
     "data/indicators",
     "data/postal",

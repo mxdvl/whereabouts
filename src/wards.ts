@@ -1,9 +1,7 @@
-import { feature } from "topojson-client";
-import type { Topology } from "topojson-specification";
 import { z } from "zod";
 import { WardCode } from "./codes.ts";
 import { YearMonthCodec } from "./temporal.ts";
-import { atTier } from "./tiers.ts";
+import { arcBoxes, decodeGeometry, slim, type Packed } from "./arcs.ts";
 import { Ward } from "./ward.ts";
 
 const File = z.object({
@@ -13,14 +11,6 @@ const File = z.object({
   transform: z.object({ scale: z.tuple([z.number(), z.number()]), translate: z.tuple([z.number(), z.number()]) }),
   attribution: z.array(z.string()).readonly(),
   params: z.object({ tiers: z.array(z.number()) }).loose().optional(),
-  objects: z.object({
-    wards: z.object({
-      type: z.literal("GeometryCollection"),
-      geometries: z.array(z.object({ properties: Ward }).loose()).readonly(),
-    }),
-  }),
-  // Arcs are ~900k points, built and checked by the pipeline; not re-validated here.
-  arcs: z.array(z.unknown()),
 });
 
 export type WardIndex = Readonly<{
@@ -49,38 +39,17 @@ export function normalise(text: string): string {
     .trim();
 }
 
-/**
- * Bounding boxes from the topology's arcs without decoding any geometry: one pass over the
- * delta-encoded arcs for each arc's box, then the union of the arcs each ward uses.
- */
-function wardBoxes(
-  arcs: readonly (readonly (readonly [number, number])[])[],
-  transform: Readonly<{ scale: readonly [number, number]; translate: readonly [number, number] }>,
-  wardArcs: readonly unknown[],
-): Float64Array {
-  const arcBoxes = new Float64Array(4 * arcs.length);
-  arcs.forEach((arc, k) => {
-    let qx = 0, qy = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const [dx, dy] of arc) {
-      qx += dx; qy += dy;
-      minX = Math.min(minX, qx); maxX = Math.max(maxX, qx);
-      minY = Math.min(minY, qy); maxY = Math.max(maxY, qy);
-    }
-    arcBoxes.set([
-      minX * transform.scale[0] + transform.translate[0],
-      minY * transform.scale[1] + transform.translate[1],
-      maxX * transform.scale[0] + transform.translate[0],
-      maxY * transform.scale[1] + transform.translate[1],
-    ], 4 * k);
-  });
+/** Each ward's bounding box: the union of the boxes of the arcs it uses (no geometry decoded). */
+function wardBoxes(packed: Packed, wardArcs: readonly unknown[]): Float64Array {
+  const arcs = arcBoxes(packed);
   const boxes = new Float64Array(4 * wardArcs.length);
   wardArcs.forEach((nested, i) => {
     let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
     function visit(value: unknown): void {
       if (Array.isArray(value)) return value.forEach(visit);
       const k = (value as number) < 0 ? ~(value as number) : (value as number); // a negative index is the arc reversed
-      minE = Math.min(minE, arcBoxes[4 * k]!); minN = Math.min(minN, arcBoxes[4 * k + 1]!);
-      maxE = Math.max(maxE, arcBoxes[4 * k + 2]!); maxN = Math.max(maxN, arcBoxes[4 * k + 3]!);
+      minE = Math.min(minE, arcs[4 * k]!); minN = Math.min(minN, arcs[4 * k + 1]!);
+      maxE = Math.max(maxE, arcs[4 * k + 2]!); maxN = Math.max(maxN, arcs[4 * k + 3]!);
     }
     visit(nested);
     boxes.set([minE, minN, maxE, maxN], 4 * i);
@@ -88,17 +57,18 @@ function wardBoxes(
   return boxes;
 }
 
-export function parseWards(json: unknown): WardIndex {
-  const file = File.parse(json);
-  const geometries = file.objects.wards.geometries;
-  const wards = geometries.map((g) => g.properties);
+/** Index the packed ward topology (`src/arcs.ts`): properties are kept, arcs stay bytes and an outline is decoded per call. */
+export function parseWards(source: Packed): WardIndex {
+  const file = File.parse(source.head);
+  const wards = source.head.objects["wards"]!.geometries.map((g) => Ward.parse(g.properties));
+  // Keep only the arcs' structure: the properties are in `wards`, and the rest of the head can go.
+  const packed = slim(source, ["wards"]);
+  const geometries = packed.head.objects["wards"]!.geometries;
   const byCode = new Map(wards.map((ward, i) => [ward.code, i]));
   const keys = wards.map((ward) => ({
     names: [ward.name, ward.nameCy].filter((n) => n !== undefined).map(normalise),
     authority: normalise(ward.ladName),
   }));
-  const topology = file as unknown as Topology;
-  const coarser = new Map<number, Topology>();
   let boxes: Float64Array | undefined; // minE, minN, maxE, maxN for each ward, built on first use
 
   return {
@@ -109,12 +79,11 @@ export function parseWards(json: unknown): WardIndex {
     outline: (code, tier) => {
       const i = byCode.get(code);
       if (i === undefined) throw new Error(`Unknown ward ${code}`);
-      const finest = (file.params?.tiers.length ?? 1) - 1;
-      const at = tier === undefined || tier >= finest ? topology : (coarser.get(tier) ?? coarser.set(tier, atTier(topology, tier, finest)).get(tier)!);
-      return feature(at, (at === topology ? geometries[i] : (at.objects["wards"] as unknown as { geometries: unknown[] }).geometries[i]) as never) as never;
+      const geometry = geometries[i]!;
+      return { type: "Feature", properties: wards[i]!, geometry: decodeGeometry(packed, geometry, tier) };
     },
     intersecting: (bounds) => {
-      boxes ??= wardBoxes(file.arcs as readonly (readonly (readonly [number, number])[])[], file.transform, geometries.map((g) => (g as { arcs?: unknown }).arcs));
+      boxes ??= wardBoxes(packed, geometries.map((g) => (g as { arcs?: unknown }).arcs));
       const b = boxes;
       return wards.filter((_, i) => b[4 * i]! <= bounds.maxE && b[4 * i + 2]! >= bounds.minE && b[4 * i + 1]! <= bounds.maxN && b[4 * i + 3]! >= bounds.minN);
     },

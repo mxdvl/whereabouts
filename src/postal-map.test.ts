@@ -3,6 +3,7 @@ import test from "node:test";
 import type { Feature } from "../pipeline/geo.ts";
 import { dissolvePostal, majoritySectors } from "../pipeline/postal.ts";
 import { pathFor, type Place } from "./places.ts";
+import { packedFromJson } from "./arcs.ts";
 import { decodePostal, postalInputFor, postalMapSvg, type PostalShapes } from "./postal-map.ts";
 import { simplifiedPostal } from "../pipeline/postal.ts";
 
@@ -55,7 +56,7 @@ test("an unknown outline draws nothing", () => {
 
 test("the files the pipeline writes decode to the same shapes", () => {
   const files = Object.fromEntries((["sectors", "districts", "areas"] as const).map((level) => [level, JSON.parse(JSON.stringify(simplifiedPostal(level, built[level])))])) as Record<"sectors" | "districts" | "areas", unknown>;
-  const decoded = decodePostal(files);
+  const decoded = decodePostal(Object.fromEntries(Object.entries(files).map(([level, json]) => [level, packedFromJson(json)])) as never);
   assert.deepEqual(decoded.sectors.map((s) => s.code), ["AB1 1", "AB1 2", "AB2 1"]);
   assert.equal(decoded.sectors[0]!.parent, "AB1");
 });

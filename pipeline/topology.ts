@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Topology } from "topojson-specification";
+import { packFile } from "./pack.ts";
 import { neighbors } from "topojson-client";
 import { topology } from "topojson-server";
 import type { Geometry } from "./geo.ts";
@@ -185,5 +186,6 @@ export async function buildWards(): Promise<Cached> {
     params: PARAMS,
   });
   await writeFile(TOPOLOGY_FILE, text);
+  await packFile(TOPOLOGY_FILE);
   return { path: TOPOLOGY_FILE, meta: { ...meta, bytes: Buffer.byteLength(text) }, fetched: true };
 }

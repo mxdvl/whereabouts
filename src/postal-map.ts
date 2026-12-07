@@ -8,8 +8,7 @@
  * Not yet wired into the pages: the outlines are built from Output Areas that are fetched with the
  * explicit `oa` pipeline step. Until `data/postal/` exists, `place-maps.ts` draws no postal map.
  */
-import { feature } from "topojson-client";
-import type { Topology } from "topojson-specification";
+import { decodeGeometry, slim, type Packed } from "./arcs.ts";
 import { pathFor, type Place } from "./places.ts";
 import { renderPlaceMap, type AltInput, type Options } from "./place-map/index.ts";
 import type { Area, Ground, Item, Outline } from "./place-map/model.ts";
@@ -19,14 +18,25 @@ export type PostalLevelName = "sectors" | "districts" | "areas";
 export type PostalShape = Readonly<{ code: string; parent?: string; outline: Outline }>;
 export type PostalShapes = Readonly<Record<PostalLevelName, readonly PostalShape[]>>;
 
-/** Decode the three `data/postal/*.topo.json` files (as parsed JSON). */
-export function decodePostal(files: Readonly<Record<PostalLevelName, unknown>>): PostalShapes {
+/**
+ * The three `data/postal/` topologies (packed, `src/arcs.ts`; or functions that open them on demand). A shape's `outline` is decoded each time it is
+ * read, from the packed arcs, so nothing but the codes is held: a map reads a few dozen outlines of ~34,000.
+ */
+export function decodePostal(files: Readonly<Record<PostalLevelName, Packed | (() => Packed)>>): PostalShapes {
   const decode = (level: PostalLevelName): readonly PostalShape[] => {
-    const topology = files[level] as Topology;
-    const collection = feature(topology, topology.objects[level] as never) as unknown as GeoJSON.FeatureCollection<Outline, { code: string; parent?: string }>;
-    return collection.features.map((f) => ({ code: f.properties.code, ...(f.properties.parent === undefined ? {} : { parent: f.properties.parent }), outline: f.geometry }));
+    const file = files[level];
+    const source = typeof file === "function" ? file() : file;
+    const props = source.head.objects[level]!.geometries.map((g) => g.properties as { code: string; parent?: string });
+    const packed = slim(source, [level]); // the rest of the head can go: it is held by no one
+    return packed.head.objects[level]!.geometries.map((g, i) => {
+      const { code, parent } = props[i]!;
+      return { code, ...(parent === undefined ? {} : { parent }), get outline() { return decodeGeometry(packed, g); } };
+    });
   };
-  return { sectors: decode("sectors"), districts: decode("districts"), areas: decode("areas") };
+  // Each level is indexed on first read: a sector map never touches the files of the others' arcs, and a ward page none.
+  const levels = new Map<PostalLevelName, readonly PostalShape[]>();
+  const level = (name: PostalLevelName) => levels.get(name) ?? levels.set(name, decode(name)).get(name)!;
+  return { get sectors() { return level("sectors"); }, get districts() { return level("districts"); }, get areas() { return level("areas"); } };
 }
 
 export type PostalMapOptions = Readonly<{
