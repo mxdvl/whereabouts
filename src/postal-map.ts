@@ -19,7 +19,7 @@ export type PostalLevelName = "sectors" | "districts" | "areas";
 export type PostalShape = Readonly<{ code: string; parent?: string; outline: Outline }>;
 export type PostalShapes = Readonly<Record<PostalLevelName, readonly PostalShape[]>>;
 
-/** Decode the three `data/postal/*.topojson` files (as parsed JSON). */
+/** Decode the three `data/postal/*.topo.json` files (as parsed JSON). */
 export function decodePostal(files: Readonly<Record<PostalLevelName, unknown>>): PostalShapes {
   const decode = (level: PostalLevelName): readonly PostalShape[] => {
     const topology = files[level] as Topology;

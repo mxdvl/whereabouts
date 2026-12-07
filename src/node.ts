@@ -10,7 +10,7 @@ import { parseWards, type WardIndex } from "./wards.ts";
 
 /** Files sit beside the ward data, one level above both `src/` and `dist/`. */
 const postcodesDir = () => new URL("../data/postcodes/", import.meta.url);
-const wardsFile = () => new URL("../data/england-wales.topojson", import.meta.url);
+const wardsFile = () => new URL("../data/england-wales.topo.json", import.meta.url);
 
 /** Open the postcode files on disk (Node). */
 export function openPostcodes(dir: URL = postcodesDir()): PostcodeLookup {

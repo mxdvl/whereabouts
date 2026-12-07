@@ -12,7 +12,7 @@ const USAGE = `Usage: node pipeline/cli.ts <step...> [--fetch] [--refetch]
 
 Steps:
   wards   fetch ward boundaries (England and Wales, latest vintage)
-  topology   build data/england-wales.topojson from the cached wards (offline)
+  topology   build data/england-wales.topo.json from the cached wards (offline)
   postcodes  build data/postcodes/ from the cached NSPL (offline)
   ward-history  fetch nine small ward code lists (about 3 MB, 54 requests) and build
              data/geography/ward-history.json: which ward codes exist in which vintage

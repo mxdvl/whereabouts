@@ -39,7 +39,7 @@ type StoredGeometry = { type: string; properties: Ward };
 const geometriesOf = (built: Topology): StoredGeometry[] =>
   (built.objects["wards"] as unknown as { geometries: StoredGeometry[] }).geometries;
 
-export const TOPOLOGY_FILE = join(DATA_DIR, "england-wales.topojson");
+export const TOPOLOGY_FILE = join(DATA_DIR, "england-wales.topo.json");
 
 /**
  * Read the cached ward features. Geometry was validated when it was fetched, so
@@ -164,7 +164,7 @@ export function topologyFile(built: Topology, header: Readonly<Record<string, un
   ].join("\n");
 }
 
-/** Build `data/england-wales.topojson` from the cached ward features and the postcode manifest. Offline. */
+/** Build `data/england-wales.topo.json` from the cached ward features and the postcode manifest. Offline. */
 export async function buildWards(): Promise<Cached> {
   const cache = await fetchWards(OFFLINE);
   const { meta } = cache;

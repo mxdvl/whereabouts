@@ -10,7 +10,7 @@
   "files": [
     "dist",
     "fonts",
-    "data/england-wales.topojson",
+    "data/england-wales.topo.json",
     "data/postcodes",
     "LICENSE",
     "NOTICE.md",
