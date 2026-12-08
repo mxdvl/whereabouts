@@ -1,8 +1,8 @@
 /** The label rule: centred on its place, overflowing a little when free; moved only to clear another name and only inside its own place; otherwise off. */
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { loadOutlines, loadWards } from "./node.ts";
-import { neighbouringWards } from "./queries.ts";
+import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
+import { wardMapFor } from "./place-maps.ts";
 import { contains, placeName, type Candidate } from "./place-map/names.ts";
 import { textWidth } from "./render.ts";
 import type { Polygon, Rect } from "./place-map/geometry.ts";
@@ -46,8 +46,8 @@ test("a narrow strip with free room is named over itself, in two lines if that h
 });
 
 test("De Beauvoir, a narrow ward, is named on its own area, with no leader or dot", () => {
-  const geo = { wards: loadWards(), outlines: loadOutlines() };
-  const svg = neighbouringWards(geo.wards, "De Beauvoir", "Hackney", { embedded: true, outlines: geo.outlines }).svg!;
+  const geo = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
+  const svg = wardMapFor(geo, geo.wards.search("De Beauvoir", "Hackney")[0]!.code)!.svg;
   assert.match(svg, /font-weight="700"[^>]*>(<tspan[^>]*>)?De Beauvoir/);
   assert.doesNotMatch(svg, /<circle class="pt"|class="ln"/, "no leaders or dots on names");
 });

@@ -153,7 +153,7 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
       if (level === "postcode") {
         const postcode = parsePostcode(input.replaceAll("-", " "));
         if (postcode === undefined) return notFound("That is not a valid UK postcode. It looks like /postal/e9-5qt.", { status: "invalid", ...provenance });
-        const answer = lookupPostcode(wards, postcodes, postcode, { svg: false });
+        const answer = lookupPostcode(wards, postcodes, postcode);
         if (answer.structured.status !== "found") return notFound(`${postcode} is not a live postcode in England or Wales.`, answer.structured);
         const here = placeAt(geo, "postcode", postcode)!;
         return format === "html"
@@ -163,7 +163,7 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
 
       if (level === "ward") {
         const code = WardCode.parse(input);
-        const result = neighbouringWards(wards, code, undefined, { svg: false });
+        const result = neighbouringWards(wards, code);
         if (result.structured.status !== "found") return notFound("No ward has that code. Only wards in England and Wales are covered.", result.structured);
         const here = placeAt(geo, "ward", code)!;
         return format === "html"

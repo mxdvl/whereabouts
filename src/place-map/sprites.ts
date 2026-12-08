@@ -10,18 +10,6 @@ export type { ShapeId };
 /** Where a shape lives: the URL of its sprite file and its id in it. */
 export type Sprites = (shape: ShapeId) => string;
 
-/** Stroke widths in px of the map (`w6` is 0.6): the page's `--u` is metres per px, so a line is the same on every map whatever its scale. */
-export const SPRITE_RULES = [
-  ["svg use", "stroke-linejoin:round;fill-rule:evenodd"],
-  [".w6", "stroke-width:calc(var(--u)*.6)"],
-  [".w10", "stroke-width:calc(var(--u)*1)"],
-  [".w20", "stroke-width:calc(var(--u)*2)"],
-  [".coast", "stroke-width:calc(var(--u)*1.2)"],
-  [".ch", "fill:#000;fill-opacity:0"],
-  [".par", "fill:none"],
-  ["a:hover use,a:focus-visible use", "stroke-width:calc(var(--u)*1.4)"],
-].map(([selector, rule]) => `${selector}{${rule}}`).join("");
-
 const num = (value: number): string => String(Math.round(value));
 
 /** An outline as one path in whole metres: each ring `M x y` then relative steps, closed. Rings of fewer than three points are left out. */

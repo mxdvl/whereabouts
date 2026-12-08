@@ -4,10 +4,11 @@
  * runs on Workers like the rest. See GitHub issue 37 and pull request 38.
  */
 import { WardCode } from "../codes.ts";
-import { authorities as allAuthorities, linksFor, pathFor, nations as allNations, regions as allRegions, type Geography, type Link, type Place } from "../places.ts";
+import { authorities as allAuthorities, linksFor, pathFor, nations as allNations, regions as allRegions, type Geography, type Link, type Place, type ShapedGeography } from "../places.ts";
 import { TIER_OF, type Outlines } from "../outlines.ts";
 import type { Ward } from "../ward.ts";
-import type { Bounds, WardIndex } from "../wards.ts";
+import type { WardShapes } from "../ward-shapes.ts";
+import type { Bounds } from "../wards.ts";
 
 export type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 /** Which shared sprite shape draws it (`place-map/sprites.ts`): its level, the detail tier of the map and its code. */
@@ -95,7 +96,7 @@ const landAt = (outlines: Outlines | undefined, tier: number) => (outlines === u
 const tierOf = (level: "nation" | "region" | "authority" | "ward") => TIER_OF[level];
 
 /** Everything an alternative needs to draw the map of a place; `undefined` for a ward or postcode, which keep their own map. */
-export function altInputFor(geo: Geography, target: Place): AltInput | undefined {
+export function altInputFor(geo: ShapedGeography, target: Place): AltInput | undefined {
   const { wards, outlines } = geo;
   if (target.level !== "nation" && target.level !== "region" && target.level !== "authority") return undefined;
   if (outlines === undefined && target.level !== "authority") return undefined;
@@ -149,7 +150,7 @@ export function altInputFor(geo: Geography, target: Place): AltInput | undefined
 
 /** The map of a ward: the ward selected, the other wards of its authority as siblings, the authority as its parent, every other ward in view as the plain ground. All at the ward tier. */
 export function wardInputFor(
-  geo: Readonly<{ wards: WardIndex; outlines: Outlines | undefined }>,
+  geo: Readonly<{ wards: WardShapes; outlines: Outlines | undefined }>,
   ward: Ward,
   { title, context, vintage, attribution, marker }: Readonly<{ title: string; context: string; vintage: string; attribution: readonly string[]; marker?: AltInput["marker"] }>,
 ): AltInput {

@@ -1,8 +1,7 @@
 /** HTML pages: pure functions from structured query results to markup. No I/O. */
 import { EXAMPLES, jsonExample } from "./examples.ts";
 import { PALETTE } from "./theme.ts";
-import { MAP_RULES, mapVariables } from "./map-style.ts";
-import { SPRITE_RULES } from "./place-map/sprites.ts";
+import { MAP_RULES, SPRITE_RULES, mapVariables } from "./map-style.ts";
 import { LADDER_CSS } from "./ladder/l3-details.ts";
 import { html, raw, type Html } from "./html.ts";
 import type { NeighbourResult, PostcodeAnswer } from "./queries.ts";
@@ -129,9 +128,6 @@ export function figure(svg: string, name: string): Html {
   return raw(svg.replace("<svg ", () => html`<svg role="img" aria-label="${name}" `.text));
 }
 
-/** A map as an image of its own SVG file, which carries its light and dark rules. */
-export const mapImage = (src: string, name: string): Html => html`<img class="map" src="${src}" alt="${name}" width="800" height="800">`;
-
 export function landingPage(origin: string, provenance: Provenance): Html {
   const config = JSON.stringify({ mcpServers: { whereabouts: { url: `${origin}/mcp` } } }, null, 2);
   return layout(
@@ -170,14 +166,13 @@ export function postcodePage(answer: PostcodeAnswer, provenance: Provenance, nav
     `${postcode} · whereabouts`,
     ward ? `${postcode} is in ${ward.name} ward, ${ward.authority}.` : `Where ${postcode} is.`,
     html`<h1>${postcode}</h1>
-${answer.svg === undefined ? "" : figure(answer.svg, `Map of ${ward?.name ?? postcode} ward and its neighbouring wards, with ${postcode} marked`)}
 ${nav?.details}
 ${nav?.sections}`,
     provenance,
   );
 }
 
-/** `map` replaces the inline map (the pre-built site shows an `<img>` of the map's own SVG file). */
+/** `map` is the inline map, drawn at build time (`pipeline/site.ts`); pages the Worker builds have none. */
 export function wardPage(result: NeighbourResult, provenance: Provenance, nav?: Navigation, map?: Html): Html {
   const r = result.structured;
   if (r.status !== "found") throw new Error("wardPage needs a found ward");
@@ -186,7 +181,7 @@ export function wardPage(result: NeighbourResult, provenance: Provenance, nav?: 
     `${ward.name}, ${ward.authority} · whereabouts`,
     `${ward.name} ward in ${ward.authority} and its ${neighbours.length} neighbouring wards.`,
     html`<h1>${ward.name}</h1>
-${map ?? (result.svg === undefined ? "" : figure(result.svg, `Map of ${ward.name} ward and its ${neighbours.length} neighbouring wards`))}
+${map}
 ${nav?.details}
 ${nav?.sections}`,
     provenance,

@@ -67,6 +67,18 @@ export const MAP_RULES = [
   [".dot", "fill:var(--map-selected-line);stroke:var(--map-bg)"],
 ].map(([selector, rule]) => `${selector}{${rule}}`).join("");
 
+/** Stroke widths in px of the map (`w6` is 0.6): the page's `--u` is metres per px, so a line is the same on every map whatever its scale. */
+export const SPRITE_RULES = [
+  ["svg use", "stroke-linejoin:round;fill-rule:evenodd"],
+  [".w6", "stroke-width:calc(var(--u)*.6)"],
+  [".w10", "stroke-width:calc(var(--u)*1)"],
+  [".w20", "stroke-width:calc(var(--u)*2)"],
+  [".coast", "stroke-width:calc(var(--u)*1.2)"],
+  [".ch", "fill:#000;fill-opacity:0"],
+  [".par", "fill:none"],
+  ["a:hover use,a:focus-visible use", "stroke-width:calc(var(--u)*1.4)"],
+].map(([selector, rule]) => `${selector}{${rule}}`).join("");
+
 /** The `<style>` content of a map: its own definitions when standalone, only the rules when a page defines the variables. */
 export const mapStyle = (embedded: boolean, scheme: Scheme | "auto" = "auto"): string => `${embedded ? "" : mapVariables("svg", scheme)}${MAP_RULES}`;
 

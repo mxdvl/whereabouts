@@ -13,8 +13,9 @@ import { loadOutlines, loadPostal, loadWards, openPostcodes } from "../src/node.
 import { toString } from "../src/html.ts";
 import { details, indexPage, placePage, sections } from "../src/pages-places.ts";
 import { wardPage } from "../src/pages.ts";
-import { indexMapHtml, placeMap } from "../src/place-maps.ts";
-import { areas, nations, pathFor, placeAt, regions, authorities, type Geography, type Place } from "../src/places.ts";
+import { figure } from "../src/pages.ts";
+import { indexMapHtml, placeMap, wardMapFor } from "../src/place-maps.ts";
+import { areas, nations, pathFor, placeAt, regions, authorities, type Place, type ShapedGeography as Geography } from "../src/places.ts";
 import { neighbouringWards, postcodeProvenance } from "../src/queries.ts";
 import type { WardCode } from "../src/codes.ts";
 import type { Sprites } from "../src/place-map/sprites.ts";
@@ -47,18 +48,20 @@ export function renderPages(geo: Geography, sprites: Sprites, sink: Sink, { sect
   for (const { code } of geo.wards.wards) {
     const path = pathFor("ward", code);
     if (!wanted(path)) continue;
-    const result = neighbouringWards(geo.wards, code as WardCode, undefined, { svg: true, embedded: true, outlines: geo.outlines, sprites });
+    const result = neighbouringWards(geo.wards, code as WardCode);
     const here = placeAt(geo, "ward", code)!;
-    put(path, "ward", toString(wardPage({ structured: result.structured, ...(result.svg === undefined ? {} : { svg: result.svg }) }, provenance, { details: details(geo, here, {}), sections: sections(geo, here) })));
+    const map = wardMapFor(geo, code as WardCode, { sprites });
+    put(path, "ward", toString(wardPage(result, provenance, { details: details(geo, here, {}), sections: sections(geo, here) }, map === undefined ? undefined : figure(map.svg, map.name))));
   }
 }
 
 /** The sprites, then the pages. */
 export function renderSite(geo: Geography, sink: Sink, options: SiteOptions = {}): void {
   const { files, sprites } = buildSprites(geo);
-  sink("_headers", HEADERS, "headers");
   for (const [name, text] of files) sink(name, text, "sprite");
   renderPages(geo, sprites, sink, options);
+  // Last: `mise run site` skips the build when this exists, so a build that stopped half way is run again.
+  sink("_headers", HEADERS, "headers");
 }
 
 if (import.meta.main) {

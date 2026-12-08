@@ -7,12 +7,13 @@
  */
 import { figure } from "./pages.ts";
 import { html, type Html } from "./html.ts";
-import type { Geography, Place } from "./places.ts";
+import type { Place, ShapedGeography as Geography } from "./places.ts";
 import type { Sprites } from "./place-map/sprites.ts";
 import { toBng } from "./bng.ts";
+import type { WardCode } from "./codes.ts";
 import { postalInputFor } from "./postal-map.ts";
-import { postcodeProvenance } from "./queries.ts";
-import { altInputFor, indexInputFor, renderPlaceMap, type AltInput } from "./place-map/index.ts";
+import { postcodeProvenance, toWardOut, wardProvenance } from "./queries.ts";
+import { altInputFor, indexInputFor, renderPlaceMap, wardInputFor, type AltInput } from "./place-map/index.ts";
 
 export type PlaceMap = Readonly<{
   svg: string;
@@ -61,4 +62,20 @@ export function indexMap(geo: Geography, kind: "nations" | "areas", { embedded =
 export function indexMapHtml(geo: Geography, kind: "nations" | "areas", sprites?: Sprites): Html | undefined {
   const map = indexMap(geo, kind, { embedded: true, ...(sprites === undefined ? {} : { sprites }) });
   return map === undefined ? undefined : figure(map.svg, map.name);
+}
+
+/** The map of a ward and its neighbours, for its page. `undefined` for a ward the data does not know. */
+export function wardMapFor(geo: Geography, code: WardCode, { embedded = true, sprites }: MapOptions = {}): PlaceMap | undefined {
+  const ward = geo.wards.get(code);
+  if (ward === undefined) return undefined;
+  const { vintage, attribution } = wardProvenance(geo.wards);
+  const focus = toWardOut(ward);
+  const count = ward.neighbours.length;
+  const input = wardInputFor({ wards: geo.wards, outlines: geo.outlines }, ward, {
+    title: `${focus.name}, ${focus.authority}`,
+    context: `${count} neighbouring ${count === 1 ? "ward" : "wards"}`,
+    vintage: `Boundaries ${vintage}`,
+    attribution,
+  });
+  return { svg: renderPlaceMap(input, { embedded, ...(sprites === undefined ? {} : { sprites }) }), name: `Map of ${ward.name} ward and its ${count} neighbouring wards` };
 }

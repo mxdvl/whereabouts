@@ -23,6 +23,8 @@ test("a page draws its map from shared sprites: a <use> per place, no path of it
   // A nation map does not fetch ward detail.
   const nation = files.get("administrative/E92000001/index.html") ?? files.get("/administrative/E92000001/index.html")!;
   ok(!nation.includes("/maps/wards-") && !nation.includes("/maps/authorities-"));
+  const headers = files.get("_headers")!;
+  ok(headers.startsWith("/*\n") && headers.includes("img-src 'self' data:") && headers.includes("frame-ancestors 'none'"), "the assets carry the page's security headers");
   const sprites = [...files.keys()].filter((f) => f.startsWith("maps/"));
   ok(sprites.length > 20 && sprites.length < 400, `${sprites.length} sprite files`);
   for (const f of sprites) ok(!/fill:|stroke:|style=/.test(files.get(f)!), `${f} carries no style of its own`);

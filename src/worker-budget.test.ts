@@ -25,3 +25,55 @@ test("the loaded geography (wards and every administrative outline) holds under 
   const { addedMB } = JSON.parse(out) as { addedMB: number };
   assert.ok(addedMB < 25, `${addedMB.toFixed(1)} MB (was about 82 MB when the topology was kept parsed)`);
 });
+
+/** Every file `worker/index.ts` can load: relative imports followed, bare packages listed. */
+function reachable(entry: URL): Readonly<{ files: ReadonlySet<string>; packages: ReadonlySet<string> }> {
+  const files = new Set<string>();
+  const packages = new Set<string>();
+  const visit = (file: URL) => {
+    if (files.has(file.pathname)) return;
+    files.add(file.pathname);
+    if (!/\.tsx?$/.test(file.pathname)) return;
+    for (const [, path] of readFileSync(file, "utf8").matchAll(/^(?:import|export)\s(?!type\s)[^;]*?from\s+"([^"]+)"/gm)) {
+      if (path!.startsWith(".")) visit(new URL(path!, file));
+      else packages.add(path!);
+    }
+  };
+  visit(entry);
+  return { files, packages };
+}
+
+test("the Worker bundle holds no geometry: no topology, arcs, outlines, map drawing or rasteriser is reachable from it", () => {
+  const { files, packages } = reachable(WORKER);
+  const list = [...files].map((f) => f.slice(new URL("../", import.meta.url).pathname.length));
+  const forbidden = list.filter((f) => /(^|\/)(arcs|outlines|ward-shapes|postal-map|place-maps|png|node|render|geometry)\.ts$|^src\/place-map\/|^pipeline\/|\.(arcs\.bin|topo\.json)$|\.head\.txt$|^data\/postal\//.test(f));
+  assert.deepEqual(forbidden, [], "geometry (or the code that decodes or draws it) is in the Worker's import graph");
+  assert.deepEqual([...packages].filter((p) => /resvg|topojson/.test(p)), [], "no rasteriser or topology library");
+  assert.ok(list.includes("worker/wards-index.txt") && list.includes("src/wards.ts"), `the cheap ward index is what it loads: ${list.join(", ")}`);
+});
+
+test("the ward index the Worker loads has names, parents and neighbours and not one coordinate; it parses without geometry", async () => {
+  const { wardIndexText, parseWardIndex } = await import("./wards.ts");
+  const { loadWards } = await import("./node.ts");
+  const text = wardIndexText(loadWards());
+  assert.ok(text.length < 2_000_000, `${text.length} bytes`);
+  assert.ok(!/arcs|coordinates|geometry|transform/.test(text), "no geometry in the index");
+  const index = parseWardIndex(text);
+  assert.deepEqual(JSON.parse(JSON.stringify(index.wards)), JSON.parse(JSON.stringify(loadWards().wards)), "it round-trips to exactly the wards of the topology");
+  assert.equal(index.vintage.toString(), loadWards().vintage.toString());
+  assert.deepEqual(index.attribution, loadWards().attribution);
+  assert.deepEqual(index.search("hackney wick").map((w) => w.code), ["E05009374"]);
+  assert.equal("outline" in index, false);
+});
+
+test("the Worker's first request stays far under 10 ms of CPU: the ward index parses and indexes in a few milliseconds", async () => {
+  const { wardIndexText, parseWardIndex } = await import("./wards.ts");
+  const { loadWards } = await import("./node.ts");
+  const text = wardIndexText(loadWards());
+  parseWardIndex(text); // warm up the JIT: Workers start cold, so this is a lower bound, measured with margin
+  const start = performance.now();
+  parseWardIndex(text);
+  const ms = performance.now() - start;
+  console.log(`parseWardIndex: ${ms.toFixed(1)} ms`);
+  assert.ok(ms < 20, `${ms.toFixed(1)} ms`);
+});

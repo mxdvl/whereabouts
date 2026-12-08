@@ -4,11 +4,12 @@ import { MAP_COLOURS, MAP_RULES, mapVariables, resolveVars } from "./map-style.t
 import { contrast } from "./place-map/kit.ts";
 import { PALETTE } from "./theme.ts";
 import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
-import { placeAt, type Geography } from "./places.ts";
+import { placeAt, type ShapedGeography } from "./places.ts";
 import { indexMap, placeMapFor } from "./place-maps.ts";
 import { altInputFor } from "./place-map/index.ts";
 import { extentOf, layoutOf, makeView } from "./place-map/kit.ts";
-import { neighbouringWards } from "./queries.ts";
+import { wardMapFor } from "./place-maps.ts";
+import type { WardCode } from "./codes.ts";
 
 const hex = (name: string, scheme: "light" | "dark") => MAP_COLOURS[name]![scheme].hex;
 
@@ -62,7 +63,7 @@ test("every var the rules use is defined, in a fixed scheme or in auto", () => {
   assert.match(mapVariables(":root"), /@media \(prefers-color-scheme: dark\)/);
 });
 
-const geo: Geography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
+const geo: ShapedGeography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
 const at = (level: Parameters<typeof placeAt>[1], code: string) => placeAt(geo, level, code)!;
 
 test("names are plain text in one of three colours, never stroked, in the rules and in every map", () => {
@@ -81,7 +82,7 @@ const maps = () => ({
   authority: placeMapFor(geo, at("authority", "E09000012"), { embedded: true })!.svg,
   region: placeMapFor(geo, at("region", "E12000007"), { embedded: true })!.svg,
   nation: placeMapFor(geo, at("nation", "E92000001"), { embedded: true })!.svg,
-  ward: neighbouringWards(geo.wards, "E05009374", undefined, { embedded: true, outlines: geo.outlines! }).svg!,
+  ward: wardMapFor(geo, "E05009374" as WardCode)!.svg,
 });
 
 test("every map kind has the same roles: selected, solid parent, children, siblings (skies), everything else plain", () => {

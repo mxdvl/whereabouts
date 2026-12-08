@@ -12,7 +12,7 @@
  *
  * Offline and deterministic: the same data gives the same bytes.
  */
-import type { Geography } from "../src/places.ts";
+import type { ShapedGeography as Geography } from "../src/places.ts";
 import type { ShapeId } from "../src/place-map/model.ts";
 import { spritePath, type Sprites } from "../src/place-map/sprites.ts";
 

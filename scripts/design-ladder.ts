@@ -9,11 +9,12 @@ import { LADDERS, ladderOf } from "../src/ladder/index.ts";
 import { loadOutlines, loadWards, openPostcodes } from "../src/node.ts";
 import { STYLE } from "../src/pages.ts";
 import { altInputFor, renderPlaceMapWithKey } from "../src/place-map/index.ts";
-import { neighbouringWards } from "../src/queries.ts";
-import { placeAt, type Geography, type Level } from "../src/places.ts";
+import { wardMapFor } from "../src/place-maps.ts";
+import type { WardCode } from "../src/codes.ts";
+import { placeAt, type ShapedGeography, type Level } from "../src/places.ts";
 import { PALETTE } from "../src/theme.ts";
 
-const geo: Geography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
+const geo: ShapedGeography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
 const OUT = "/tmp/whereabouts-design/ladder/index.html";
 
 const abbey = geo.wards.wards.find((w) => w.name === "Abbey" && w.ladName === "Buckinghamshire")!;
@@ -61,7 +62,7 @@ for (const [kind, level, code] of PAGES) {
     maps.push(option("P0", "Markers (today)", CAPTIONS.P0!, pair((s) => html`<div class="map">${raw(renderPlaceMapWithKey(input, { scheme: s, embedded: true }).svg)}</div>`)));
     maps.push(option("P1", "Plain codes", CAPTIONS.P1!, pair((s) => html`<div class="map">${raw(renderPlaceMapWithKey(input, { scheme: s, embedded: true, codes: "text" }).svg)}</div>`)));
   } else if (kind === "ward") {
-    const svg = neighbouringWards(geo.wards, abbey.code, undefined, { embedded: true }).svg;
+    const svg = wardMapFor(geo, abbey.code as WardCode)?.svg;
     if (svg !== undefined) maps.push(option("W", "Ward map", CAPTIONS.W!, html`<div class="map">${raw(svg)}</div>`));
   }
   sections.push(html`<section class="page" id="${kind}">${head}<h4 class="group">Ladder</h4>${ladders}<h4 class="group">Map</h4>${maps}</section>`);
