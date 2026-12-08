@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { MAP_COLOURS, MAP_RULES, mapVariables, resolveVars } from "./map-style.ts";
+import { MAP_COLOURS, MAP_RULES, mapVariables } from "./map-style.ts";
 import { contrast } from "./place-map/kit.ts";
 import { PALETTE } from "./theme.ts";
 import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
@@ -45,15 +45,6 @@ test("contrast: text, lines and boundaries are readable against what they sit on
     assert.ok(c("line", "bg") >= 3, `hairlines ${scheme}`);
   }
   assert.ok(contrast(hex("selected-line", "dark"), hex("bg", "dark")) >= 3);
-});
-
-test("resolveVars: every var() becomes the hex of the scheme, with or without a fallback; deterministic", () => {
-  const svg = '<path style="fill:var(--map-selected)" stroke="var(--map-sibling, red)"/><g fill="var(--map-sibling,#123456)"/>';
-  assert.equal(resolveVars(svg), '<path style="fill:#c9e9ef" stroke="#c9e9ef"/><g fill="#c9e9ef"/>');
-  assert.equal(resolveVars(svg, "dark"), '<path style="fill:#001f25" stroke="#001f25"/><g fill="#001f25"/>');
-  assert.equal(resolveVars(svg), resolveVars(svg));
-  assert.throws(() => resolveVars("var(--map-nope)"), /unknown map colour/);
-  assert.equal(resolveVars("var(--other)"), "var(--other)");
 });
 
 test("every var the rules use is defined, in a fixed scheme or in auto", () => {

@@ -47,7 +47,7 @@ function reachable(entry: URL): Readonly<{ files: ReadonlySet<string>; packages:
 test("the Worker bundle holds no geometry: no topology, arcs, outlines, map drawing or rasteriser is reachable from it", () => {
   const { files, packages } = reachable(WORKER);
   const list = [...files].map((f) => f.slice(new URL("../", import.meta.url).pathname.length));
-  const forbidden = list.filter((f) => /(^|\/)(arcs|outlines|ward-shapes|postal-map|place-maps|png|node|render|geometry)\.ts$|^src\/place-map\/|^pipeline\/|\.(arcs\.bin|topo\.json)$|\.head\.txt$|^data\/postal\//.test(f));
+  const forbidden = list.filter((f) => /(^|\/)(arcs|outlines|ward-shapes|postal-map|place-maps|node|render|geometry)\.ts$|^src\/place-map\/|^pipeline\/|\.(arcs\.bin|topo\.json)$|\.head\.txt$|^data\/postal\//.test(f));
   assert.deepEqual(forbidden, [], "geometry (or the code that decodes or draws it) is in the Worker's import graph");
   assert.deepEqual([...packages].filter((p) => /resvg|topojson/.test(p)), [], "no rasteriser or topology library");
   assert.ok(list.includes("worker/wards-index.txt") && list.includes("src/wards.ts"), `the cheap ward index is what it loads: ${list.join(", ")}`);

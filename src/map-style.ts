@@ -1,8 +1,8 @@
 /**
  * The one colour table of every map, from the palette, as CSS custom properties (`--map-*`).
  * The HTML pages define them once on `:root` (`pages.ts`); an inline SVG just uses them, so it follows the
- * page theme. A standalone SVG carries its own definition block. resvg cannot resolve `var()`, so the PNG
- * swaps each `var(--map-name)` (and any fallback) for the hex of the chosen scheme (`resolveVars`).
+ * page theme. A standalone SVG carries its own definition block. Each colour is written twice: as hex (a
+ * fallback for browsers without `oklch()`) and as `oklch()` under `@supports`.
  *
  * The roles, the same on every map kind: the selected place has the sibling fill and an accent outline; its
  * parent's boundary is a solid line in the text colour; the edges between its children are the background
@@ -81,12 +81,3 @@ export const SPRITE_RULES = [
 
 /** The `<style>` content of a map: its own definitions when standalone, only the rules when a page defines the variables. */
 export const mapStyle = (embedded: boolean, scheme: Scheme | "auto" = "auto"): string => `${embedded ? "" : mapVariables("svg", scheme)}${MAP_RULES}`;
-
-/** For resvg: each `var(--map-name)` or `var(--map-name, fallback)` becomes the hex of `scheme`. Unknown names are a bug. */
-export function resolveVars(svg: string, scheme: Scheme = "light"): string {
-  return svg.replace(/var\(--map-([a-z-]+)(?:\s*,[^)]*)?\)/g, (_, name: string) => {
-    const colour = MAP_COLOURS[name];
-    if (colour === undefined) throw new Error(`unknown map colour --map-${name}`);
-    return colour[scheme].hex;
-  });
-}

@@ -11,7 +11,7 @@ export const REPO = "https://github.com/mxdvl/whereabouts";
 
 export type Provenance = Readonly<{ vintage: Readonly<{ wards: string; postcodes: string }>; attribution: readonly string[] }>;
 
-// All colours and the font stack live here (palette from src/theme.ts, shared with the PNG maps).
+// All colours and the font stack live here (palette from src/theme.ts, shared with the maps).
 const STYLE = `
 @font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: local("IBM Plex Sans"), url("/fonts/IBMPlexSans-Regular.ttf") format("truetype"); }
 @font-face { font-family: "IBM Plex Sans"; font-weight: 700; font-display: swap; src: local("IBM Plex Sans Bold"), url("/fonts/IBMPlexSans-Bold.ttf") format("truetype"); }

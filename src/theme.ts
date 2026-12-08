@@ -1,10 +1,10 @@
 /**
- * The mxdvl.com palette, shared by the HTML pages (CSS `oklch()`) and the PNG maps.
+ * The mxdvl.com palette, shared by the HTML pages and the SVG maps (CSS `oklch()`, with a hex fallback).
  *
  * Source: the site's `lch()` colours in its Layout.svelte, converted to oklch and
  * rounded to 3 significant digits. Most of them are outside sRGB, so browsers map
- * them into the display's gamut. resvg has no `oklch()`, so `hex` holds each colour
- * gamut-mapped into sRGB (CSS Color 4 style, culori `toGamut`) for the PNGs.
+ * them into the display's gamut. `hex` holds each colour gamut-mapped into sRGB
+ * (CSS Color 4 style, culori `toGamut`): the fallback for browsers without `oklch()`.
  * To regenerate: convert the oklch values with culori and `toGamut("rgb", "oklch")`.
  */
 export const PALETTE = {

@@ -77,12 +77,10 @@ const input = (over: Partial<AltInput> = {}): AltInput => ({
   selected: { name: "Focus", outline: rect(0, 0, 1000, 1000) }, others: () => [], name: "Map", description: "A map", ...over,
 });
 
-test("places are links around their shape; the PNG still renders", async () => {
-  const { toPng } = await import("./png.ts");
+test("places are links around their shape", () => {
   const svg = renderPlaceMap(input({ siblings: [{ name: "A & B", href: "/administrative/E05000001", outline: rect(1000, 0, 2000, 1000) }] }));
   assert.match(svg, /<a id="p\d+" href="\/administrative\/E05000001" aria-label="A &amp; B"><path /);
   assert.equal(svg.match(/<a /g)?.length, 1);
-  assert.ok(toPng(svg).length > 1000);
 });
 
 test("other places in view are plain ground with the siblings' edge, links, and named where they fit", () => {
@@ -95,8 +93,7 @@ test("other places in view are plain ground with the siblings' edge, links, and 
   assert.match(svg, /class="t"[^>]*>(<tspan[^>]*>)?Near/);
 });
 
-test("the SVG uses the map variables, defines them once for both schemes, and the PNG resolves them to light hex", async () => {
-  const { toPng } = await import("./png.ts");
+test("the SVG uses the map variables and defines them once for both schemes", () => {
   const full = input({ siblings: [{ name: "A", href: "/a", outline: rect(1000, 0, 2000, 1000) }], marker: { label: "X", position: [500, 500] } });
   const svg = renderPlaceMap(full);
   assert.match(svg, /<style>svg\{--map-bg:#edfdff;/);
@@ -108,8 +105,6 @@ test("the SVG uses the map variables, defines them once for both schemes, and th
   assert.doesNotMatch(svg.split("</style>")[1]!, /(?:fill|stroke)="#(?!000")[0-9a-f]+"/);
   // A page defines the variables itself: the embedded map carries none.
   assert.doesNotMatch(renderPlaceMap(full, { embedded: true }), /--map-bg:/);
-  assert.ok(toPng(svg).length > 1000);
-  assert.ok(toPng(svg, 800, "dark").length > 1000);
 });
 
 test("embedded maps leave out the title, context and attribution, and use the room", () => {
