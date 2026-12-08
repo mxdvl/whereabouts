@@ -33,3 +33,33 @@ test("a postal topology decodes like topojson-client", () => {
     assert.deepEqual(decodeGeometry(packed, g), (feature(topology, g) as unknown as { geometry: unknown }).geometry);
   }
 });
+
+test("the packed arcs hold every point of every arc of the administrative topology, with its tier tag, exactly", () => {
+  const topology = read("england-wales");
+  const { arcs } = packedFromJson(topology);
+  assert.equal(arcs.count, topology.arcs.length);
+  const tiers = new Set<number | undefined>();
+  topology.arcs.forEach((arc, k) => {
+    let at = arcs.offsets[k]!;
+    const end = arcs.offsets[k + 1]!;
+    const read = (): number => {
+      let byte = arcs.data[at++]!;
+      let value = byte & 0x7f;
+      for (let factor = 128; byte >= 0x80; factor *= 128) {
+        byte = arcs.data[at++]!;
+        value += (byte & 0x7f) * factor;
+      }
+      return value;
+    };
+    const unzig = (n: number) => (n % 2 === 0 ? n / 2 : -(n + 1) / 2);
+    const back: number[][] = [];
+    while (at < end) {
+      const lead = read();
+      const tag = lead % 4;
+      back.push([unzig(Math.floor(lead / 4)), unzig(read()), ...(tag === 0 ? [] : [tag - 1])]);
+      tiers.add(tag === 0 ? undefined : tag - 1);
+    }
+    assert.deepEqual(back, arc.map((point) => [...point]), `arc ${k}`);
+  });
+  assert.deepEqual([...tiers].filter((t) => t !== undefined).toSorted(), [0, 1, 2], "every tier tag occurs: nation, region and authority detail; wards keep the rest");
+});

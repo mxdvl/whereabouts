@@ -41,7 +41,7 @@ run = "pnpm exec oxlint ."
 
 [tasks.test]
 description = "Offline tests (the network is blocked)"
-depends = ["install"]
+depends = ["worker:prepare"]
 run = "pnpm test"
 
 [tasks.check]

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
+import { LIMITS } from "./limits.ts";
 
 const WORKER = new URL("../worker/index.ts", import.meta.url);
 
@@ -56,7 +57,7 @@ test("the ward index the Worker loads has names, parents and neighbours and not 
   const { wardIndexText, parseWardIndex } = await import("./wards.ts");
   const { loadWards } = await import("./node.ts");
   const text = wardIndexText(loadWards());
-  assert.ok(text.length < 2_000_000, `${text.length} bytes`);
+  assert.ok(text.length < LIMITS.wardIndexBytes, `${text.length} bytes`);
   assert.ok(!/arcs|coordinates|geometry|transform/.test(text), "no geometry in the index");
   const index = parseWardIndex(text);
   assert.deepEqual(JSON.parse(JSON.stringify(index.wards)), JSON.parse(JSON.stringify(loadWards().wards)), "it round-trips to exactly the wards of the topology");
@@ -67,16 +68,10 @@ test("the ward index the Worker loads has names, parents and neighbours and not 
 });
 
 test("the Worker's ward index stays small: a cold isolate parses it on the first request (10 ms of CPU on the free plan)", async () => {
-  const { wardIndexText, parseWardIndex } = await import("./wards.ts");
+  const { wardIndexText } = await import("./wards.ts");
   const { loadWards } = await import("./node.ts");
   const text = wardIndexText(loadWards());
   // The size is the deterministic budget (about 512 KB parses in 2 to 3 ms locally). Wall time on a shared CI runner is
-  // noise (39 ms seen), so it is only a ceiling for a catastrophic regression; the real check is `cpuTimeMs` in the Workers log.
-  assert.ok(text.length < 600_000, `the ward index is ${text.length} bytes`);
-  parseWardIndex(text);
-  const start = performance.now();
-  parseWardIndex(text);
-  const ms = performance.now() - start;
-  console.log(`parseWardIndex: ${ms.toFixed(1)} ms for ${text.length} bytes`);
-  assert.ok(ms < 250, `${ms.toFixed(1)} ms`);
+  // noise (39 ms seen), so it is not asserted; the real check is `cpuTimeMs` in the Workers log.
+  assert.ok(text.length < LIMITS.wardIndexBytes, `the ward index is ${text.length} bytes`);
 });

@@ -140,3 +140,15 @@ test("one resolution: the selected boundary is the outer edge of its children an
     for (const s of input.siblings ?? []) assert.ok(s.outline.coordinates.length > 0);
   }
 });
+
+test("no tooltip: a map has no <title> element (the accessible name is the link's aria-label), and the hover fill is opaque", () => {
+  for (const [name, svg] of Object.entries(maps())) {
+    assert.doesNotMatch(svg, /<title[ >]/, `${name}: a <title> shows a tooltip on hover`);
+    assert.match(svg, /<a [^>]*aria-label="[^"]+"/, `${name}: links are named by aria-label`);
+  }
+  // The hover rule names its fill and its opacity: a faint sibling or neighbour must not stay faint under the pointer.
+  const rule = [...MAP_RULES.matchAll(/(?:^|\})([^{}]*:hover[^{}]*)\{([^}]*)\}/g)].find((m) => /fill:var\(--map-hover\)/.test(m[2]!));
+  assert.ok(rule, "a hover rule sets the hover fill");
+  assert.match(rule[2]!, /fill-opacity:1(;|$)/, "the hover fill is opaque");
+  assert.doesNotMatch(MAP_RULES, /opacity:\s*0?\.\d/, "no rule makes a place translucent");
+});

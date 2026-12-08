@@ -56,3 +56,17 @@ test("no drawn segment is longer than the longest of the source shape: rings clo
     }
   }
 });
+
+test("South East England, by name: its ring closes and its drawn boundary has no diagonal across the map (the coast was once joined across the Thames estuary)", () => {
+  const southEast = geo.outlines!.all("region").find((r) => at("region", r.code).name === "South East");
+  assert.ok(southEast, "the region is found by its name");
+  const svg = placeMapFor(geo, at("region", southEast.code), {})!.svg;
+  const boundary = [...svg.matchAll(/<path d="([^"]+)" class="sl"/g)].map((m) => m[1]!).join("");
+  assert.notEqual(boundary, "");
+  const longestSource = Math.max(...(southEast.outline.type === "Polygon" ? [southEast.outline.coordinates] : southEast.outline.coordinates).flatMap((polygon) => polygon.flatMap((ring) => ring.slice(1).map((p, i) => Math.hypot(p[0]! - ring[i]![0]!, p[1]! - ring[i]![1]!)))));
+  for (const segments of drawnSegments(boundary)) {
+    // 800 px for a region about 250 km across: no drawn edge may be longer than the longest real one (in px) plus the thinning.
+    const longest = Math.max(...segments);
+    assert.ok(longest < (longestSource / 250_000) * 800 + 12, `a ${longest.toFixed(0)} px edge (the longest source edge is ${(longestSource / 1000).toFixed(1)} km)`);
+  }
+});
