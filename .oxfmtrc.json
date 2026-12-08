@@ -2,6 +2,8 @@
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   // The code is written dense: one line per idea, up to about 200 columns. Defaults otherwise (double quotes, semicolons).
   "printWidth": 200,
+  // The html`...` templates are markup whose whitespace is output: leave their contents alone.
+  "embeddedLanguageFormatting": "off",
   "ignorePatterns": [
     "dist/**",
     "data/**",
@@ -13,8 +15,19 @@
     // Code and config only: prose in Markdown is wrapped by hand.
     "**/*.md",
     "**/*.html",
-    // Remove these four lines once the postal topology (issue 55, branch feat/postal-topology) has merged: it rewrites them.
+    // Config and fixtures stay as written: JSON with comments and no trailing commas is what wrangler and tsc read.
+    "**/*.json",
+    "**/*.jsonc",
+    // Remove everything below once the postal topology (issue 55, branch feat/postal-topology) has merged: it rewrites
+    // these, and formatting them now would only make that branch conflict. Then run `mise run fmt` in one commit.
     "pipeline/postal.ts",
+    "pipeline/site.ts",
+    "pipeline/sprites.ts",
+    "pipeline/geometry.ts",
+    "pipeline/pack.ts",
+    "src/node.ts",
+    "src/place-map/index.ts",
+    "src/place-map/model.ts",
     "pipeline/postal.test.ts",
     "pipeline/tiered-topology.ts",
     "pipeline/tiered-topology.test.ts",
