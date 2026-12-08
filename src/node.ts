@@ -45,12 +45,11 @@ export function loadOutlines(): Outlines {
 
 let postal: PostalShapes | undefined;
 
-/** Load the postal shapes (sectors, districts, areas) once; `undefined` if `data/postal/` was not built. */
+/** Load the postal shapes (sectors, districts, areas and the land, one topology) once; `undefined` if `data/postal.*` was not built. */
 export function loadPostal(): PostalShapes | undefined {
   if (postal !== undefined) return postal;
   try {
-    const read = (name: string): Packed => readPacked(`../data/postal/${name}`);
-    return (postal = decodePostal({ sectors: read("sectors"), districts: read("districts"), areas: read("areas") }));
+    return (postal = decodePostal(readPacked("../data/postal")));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;

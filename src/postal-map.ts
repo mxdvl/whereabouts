@@ -5,8 +5,8 @@
  * handling, every area a link), except that the sector view may add tiny unlabelled postcode dots.
  * No identity markers or pills. Pure: no I/O, so it runs on Workers.
  *
- * Not yet wired into the pages: the outlines are built from Output Areas that are fetched with the
- * explicit `oa` pipeline step. Until `data/postal/` exists, `place-maps.ts` draws no postal map.
+ * The outlines are built from Output Areas that are fetched with the explicit `oa` pipeline step. Until
+ * `data/postal.*` exists, `place-maps.ts` draws no postal map.
  */
 import { decodeGeometry, slim, type Packed } from "./arcs.ts";
 import { pathFor, type Place } from "./places.ts";
@@ -16,27 +16,49 @@ import type { Area, Ground, Item, Outline } from "./place-map/model.ts";
 export type PostalLevelName = "sectors" | "districts" | "areas";
 /** One decoded outline: `parent` is a sector's district or a district's area. */
 export type PostalShape = Readonly<{ code: string; parent?: string; outline: Outline }>;
-export type PostalShapes = Readonly<Record<PostalLevelName, readonly PostalShape[]>>;
+/** The detail tier of the map of a place of each level (see `params.tiers` in pipeline/postal.ts): everything on a map is drawn at it. */
+export const POSTAL_TIER_OF = { area: 0, district: 1, sector: 2 } as const;
+
+/** The shapes of the one postal topology at a tier; an outline is decoded each time it is read. */
+export type PostalShapes = Readonly<{
+  /** Every shape of a level, in file order. */
+  all: (level: PostalLevelName, tier: number) => readonly PostalShape[];
+  get: (level: PostalLevelName, code: string, tier: number) => PostalShape | undefined;
+  /** The shapes of a level whose parent is `parent` (a district's sectors, an area's districts). */
+  within: (level: PostalLevelName, parent: string, tier: number) => readonly PostalShape[];
+  /** England and Wales as the Output Areas see it: the union of every area. */
+  land: (tier: number) => Outline;
+}>;
+
+const OBJECTS = ["sectors", "districts", "areas", "land"] as const;
 
 /**
- * The three `data/postal/` topologies (packed, `src/arcs.ts`; or functions that open them on demand). A shape's `outline` is decoded each time it is
+ * The packed `data/postal` topology (`src/arcs.ts`; or a function that opens it on demand). A shape's `outline` is decoded each time it is
  * read, from the packed arcs, so nothing but the codes is held: a map reads a few dozen outlines of ~34,000.
  */
-export function decodePostal(files: Readonly<Record<PostalLevelName, Packed | (() => Packed)>>): PostalShapes {
-  const decode = (level: PostalLevelName): readonly PostalShape[] => {
-    const file = files[level];
-    const source = typeof file === "function" ? file() : file;
-    const props = source.head.objects[level]!.geometries.map((g) => g.properties as { code: string; parent?: string });
-    const packed = slim(source, [level]); // the rest of the head can go: it is held by no one
-    return packed.head.objects[level]!.geometries.map((g, i) => {
-      const { code, parent } = props[i]!;
-      return { code, ...(parent === undefined ? {} : { parent }), get outline() { return decodeGeometry(packed, g); } };
+export function decodePostal(file: Packed | (() => Packed)): PostalShapes {
+  const source = typeof file === "function" ? file() : file;
+  const properties = Object.fromEntries(OBJECTS.map((name) => [name, source.head.objects[name]!.geometries.map((g) => g.properties as { code: string; parent?: string })]));
+  const packed = slim(source, OBJECTS); // the rest of the head can go: it is held by no one
+  const decoded = new Map<string, Readonly<{ shapes: readonly PostalShape[]; byCode: ReadonlyMap<string, PostalShape>; byParent: ReadonlyMap<string, readonly PostalShape[]> }>>();
+  const level = (name: PostalLevelName, tier: number) => {
+    const key = `${name}:${tier}`;
+    const known = decoded.get(key);
+    if (known !== undefined) return known;
+    const shapes = packed.head.objects[name]!.geometries.map((g, i): PostalShape => {
+      const { code, parent } = properties[name]![i]!;
+      return { code, ...(parent === undefined ? {} : { parent }), get outline() { return decodeGeometry(packed, g, tier); } };
     });
+    const made = { shapes, byCode: new Map(shapes.map((s) => [s.code, s])), byParent: Map.groupBy(shapes.filter((s) => s.parent !== undefined), (s) => s.parent!) };
+    decoded.set(key, made);
+    return made;
   };
-  // Each level is indexed on first read: a sector map never touches the files of the others' arcs, and a ward page none.
-  const levels = new Map<PostalLevelName, readonly PostalShape[]>();
-  const level = (name: PostalLevelName) => levels.get(name) ?? levels.set(name, decode(name)).get(name)!;
-  return { get sectors() { return level("sectors"); }, get districts() { return level("districts"); }, get areas() { return level("areas"); } };
+  return {
+    all: (name, tier) => level(name, tier).shapes,
+    get: (name, code, tier) => level(name, tier).byCode.get(code),
+    within: (name, parent, tier) => level(name, tier).byParent.get(parent) ?? [],
+    land: (tier) => decodeGeometry(packed, packed.head.objects["land"]!.geometries[0]!, tier),
+  };
 }
 
 export type PostalMapOptions = Readonly<{
@@ -47,31 +69,35 @@ export type PostalMapOptions = Readonly<{
   vintage: string;
 }>;
 
+const OBJECT_OF = { area: "areas", district: "districts", sector: "sectors" } as const;
 const LEVEL_NAME = { area: "Postcode area", district: "Postcode district", sector: "Postcode sector" } as const;
 /** A sector is named by its prefix and two dots standing for the unit; the full code is its link's name. */
 const nameOf = (level: "sector" | "district" | "area", code: string): string => (level === "sector" ? `${code}··` : code);
 
-/** The input of the map of a postal place, or `undefined` when its outline is unknown. */
+/** The input of the map of a postal place, or `undefined` when its outline is unknown. Every level and the land are drawn at the one tier of the map. */
 export function postalInputFor(shapes: PostalShapes, target: Place, { postcodes = [], attribution, vintage }: PostalMapOptions): AltInput | undefined {
   if (target.level !== "area" && target.level !== "district" && target.level !== "sector") return undefined;
   const level = target.level;
-  const own = (level === "sector" ? shapes.sectors : level === "district" ? shapes.districts : shapes.areas).find((s) => s.code === target.code);
+  const tier = POSTAL_TIER_OF[level];
+  const own = shapes.get(OBJECT_OF[level], target.code, tier);
   if (own === undefined) return undefined;
   // The subject's children are the areas drawn; a sector, with none, is drawn itself.
-  const childShapes = level === "area" ? shapes.districts.filter((s) => s.parent === target.code) : level === "district" ? shapes.sectors.filter((s) => s.parent === target.code) : [];
   const childLevel = level === "area" ? "district" : "sector";
-  const ground: Ground[] = childShapes.map((s, item) => ({ name: nameOf(level === "sector" ? "sector" : childLevel, s.code), outline: s.outline, href: pathFor(childLevel, s.code), item, shape: { level: childLevel, tier: 0, code: s.code } }));
+  const childShapes = level === "sector" ? [] : shapes.within(OBJECT_OF[childLevel], target.code, tier);
+  const ground: Ground[] = childShapes.map((s, item) => ({ name: nameOf(childLevel, s.code), outline: s.outline, href: pathFor(childLevel, s.code), item, shape: { level: childLevel, tier, code: s.code } }));
   const items: Item[] = ground.map((g) => ({ name: g.name, href: g.href }));
   // Faint neighbours: the subject's siblings (a sector's district-mates, a district's area-mates).
-  const siblings: readonly (Area & Readonly<{ href: string }>)[] = (level === "sector" ? shapes.sectors.filter((s) => s.parent === own.parent && s.code !== own.code) : level === "district" ? shapes.districts.filter((s) => s.parent === own.parent && s.code !== own.code) : shapes.areas.filter((s) => s.code !== own.code)).map((s) => ({ name: level === "sector" ? nameOf("sector", s.code) : s.code, outline: s.outline, href: pathFor(level, s.code), shape: { level, tier: 0, code: s.code } }));
-  const parentShape = level === "sector" ? shapes.districts.find((s) => s.code === own.parent) : level === "district" ? shapes.areas.find((s) => s.code === own.parent) : undefined;
+  const siblings: readonly (Area & Readonly<{ href: string }>)[] = (own.parent === undefined ? shapes.all(OBJECT_OF[level], tier) : shapes.within(OBJECT_OF[level], own.parent, tier)).filter((s) => s.code !== own.code).map((s) => ({ name: nameOf(level, s.code), outline: s.outline, href: pathFor(level, s.code), shape: { level, tier, code: s.code } }));
+  const parentLevel = level === "sector" ? "district" : level === "district" ? "area" : undefined;
+  const parentShape = own.parent === undefined || parentLevel === undefined ? undefined : shapes.get(OBJECT_OF[parentLevel], own.parent, tier);
   const unit = level === "area" ? "postcode districts" : "postcode sectors";
   return {
     level, attribution, place: target, title: `${LEVEL_NAME[level]} ${target.code}`, vintage: `Output Area boundaries ${vintage}`,
     context: level === "sector" ? "Approximate shape, built from Output Areas" : `${childShapes.length.toLocaleString("en-GB")} ${unit}, approximate shapes built from Output Areas`,
     itemUnit: unit, items, ground, unit: undefined, others: () => [], siblings,
-    selected: { name: level === "sector" ? nameOf("sector", own.code) : own.code, outline: own.outline, shape: { level, tier: 0, code: own.code } },
-    ...(parentShape === undefined ? {} : { parent: { name: parentShape.code, outline: parentShape.outline, shape: { level: level === "sector" ? "district" : "area", tier: 0, code: parentShape.code } } }),
+    land: [shapes.land(tier)], landTier: tier, landCode: "postal",
+    selected: { name: nameOf(level, own.code), outline: own.outline, shape: { level, tier, code: own.code } },
+    ...(parentShape === undefined || parentLevel === undefined ? {} : { parent: { name: parentShape.code, outline: parentShape.outline, shape: { level: parentLevel, tier, code: parentShape.code } } }),
     ...(level === "sector" && postcodes.length > 0 ? { dots: postcodes } : {}),
     name: `Map of ${LEVEL_NAME[level].toLowerCase()} ${target.code}${level === "sector" ? "" : ` and its ${unit}, each a link to its page`}`,
     description: `An approximate shape of ${LEVEL_NAME[level].toLowerCase()} ${target.code}: Royal Mail publishes no boundary, so it is built from Output Areas.${level === "sector" && postcodes.length > 0 ? " Tiny dots show where its postcodes are." : ""}`,

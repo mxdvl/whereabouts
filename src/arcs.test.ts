@@ -26,10 +26,17 @@ test("the ward topology decodes like topojson-client, at every tier", () => {
   }
 });
 
-test("a postal topology decodes like topojson-client", () => {
-  const topology = read("postal/areas");
+test("the postal topology decodes like topojson-client, at every tier, level by level", () => {
+  const topology = read("postal");
   const packed = packedFromJson(topology);
-  for (const g of (topology.objects["areas"] as unknown as { geometries: never[] }).geometries) {
-    assert.deepEqual(decodeGeometry(packed, g), (feature(topology, g) as unknown as { geometry: unknown }).geometry);
+  for (const tier of [0, 1, 2]) {
+    const at = atTier(topology, tier, 2);
+    for (const [name, step] of [["sectors", 37], ["districts", 5], ["areas", 1], ["land", 1]] as const) {
+      const geometries = (topology.objects[name] as unknown as { geometries: { type: string }[] }).geometries;
+      const decoded = (at.objects[name] as unknown as { geometries: unknown[] }).geometries;
+      for (let i = 0; i < geometries.length; i += step) {
+        assert.deepEqual(decodeGeometry(packed, geometries[i]!, tier), flat((feature(at, decoded[i] as never) as unknown as { geometry: unknown }).geometry), `${name} ${i} at tier ${tier}`);
+      }
+    }
   }
 });

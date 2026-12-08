@@ -88,7 +88,7 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
 
   const legend = input.items.length === 0 ? undefined : textAt("k", frame.left, layout.legendY + 10, 11, `Names are in the list of ${input.itemUnit}, every area is a link`);
   // Back to front: the other places in view (plain ground), siblings (skies), the selected fill, its children (their edges are the ground colour), the parent's boundary, the selected boundary.
-  const landIn = sprites !== undefined && input.landTier !== undefined && (input.land?.length ?? 0) > 0 ? { level: "land", tier: input.landTier, code: "land" } as const : undefined;
+  const landIn = sprites !== undefined && input.landTier !== undefined && (input.land?.length ?? 0) > 0 ? { level: "land", tier: input.landTier, code: input.landCode ?? "land" } as const : undefined;
   const landShapes = (cls: string, width: number | undefined) =>
     sprites !== undefined ? (landIn === undefined ? [] : [shapeOf(landIn, [], cls, width, ' pointer-events="none"')]) : land.flatMap((polys) => (d(polys) === "" ? [] : [shapeOf(undefined, polys, cls, undefined, ' pointer-events="none"')]));
   const shapes = [

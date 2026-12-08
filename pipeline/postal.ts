@@ -5,8 +5,12 @@
  * 1. Every live postcode sits in exactly one Output Area (NSPL says which), so each OA is given to the
  *    sector holding the most of its postcodes (its majority sector; ties go to the alphabetically first).
  * 2. The OAs of a sector are dissolved into its shape, those of a district's sectors into the district,
- *    those of an area's districts into the area. `dissolve` (shared with the tiered topology) joins them along shared arcs and classifies the rings, so no slivers.
- * 3. Each level is simplified and quantised into a topology of its own.
+ *    those of an area's districts into the area, and all of them into the land. `tieredTopology`
+ *    (shared with the administrative topology) joins them along shared arcs and classifies the rings, so
+ *    no slivers, and every level is made of the same arcs: a district's edge is literally the outer
+ *    edge of its sectors and the land edge is the union's.
+ * 3. The arcs are simplified and quantised once and every point tagged by map scale (tier): the area
+ *    map, the district map and the sector map each draw all their levels at one tier.
  *
  * The postal slice has its own topology: OAs and wards do not share arcs (GLOSSARY.md), so they cannot
  * be merged into the administrative one. Nothing here touches the network: the OA boundaries come from
@@ -17,30 +21,34 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Topology } from "topojson-specification";
 import { packFile } from "./pack.ts";
-import { feature, quantize } from "topojson-client";
 import { topology } from "topojson-server";
-import { planarTriangleArea, presimplify, simplify } from "topojson-simplify";
 import { z } from "zod";
 import { type Cached, OFFLINE } from "./cache.ts";
 import { count, query, sqlIdentifier, sqlString, withDuckDB } from "./duckdb.ts";
 import { OA_NDJSON, fetchOutputAreas } from "./oa.ts";
-import { area, outlineFile } from "./geometry.ts";
+import { area } from "./geometry.ts";
 import { DATA_DIR } from "./paths.ts";
 import { NSPL_CSV } from "./nspl.ts";
 import type { Feature } from "./geo.ts";
-import { dissolve, solid, type Stored } from "./tiered-topology.ts";
+import { type Level, type TierParams, tieredTopology } from "./tiered-topology.ts";
+import { topologyFile } from "./topology.ts";
+import { decodeGeometry, packedFromJson } from "../src/arcs.ts";
+import { POSTAL_TIER_OF } from "../src/postal-map.ts";
 
-export const POSTAL_DIR = join(DATA_DIR, "postal");
+export const POSTAL_FILE = join(DATA_DIR, "postal.topo.json");
 
 export type PostalLevel = "sectors" | "districts" | "areas";
 export const POSTAL_LEVELS = ["sectors", "districts", "areas"] as const satisfies readonly PostalLevel[];
 
-/** Per level, in BNG metres: arcs lose points whose triangle covers less than `minWeight` m². */
-export const POSTAL_PARAMS = {
-  sectors: { minWeight: 2_000, quantization: 1e5 },
-  districts: { minWeight: 20_000, quantization: 5e4 },
-  areas: { minWeight: 200_000, quantization: 2e4 },
-} as const satisfies Record<PostalLevel, Readonly<{ minWeight: number; quantization: number }>>;
+/**
+ * One simplification and quantisation for every level, in BNG metres.
+ * - `tiers`: triangle areas in m² for the area, district and sector maps. Arcs lose points whose
+ *   triangle covers less than the last (2,000 m² keeps the Output Area detail a sector needs);
+ *   coarser maps keep only the points tagged with their tier (src/tiers.ts).
+ * - `quantization`: coordinates are snapped to a grid of this many cells along the longer side
+ *   (about 7 m per cell), the same for every level.
+ */
+export const POSTAL_PARAMS = { tiers: [200_000, 20_000, 2_000], quantization: 1e5 } as const satisfies TierParams;
 
 /** A live postcode unit and the Output Area it falls in. */
 export type OaPostcode = Readonly<{ postcode: string; oa: string }>;
@@ -67,30 +75,26 @@ export function majoritySectors(rows: Iterable<OaPostcode>): ReadonlyMap<string,
   }));
 }
 
-type Shaped = { type: "Feature"; properties: { code: string; parent?: string }; geometry: GeoJSON.MultiPolygon | GeoJSON.Polygon };
-type OaGeometry = Stored & { properties: { code: string } };
+/** The levels dissolved from Output Areas: sectors, districts, areas and the land (one shape, `land`). */
+export function postalLevels(assignment: ReadonlyMap<string, string>): readonly Level[] {
+  const sector = (oa: Readonly<Record<string, unknown>>) => assignment.get(String(oa["code"]));
+  const through = (oa: Readonly<Record<string, unknown>>, to: (sector: string) => string) => {
+    const code = sector(oa);
+    return code === undefined ? undefined : to(code);
+  };
+  return [
+    { name: "sectors", groupOf: sector, parentOf: districtOf },
+    { name: "districts", groupOf: (oa) => through(oa, districtOf), parentOf: areaOf },
+    { name: "areas", groupOf: (oa) => through(oa, (s) => areaOf(districtOf(s))) },
+    { name: "land", groupOf: (oa) => through(oa, () => "land") },
+  ];
+}
 
-/** The full-detail shapes of each level, each with its parent (a sector's district, a district's area). */
-export function dissolvePostal(oas: readonly Feature[], assignment: ReadonlyMap<string, string>): Readonly<Record<PostalLevel, readonly Shaped[]>> {
-  const built = topology({ oas: { type: "FeatureCollection", features: [...oas] } } as never);
-  const geometries = (built.objects["oas"] as unknown as { geometries: OaGeometry[] }).geometries.map((g) => solid(built as never, g) as OaGeometry);
-  const group = (key: (oa: string) => string | undefined): readonly [string, readonly OaGeometry[]][] => {
-    const groups = new Map<string, OaGeometry[]>();
-    for (const geometry of geometries) {
-      const code = key(geometry.properties.code);
-      if (code !== undefined) (groups.get(code) ?? groups.set(code, []).get(code)!).push(geometry);
-    }
-    return [...groups].toSorted(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
-  };
-  const sectorOfOa = (oa: string) => assignment.get(oa);
-  const shape = (code: string, members: readonly OaGeometry[], parent?: string): Shaped => ({
-    type: "Feature", properties: { code, ...(parent === undefined ? {} : { parent }) }, geometry: (feature(built as never, { ...dissolve(built as never, members), properties: {} } as never) as unknown as { geometry: Shaped["geometry"] }).geometry,
-  });
-  return {
-    sectors: group(sectorOfOa).map(([code, members]) => shape(code, members, districtOf(code))),
-    districts: group((oa) => { const s = sectorOfOa(oa); return s === undefined ? undefined : districtOf(s); }).map(([code, members]) => shape(code, members, areaOf(code))),
-    areas: group((oa) => { const s = sectorOfOa(oa); return s === undefined ? undefined : areaOf(districtOf(s)); }).map(([code, members]) => shape(code, members)),
-  };
+/** The one tiered topology of the postal slice: `sectors`, `districts`, `areas` and `land` over the same arcs. */
+export function buildPostalTopology(oas: readonly Feature[], assignment: ReadonlyMap<string, string>, params: TierParams = POSTAL_PARAMS): Topology {
+  const full = topology({ oas: { type: "FeatureCollection", features: [...oas] } } as never) as unknown as Topology;
+  // `params` travel with the topology (a foreign member, as in the file): the tiers are how the arcs are decoded.
+  return { ...tieredTopology(full, "oas", postalLevels(assignment), params, { keepFinest: false, keepBends: true }), params } as unknown as Topology;
 }
 
 /**
@@ -103,31 +107,87 @@ export function groundArea(geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon): nu
   return polygons.flat().reduce((total, ring) => total - ring.slice(1).reduce((s, [x1, y1], i) => s + (ring[i]![0]! * y1! - x1! * ring[i]![1]!), 0) / 2, 0);
 }
 
+type Shaped = Readonly<{ type: string; arcs?: unknown; properties?: unknown }>;
+const shapesOf = (built: Topology, name: string): readonly Shaped[] => (built.objects[name] as unknown as { geometries: Shaped[] }).geometries;
+const codeOf = (shape: Shaped): string => (shape.properties as { code: string }).code;
+
+/** Which levels a map at each tier draws (src/postal-map.ts): its subject's level and its children, parent, siblings and the land. */
+export const DRAWN_AT: Readonly<Record<number, readonly PostalLevel[]>> = {
+  [POSTAL_TIER_OF.area]: ["areas", "districts"],
+  [POSTAL_TIER_OF.district]: ["areas", "districts", "sectors"],
+  [POSTAL_TIER_OF.sector]: ["districts", "sectors"],
+};
+
+/** Per tier, how far the land may be from the ground the Output Areas cover, as a fraction (the coast loses its small wiggles). */
+export const COVER_TOLERANCE: readonly number[] = [0.01, 0.003, 0.001];
+
 /**
- * What must hold: every assigned OA has a boundary and the other way round, no level has an empty
- * shape, and each level covers exactly the ground of the OAs it was made from (by area).
+ * What must hold at every tier of the built topology, decoded as the runtime does: every assigned OA has a
+ * boundary and the other way round; no shape drawn at a tier is empty; each level covers exactly the
+ * land (they share its arcs); and the land covers the ground of the OAs, within a tolerance that
+ * grows with the map scale.
  */
-export function checkPostal(oas: readonly Feature[], assignment: ReadonlyMap<string, string>, shapes: Readonly<Record<PostalLevel, readonly Shaped[]>>): void {
+export function checkPostal(oas: readonly Feature[], assignment: ReadonlyMap<string, string>, built: Topology): void {
   const problems: string[] = [];
   const codes = new Set(oas.map((oa) => String(oa.properties["code"])));
   for (const oa of assignment.keys()) if (!codes.has(oa)) problems.push(`Output Area ${oa} has postcodes but no boundary`);
   const unassigned = [...codes].filter((oa) => !assignment.has(oa));
-  const covered = oas.filter((oa) => assignment.has(String(oa.properties["code"]))).reduce((sum, oa) => sum + groundArea(oa.geometry as unknown as GeoJSON.Polygon | GeoJSON.MultiPolygon), 0);
-  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(a, b);
-  for (const level of POSTAL_LEVELS) {
-    for (const { properties, geometry } of shapes[level]) if (geometry.coordinates.length === 0 || area(geometry) <= 0) problems.push(`${level} ${properties.code} has no geometry`);
-    const total = shapes[level].reduce((sum, s) => sum + area(s.geometry), 0);
-    if (!near(total, covered)) problems.push(`${level} cover ${total.toFixed(0)} m² but their Output Areas cover ${covered.toFixed(0)} m²`);
-  }
   if (unassigned.length > 0 && unassigned.length / codes.size > 0.001) problems.push(`${unassigned.length} Output Areas have no postcodes`);
+  const covered = oas.filter((oa) => assignment.has(String(oa.properties["code"]))).reduce((sum, oa) => sum + groundArea(oa.geometry as unknown as GeoJSON.Polygon | GeoJSON.MultiPolygon), 0);
+  const packed = packedFromJson(built);
+  const near = (a: number, b: number, by: number) => Math.abs(a - b) <= by * Math.max(a, b);
+  const decoded = (name: string, tier: number) => shapesOf(built, name).map((shape) => ({ code: codeOf(shape), area: area(decodeGeometry(packed, shape as never, tier)) }));
+  POSTAL_PARAMS.tiers.forEach((_, tier) => {
+    const [land] = decoded("land", tier);
+    if (land === undefined || land.area <= 0) return void problems.push(`tier ${tier}: no land`);
+    if (!near(land.area, covered, COVER_TOLERANCE[tier]!)) problems.push(`tier ${tier}: the land covers ${land.area.toFixed(0)} m² but the Output Areas cover ${covered.toFixed(0)} m²`);
+    for (const level of POSTAL_LEVELS) {
+      const shapes = decoded(level, tier);
+      const total = shapes.reduce((sum, s) => sum + s.area, 0);
+      if (!near(total, land.area, 1e-6)) problems.push(`tier ${tier}: ${level} cover ${total.toFixed(0)} m² but the land covers ${land.area.toFixed(0)} m²`);
+      if (DRAWN_AT[tier]!.includes(level)) for (const s of shapes) if (s.area <= 0) problems.push(`tier ${tier}: ${level} ${s.code} has no area`);
+    }
+  });
   if (problems.length > 0) throw new Error(`Postal outlines failed checks:\n- ${problems.slice(0, 20).join("\n- ")}`);
 }
 
-/** One level, simplified and quantised into a topology of its own. */
-export function simplifiedPostal(level: PostalLevel, shapes: readonly Shaped[]): Topology {
-  const { minWeight, quantization } = POSTAL_PARAMS[level];
-  const built = topology({ [level]: { type: "FeatureCollection", features: [...shapes] } } as never);
-  return quantize(simplify(presimplify(built as never, planarTriangleArea), minWeight) as never, quantization) as unknown as Topology;
+/**
+ * Edges are shared, not merely close: each district's arcs are exactly the arcs of its sectors that
+ * no other arc of the sectors uses, whichever way round (the same, for areas from districts, and the land from the areas).
+ * Returns what is wrong, empty when the topology holds.
+ */
+export function sharedEdgeProblems(built: Topology): readonly string[] {
+  const problems: string[] = [];
+  /** An arc that quantising shrank to a point draws nothing, and which of two shapes keeps it is of no consequence. */
+  const points = new Set((built.arcs as unknown as number[][][]).flatMap((arc, k) => (arc.slice(1).every(([dx, dy]) => dx === 0 && dy === 0) ? [k] : [])));
+  const arcsOf = (shape: Shaped): number[] => (shape.arcs as number[][][]).flat(2).filter((arc) => !points.has(arc < 0 ? ~arc : arc));
+  /**
+   * The arcs the children use once, whichever way round: the parent's edge. As `mergeArcs` decides it, by how often an arc
+   * is used and not by direction: where two Output Areas overlap they run an arc the same way, and an area with a needle in
+   * it runs one both ways itself; either way the edge is inside whatever holds it.
+   */
+  const outer = (children: readonly Shaped[]): number[] => {
+    const uses = new Map<number, number>();
+    const all = children.flatMap(arcsOf);
+    for (const arc of all) uses.set(arc < 0 ? ~arc : arc, (uses.get(arc < 0 ? ~arc : arc) ?? 0) + 1);
+    return all.filter((arc) => uses.get(arc < 0 ? ~arc : arc) === 1).toSorted((a, b) => a - b);
+  };
+  const parents: readonly (readonly [parent: string, child: string, parentOf: (child: Shaped) => string])[] = [
+    ["districts", "sectors", (s) => (s.properties as { parent: string }).parent],
+    ["areas", "districts", (s) => (s.properties as { parent: string }).parent],
+    ["land", "areas", () => "land"],
+  ];
+  for (const [parent, child, parentOf] of parents) {
+    const children = Map.groupBy(shapesOf(built, child), parentOf);
+    const shapes = shapesOf(built, parent);
+    for (const shape of shapes) {
+      const own = arcsOf(shape).toSorted((a, b) => a - b);
+      const expected = outer(children.get(codeOf(shape)) ?? []);
+      if (own.length !== expected.length || own.some((arc, i) => arc !== expected[i])) problems.push(`${parent} ${codeOf(shape)} is not made of the outer arcs of its ${child}`);
+    }
+    if (children.size !== shapes.length) problems.push(`${child} belong to ${children.size} ${parent}, there are ${shapes.length}`);
+  }
+  return problems;
 }
 
 /** Live postcodes with their OA from the cached NSPL (England and Wales only). */
@@ -148,21 +208,20 @@ export async function readOaPostcodes(csv: string): Promise<readonly OaPostcode[
   });
 }
 
-/** Read the cached OA boundaries and NSPL, check, and write `data/postal/`. Offline: a missing input is an error naming the step to run. */
+/** Read the cached OA boundaries and NSPL, check, and write `data/postal.topo.json` and its packed files. Offline: a missing input is an error naming the step to run. */
 export async function buildPostal(): Promise<Cached> {
   const boundaries = await fetchOutputAreas(OFFLINE);
   const oas = readFileSync(OA_NDJSON, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Feature);
   const assignment = majoritySectors(await readOaPostcodes(NSPL_CSV));
-  const shapes = dissolvePostal(oas, assignment);
-  checkPostal(oas, assignment, shapes);
-  await mkdir(POSTAL_DIR, { recursive: true });
-  let bytes = 0;
-  for (const level of POSTAL_LEVELS) {
-    const text = outlineFile(simplifiedPostal(level, shapes[level]), { vintage: "2021", source: `${boundaries.meta.service}, assigned by majority postcode sector and dissolved`, params: POSTAL_PARAMS[level] }, level);
-    await writeFile(join(POSTAL_DIR, `${level}.topo.json`), text);
-    await packFile(join(POSTAL_DIR, `${level}.topo.json`));
-    bytes += Buffer.byteLength(text);
-    console.log(`postal: ${level} ${shapes[level].length} shapes, ${(Buffer.byteLength(text) / 1e3).toFixed(0)} KB`);
-  }
-  return { path: POSTAL_DIR, meta: { ...boundaries.meta, bytes, service: "dissolved from Output Areas by majority sector" }, fetched: true };
+  const built = buildPostalTopology(oas, assignment);
+  checkPostal(oas, assignment, built);
+  const edges = sharedEdgeProblems(built);
+  if (edges.length > 0) throw new Error(`Postal edges are not shared:\n- ${edges.slice(0, 20).join("\n- ")}`);
+  await mkdir(DATA_DIR, { recursive: true });
+  const text = topologyFile(built, { vintage: "2021", source: `${boundaries.meta.service}, assigned by majority postcode sector and dissolved`, params: (built as unknown as { params: TierParams }).params });
+  await writeFile(POSTAL_FILE, text);
+  await packFile(POSTAL_FILE);
+  for (const name of [...POSTAL_LEVELS, "land"]) console.log(`postal: ${shapesOf(built, name).length} ${name}`);
+  console.log(`postal: ${built.arcs.length} arcs, ${(Buffer.byteLength(text) / 1e6).toFixed(1)} MB`);
+  return { path: POSTAL_FILE, meta: { ...boundaries.meta, bytes: Buffer.byteLength(text), service: "dissolved from Output Areas by majority sector" }, fetched: true };
 }

@@ -22,7 +22,7 @@ Steps:
              data/geography/ward-history.json: which ward codes exist in which vintage
   pack       write the packed runtime files (.head.json, .arcs.bin) next to each built .topo.json (offline; topology and postal do it too)
   oa         fetch the Output Area boundaries (OA21, generalised; about 55 to 85 MB). Needs --fetch, once
-  postal     assign each Output Area to its majority sector and dissolve data/postal/ sectors, districts, areas (offline, needs the cached NSPL and oa)
+  postal     assign each Output Area to its majority sector and dissolve data/postal.topo.json: one tiered topology of sectors, districts, areas and land (offline, needs the cached NSPL and oa)
 
 Offline by default. A step whose input is not cached fails and says so.
   --fetch     download what is missing (never touches existing files)

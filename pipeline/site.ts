@@ -36,8 +36,8 @@ export function renderPages(geo: Geography, sprites: Sprites, sink: Sink, { sect
 
   const place = (target: Place) => wanted(target.path) && put(target.path, target.level, toString(placePage(geo, target, provenance, placeMap(geo, target, sprites))));
   for (const list of [nations(geo), regions(geo), authorities(geo), areas(geo)]) list.forEach(place);
-  for (const shape of geo.postal?.districts ?? []) place(placeAt(geo, "district", shape.code)!);
-  if (sectors) for (const shape of geo.postal?.sectors ?? []) place(placeAt(geo, "sector", shape.code)!);
+  for (const shape of geo.postal?.all("districts", 1) ?? []) place(placeAt(geo, "district", shape.code)!);
+  if (sectors) for (const shape of geo.postal?.all("sectors", 2) ?? []) place(placeAt(geo, "sector", shape.code)!);
 
   for (const { code } of geo.wards.wards) {
     const path = pathFor("ward", code);

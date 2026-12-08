@@ -7,7 +7,7 @@ import { splitTopology } from "../src/arcs.ts";
 import type { Cached } from "./cache.ts";
 import { DATA_DIR } from "./paths.ts";
 
-const NAMES = ["england-wales", "postal/sectors", "postal/districts", "postal/areas"] as const;
+const NAMES = ["england-wales", "postal"] as const;
 
 /** Pack one topology file (`path` ends in `.topo.json`). */
 export async function packFile(path: string): Promise<number> {

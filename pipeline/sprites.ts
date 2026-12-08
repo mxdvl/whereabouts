@@ -7,8 +7,9 @@
  *   land-3.svg                 the land at the ward tier
  *   authorities-<n>.svg        authorities at the ward tier, grouped by place (a Hilbert curve) into files of about SHARD bytes
  *   wards-<n>.svg              wards, the same way: a ward page reads its own file and its neighbours'
- *   postal/areas.svg           every postcode area
- *   postal/<area>.svg          the districts and sectors of one postcode area
+ *   postal/areas.svg           every postcode area, at the area map's tier
+ *   postal/<area>-<tier>.svg   the districts (and at the district map's tier the area and sectors; at the sector map's tier the sectors) of one postcode area
+ *   postal/land-<tier>.svg     the land the Output Areas cover, at each postal tier
  *
  * Offline and deterministic: the same data gives the same bytes.
  */
@@ -94,12 +95,18 @@ export function buildSprites(geo: Geography): SpriteSet {
     for (const { paths } of group.toSorted((a, b) => a.lad.localeCompare(b.lad))) for (const { code, d } of paths.toSorted((a, b) => a.code.localeCompare(b.code))) put(`wards-${n}`, code, `ward:3:${code}`, d, out);
   });
 
-  // Postal shapes: areas together, districts and sectors by area.
+  // Postal shapes, one tier per map (src/postal-map.ts): the area map's areas together and its districts by area; the
+  // district map's area, districts and sectors, and the sector map's districts and sectors, each by area; the land at each tier.
   if (postal !== undefined) {
     const idOf = (code: string) => code.replaceAll(" ", "-");
-    for (const s of postal.areas) put("postal/areas", idOf(s.code), `area:0:${s.code}`, spritePath(s.outline), out);
-    for (const s of postal.districts) put(`postal/${/^[A-Z]+/.exec(s.code)![0].toLowerCase()}`, idOf(s.code), `district:0:${s.code}`, spritePath(s.outline), out);
-    for (const s of postal.sectors) put(`postal/${/^[A-Z]+/.exec(s.code)![0].toLowerCase()}`, idOf(s.code), `sector:0:${s.code}`, spritePath(s.outline), out);
+    const areaOf = (code: string) => /^[A-Z]+/.exec(code)![0].toLowerCase();
+    const drawn = [[0, "districts"], [1, "areas"], [1, "districts"], [1, "sectors"], [2, "districts"], [2, "sectors"]] as const;
+    for (const [tier, plural] of drawn) {
+      const level = plural === "areas" ? "area" : plural === "districts" ? "district" : "sector";
+      for (const s of postal.all(plural, tier)) put(`postal/${areaOf(s.code)}-${tier}`, idOf(s.code), `${level}:${tier}:${s.code}`, spritePath(s.outline), out);
+    }
+    for (const s of postal.all("areas", 0)) put("postal/areas", idOf(s.code), `area:0:${s.code}`, spritePath(s.outline), out);
+    for (let tier = 0; tier <= 2; tier++) put(`postal/land-${tier}`, "land", `land:${tier}:postal`, spritePath(postal.land(tier)), out);
   }
 
   for (const [name, paths] of out) files.set(`maps/${name}.svg`, file(paths));

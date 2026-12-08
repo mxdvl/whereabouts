@@ -18,7 +18,7 @@ test("postal maps need the built shapes; with them every level is drawn, dots on
   for (const [level, code] of [["area", "HP"], ["district", "HP10"], ["sector", "HP10 8"]] as const)
     assert.equal(placeMapFor(geo, at(level, code)), undefined, "no shapes loaded, no map");
   const postal = loadPostal();
-  if (postal === undefined) return; // data/postal/ is built by `mise run data -- postal`
+  if (postal === undefined) return; // data/postal.* is built by `mise run data -- postal`
   const withPostal = { ...geo, postal };
   const draw = (level: "area" | "district" | "sector", code: string) => placeMapFor(withPostal, at(level, code))!;
   const [area, district, sector] = [draw("area", "HP"), draw("district", "HP10"), draw("sector", "HP10 8")] as const;

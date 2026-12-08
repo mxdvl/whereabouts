@@ -59,6 +59,8 @@ export type AltInput = Readonly<{
   land?: readonly Outline[];
   /** The tier of `land`, to name its sprite. */
   landTier?: number;
+  /** The code of the land's sprite when it is not the administrative land: `postal`, the union of the Output Areas. */
+  landCode?: string;
   /** Places that decide how much the map shows besides the selected place and its children (a ward's neighbours). */
   near?: readonly Area[];
   /** A point to mark, such as a postcode, in BNG metres. */
