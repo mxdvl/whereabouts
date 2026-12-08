@@ -6,7 +6,7 @@
  * (no timestamps), touches nothing in `data/cache`. Each file is written as soon as it is rendered, so memory
  * holds the data and one page, never the site.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import "temporal-polyfill/global";
 import { loadOutlines, loadPostal, loadWards, openPostcodes } from "../src/node.ts";
@@ -65,7 +65,11 @@ export function renderSite(geo: Geography, sink: Sink, options: SiteOptions = {}
 }
 
 if (import.meta.main) {
-  const root = new URL("../dist/site/", import.meta.url).pathname;
+  /** `SITE_ONLY=/administrative/E05009374,/postal/e15` builds just those pages (and every sprite) into `dist/site-partial/`, to look at them. */
+  const only = process.env["SITE_ONLY"]?.split(",");
+  const final = new URL("../dist/site/", import.meta.url).pathname;
+  // Built beside the last site and swapped in at the end: a build that is stopped half way leaves the last one in place.
+  const root = new URL(only === undefined ? "../dist/site-building/" : "../dist/site-partial/", import.meta.url).pathname;
   rmSync(root, { recursive: true, force: true });
   const postal = loadPostal();
   const geo: Geography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines(), ...(postal === undefined ? {} : { postal }) };
@@ -73,16 +77,17 @@ if (import.meta.main) {
   const bytes = new Map<string, number>();
   const start = performance.now();
   const sectors = process.env["SITE_SECTORS"] !== "0";
-  /** `SITE_ONLY=/administrative/E05009374,/postal/e15` builds just those pages (and every sprite), to look at them. */
-  const only = process.env["SITE_ONLY"]?.split(",");
   const wanted = (path: string) => only === undefined || only.includes(path);
   renderSite(geo, (file, text, kind) => {
-    if (only !== undefined && file === "_headers") return; // a partial site must not look finished to `mise run site`
     const target = join(root, file);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, text);
     counts.set(kind, (counts.get(kind) ?? 0) + 1);
     bytes.set(kind, (bytes.get(kind) ?? 0) + Buffer.byteLength(text));
   }, { sectors, wanted });
+  if (only === undefined) {
+    rmSync(final, { recursive: true, force: true });
+    renameSync(root, final);
+  }
   console.log(`site: ${[...counts].map(([k, n]) => `${n} ${k}`).join(", ")} in ${((performance.now() - start) / 1000).toFixed(1)} s, peak ${(process.resourceUsage().maxRSS / 1024).toFixed(0)} MB`);
 }

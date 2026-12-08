@@ -63,8 +63,8 @@ depends = ["install"]
 run = "node src/index.ts"
 
 [tasks.dev]
-description = "Run the Worker and the pre-built site locally (http://127.0.0.1:${PORT:-8799}); builds dist/site/ first if its sources changed"
-depends = ["install", "site"]
+description = "Run the Worker and the pre-built site (dist/site, from `mise run site`) locally (http://127.0.0.1:${PORT:-8799})"
+depends = ["worker:prepare"]
 run = "pnpm exec wrangler dev --local --port ${PORT:-8799}"
 
 [tasks.data]
@@ -96,13 +96,11 @@ run = "node scripts/check-links.mjs"
 
 [tasks.deploy]
 description = "Deploy to production (whereabouts.mxdvl.com)"
-depends = ["check", "site"]
+depends = ["check"]
 confirm = "Deploy to PRODUCTION at whereabouts.mxdvl.com?"
 run = "pnpm exec wrangler deploy"
 
 [tasks.site]
-description = "Pre-build the sprites and every page except postcodes into dist/site/ (offline, no fetching, about 11 minutes; skipped when nothing it reads has changed). SITE_SECTORS=0 leaves sector pages out"
+description = "Pre-build the sprites and every page except postcodes into dist/site/ (offline, no fetching, about 8 minutes, 2.3 GB of memory; the last site stays until the new one is complete). SITE_SECTORS=0 leaves sector pages out; SITE_ONLY=/path,/path builds a few pages into dist/site-partial/"
 depends = ["install"]
 run = "node --max-old-space-size=4096 pipeline/site.ts"
-sources = ["pipeline/site.ts", "pipeline/sprites.ts", "src/**/*.ts", "data/england-wales.*", "data/postal/*", "data/postcodes/*", "data/geography/*", "data/datasets.json"]
-outputs = ["dist/site/_headers"]

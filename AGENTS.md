@@ -11,7 +11,7 @@ Everything goes through mise tasks (`mise tasks`); CI runs the same ones.
 ```sh
 mise run check                 # typecheck + lint + tests (must pass; offline)
 mise run ci                    # check + build
-mise run site                  # pre-build pages and map sprites into dist/site (about 11 min, offline, cached)
+mise run site                  # pre-build pages and map sprites into dist/site (about 8 min, offline; run it before dev, preview and deploy)
 mise run dev                   # Worker + pre-built site locally on 127.0.0.1:8799
 mise run preview               # Worker Preview for this branch (never production)
 mise run deploy                # production: only when asked
