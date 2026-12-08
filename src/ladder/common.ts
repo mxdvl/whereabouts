@@ -21,13 +21,3 @@ export const amount = (node: Node): Html =>
 /** The link to a place. A sector's two dots are decoration; its name is read whole. */
 export const placeLink = (node: Node): Html => html`<a href="${node.place.path}" aria-label="${node.place.name}">${node.text}</a>`;
 
-/** `This ward`: the subject without repeating its name, which is the page's heading. */
-export const thisPlace = (level: Level): string => `This ${word(level)}`;
-
-/** Every node of a forest at each depth: `[[roots], [their children], ...]`. */
-export const byDepth = (forest: readonly Node[]): readonly (readonly Node[])[] => {
-  const rows: Node[][] = [];
-  const walk = (nodes: readonly Node[], depth: number): void => { for (const n of nodes) { (rows[depth] ??= []).push(n); walk(n.children, depth + 1); } };
-  walk(forest, 0);
-  return rows;
-};

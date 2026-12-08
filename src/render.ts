@@ -12,13 +12,11 @@ export type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 export type Bounds = Readonly<{ minE: number; minN: number; maxE: number; maxN: number }>;
 
 export const SIZE = 800;
-export const MAP = { left: 24, top: 72, right: 776, bottom: 704 } as const;
 export const STYLE = { font: `'${FONT_FAMILY}', sans-serif` } as const;
 
 
 
 export const LABEL_SIZE = 13;
-export const LINE_HEIGHT = 1.2 * LABEL_SIZE;
 /** How strongly labels are pulled to the centroid: 1 m of room is worth 1/0.6 m away from it. */
 const LABEL_PULL = 0.6;
 

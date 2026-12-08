@@ -25,9 +25,6 @@ export const WARD_VINTAGES: readonly GeographyVintage[] = [
   vintage("2026-12"),
 ];
 
-/** The latest ward vintage: what `data/england-wales.topo.json` holds. */
-export const LATEST_WARD_VINTAGE: GeographyVintage = vintage("2026-12");
-
 /** Nomis's Census 2021 tables use the December 2022 wards. */
 export const NOMIS_WARD_VINTAGE: GeographyVintage = vintage("2022-12");
 

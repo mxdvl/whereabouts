@@ -5,7 +5,7 @@
  */
 import { escape, labelSpot, n, polygons, roundLength, STYLE } from "../render.ts";
 import { mapStyle } from "../map-style.ts";
-import { clipPolygons, pathOf, ringBox, thin, type Polygon, type Rect } from "./geometry.ts";
+import { clipPolygons, pathOf, ringBox, thin, type Polygon, type Rect } from "./draw.ts";
 import type { Bounds } from "../wards.ts";
 import type { AltInput, Outline } from "./model.ts";
 import type { Sprites } from "./sprites.ts";

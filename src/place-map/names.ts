@@ -9,7 +9,7 @@
  * Pure and deterministic: places are tried biggest first, ties by name.
  */
 import { escape, n, textWidth } from "../render.ts";
-import type { Polygon, Rect } from "./geometry.ts";
+import type { Polygon, Rect } from "./draw.ts";
 
 export type Position = readonly [number, number];
 export type Taken = Rect[];

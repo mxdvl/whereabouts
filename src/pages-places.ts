@@ -15,8 +15,6 @@ const LABEL = {
   postcode: "Postcode",
 } as const;
 
-export const levelLabel = (level: Place["level"]): string => LABEL[level];
-
 /** Singularise a displayed unit; retained for shared UI-rule checks. */
 export const noun = (n: number, unit: string): string => (n === 1 ? unit.replace(/ies$/, "y").replace(/s$/, "") : unit);
 

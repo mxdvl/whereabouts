@@ -317,7 +317,7 @@ cached file has a sidecar `.meta.json` recording its source, vintage, fetch
 time and size.
 
 ### Built data
-`data/*.json` (and later `*.topo.json`). The deterministic, committed output
+`data/*.json` and `data/*.topo.json`. The deterministic, committed output
 of the pipeline: stable key order, one record per line, so git diffs show
 real changes.
 
@@ -325,7 +325,27 @@ real changes.
 `<name>.head.txt` (the TopoJSON without its arcs) and `<name>.arcs.bin` (the arcs as
 varint bytes, `src/arcs.ts`), written beside each `<name>.topo.json` by the `topology`,
 `postal` and `pack` steps. This is what the runtime loads: parsed arcs were ~80 MB of
-heap, the bytes are ~2 MB. The `.topo.json` stays the pipeline's source.
+heap, the bytes are ~2 MB. The `.topo.json` stays the pipeline's source. The three file
+names are defined once, in `src/data-files.ts`, which also says why the head is `.txt`
+(wrangler evaluates a `.json` import at Worker startup).
+
+### Topology schema
+`src/topology-schema.ts`: the zod schemas of a topology (its head, arcs, objects and the
+administrative objects). Data is parsed with them where it enters the program; the types
+are inferred, so nothing casts what the topojson libraries return. The arcs are parsed at
+build time only (880,000 points); a runtime reads the head and decodes arcs from bytes.
+
+### Budgets
+`src/limits.ts`: every number the project is held to (Worker CPU, asset file count and
+size, deploy time, memory per site worker, the ward index size) with its source. The
+docs, tests and the site build take them from there.
+
+### Names that look alike
+`pipeline/geometry.ts` wraps the topojson libraries (typed, parsed); `src/place-map/draw.ts`
+holds the screen-space polygon work for a map (clip, thin, path); `src/outlines.ts` decodes the
+authority, region and nation shapes from the administrative topology and `src/ward-shapes.ts`
+the ward shapes (the Worker holds neither: it has `src/wards.ts`, the index without geometry).
+`outlineFile` in `pipeline/geometry.ts` writes a topology file, one geometry and one arc per line.
 
 ### Fetch policy
 Offline by default. A step that would need the network and finds nothing

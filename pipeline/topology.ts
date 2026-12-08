@@ -25,8 +25,6 @@ import { YearMonthCodec } from "../src/temporal.ts";
  *   England and Wales (about 7 m per cell), the same for every level.
  */
 export const PARAMS = { tiers: [1_000_000, 300_000, 100_000, 400], quantization: 1e5 } as const satisfies TierParams;
-/** Tier of the ward maps: all points. */
-export const WARD_TIER = PARAMS.tiers.length - 1;
 
 export type WardFeature = Readonly<{
   type: "Feature";

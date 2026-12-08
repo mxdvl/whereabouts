@@ -5,7 +5,7 @@ import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
 import { wardMapFor } from "./place-maps.ts";
 import { contains, placeName, type Candidate } from "./place-map/names.ts";
 import { textWidth } from "./render.ts";
-import type { Polygon, Rect } from "./place-map/geometry.ts";
+import type { Polygon, Rect } from "./place-map/draw.ts";
 
 const frame: Rect = { left: 0, top: 0, right: 800, bottom: 800 };
 const box = (x0: number, y0: number, x1: number, y1: number): readonly Polygon[] => [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]];

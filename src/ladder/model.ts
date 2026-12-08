@@ -4,7 +4,6 @@ import { linksFor, placeAt, postcodesIn, type Geography, type Level, type Link, 
 
 export type Slice = "administrative" | "postal";
 export const ADMINISTRATIVE = ["nation", "region", "authority", "ward"] as const;
-export const POSTAL = ["area", "district", "sector", "postcode"] as const;
 export const sliceOf = (level: Level): Slice => ((ADMINISTRATIVE as readonly Level[]).includes(level) ? "administrative" : "postal");
 
 export type Node = Readonly<{ place: Place; text: string; count?: number; unit?: string; children: readonly Node[] }>;
