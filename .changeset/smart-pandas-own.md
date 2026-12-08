@@ -1,5 +1,5 @@
 ---
-"@mxdvl/whereabouts": minor
+"@mxdvl/whereabouts": patch
 
 ---
 
