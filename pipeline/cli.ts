@@ -2,6 +2,7 @@
 import { parseArgs } from "node:util";
 import { type Cached, fetchPolicy } from "./cache.ts";
 import { fetchOutputAreas } from "./oa.ts";
+import { packAll } from "./pack.ts";
 import { buildPostal } from "./postal.ts";
 import { buildCensus } from "./census.ts";
 import { buildPostcodes } from "./postcodes.ts";
@@ -19,6 +20,7 @@ Steps:
              wards, authorities and nations: data/indicators/census-2021.json and data/datasets.json
   ward-history  fetch nine small ward code lists (about 3 MB, 54 requests) and build
              data/geography/ward-history.json: which ward codes exist in which vintage
+  pack       write the packed runtime files (.head.json, .arcs.bin) next to each built .topo.json (offline; topology and postal do it too)
   oa         fetch the Output Area boundaries (OA21, generalised; about 55 to 85 MB). Needs --fetch, once
   postal     assign each Output Area to its majority sector and dissolve data/postal/ sectors, districts, areas (offline, needs the cached NSPL and oa)
 
@@ -45,6 +47,7 @@ const STEPS = {
   "ward-history": () => buildWardHistoryFile(policy),
   oa: () => fetchOutputAreas(policy),
   postal: () => buildPostal(),
+  pack: () => packAll(),
 } as const satisfies Record<string, () => Promise<Cached>>;
 
 function report(name: string, { path, meta, fetched }: Cached) {

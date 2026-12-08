@@ -16,8 +16,10 @@
   ],
   // Worker Previews (per branch / PR). Shared settings live in the dashboard (Settings > Build > Previews Base).
   "previews": {},
+  // The Workers log then says `exceededMemory` or `exceededCpu` for a 1102.
+  "observability": { "enabled": true },
   "build": { "command": "node worker/generate.ts" },
   "rules": [
-    { "type": "Data", "globs": ["**/*.br", "**/*.ttf"], "fallthrough": false }
+    { "type": "Data", "globs": ["**/*.br", "**/*.ttf", "**/*.arcs.bin"], "fallthrough": false }
   ]
 }

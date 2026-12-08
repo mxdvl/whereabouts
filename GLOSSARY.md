@@ -321,6 +321,12 @@ time and size.
 of the pipeline: stable key order, one record per line, so git diffs show
 real changes.
 
+### Packed topology
+`<name>.head.txt` (the TopoJSON without its arcs) and `<name>.arcs.bin` (the arcs as
+varint bytes, `src/arcs.ts`), written beside each `<name>.topo.json` by the `topology`,
+`postal` and `pack` steps. This is what the runtime loads: parsed arcs were ~80 MB of
+heap, the bytes are ~2 MB. The `.topo.json` stays the pipeline's source.
+
 ### Fetch policy
 Offline by default. A step that would need the network and finds nothing
 cached **fails** and tells you which flag to pass:
