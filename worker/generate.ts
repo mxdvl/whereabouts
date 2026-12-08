@@ -1,7 +1,10 @@
 // Wrangler can't import a directory, so list the postcode area files as static
-// imports. Runs before every `wrangler dev` / `deploy` (see `build` in wrangler.jsonc).
+// imports, and write the ward index (no geometry). Runs before every `wrangler dev` / `deploy` (see `build` in wrangler.jsonc).
 import { readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import "temporal-polyfill/global";
+import { loadWards } from "../src/node.ts";
+import { wardIndexText } from "../src/wards.ts";
 
 const dir = fileURLToPath(new URL("../data/postcodes/", import.meta.url));
 const areas = readdirSync(dir)
@@ -21,3 +24,8 @@ const lines = [
 ];
 writeFileSync(fileURLToPath(new URL("./postcode-files.ts", import.meta.url)), lines.join("\n"));
 console.log(`worker: ${areas.length} postcode areas`);
+
+// The ward index without any shape: all the Worker needs of the topology (names, neighbours, search).
+const index = wardIndexText(loadWards());
+writeFileSync(fileURLToPath(new URL("./wards-index.txt", import.meta.url)), index);
+console.log(`worker: ward index ${(index.length / 1e6).toFixed(2)} MB`);

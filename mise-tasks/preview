@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Create a Worker Preview for this branch (never production) and print its URL"
-#MISE depends=["worker:prepare"]
+#MISE depends=["worker:prepare", "site"]
 set -euo pipefail
 
 # Name: PREVIEW_NAME, else pr-<number> for this branch's PR, else the branch name.

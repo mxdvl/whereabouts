@@ -145,7 +145,7 @@ export function landingPage(origin: string, provenance: Provenance): Html {
 <p>Search for a postcode, a postcode area like BN, a ward or a local authority. Every place that matches is listed, whatever its level, except places inside another match; a query with one match left goes straight to it.</p>
 <h2>Try it</h2>
 <ol>${EXAMPLES.map((e) => html`<li><a href="${e.path}">${e.label}</a>: ${e.note}</li>`)}</ol>
-<p>Every page also answers scripts. Ask for JSON with an <code>Accept</code> header:</p>
+<p>Every page also answers scripts: add <code>.json</code> to its path.</p>
 <pre tabindex="0"><code>${jsonExample(origin)}</code></pre>
 <h2>Connect an MCP client</h2>
 <p>Streamable HTTP endpoint: <code>${origin}/mcp</code>. Tools: <code>find_postcode</code>, <code>postcode_area</code>, <code>find_place</code>, <code>find_ward</code>, <code>neighbouring_wards</code>.</p>

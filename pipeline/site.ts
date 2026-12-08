@@ -18,7 +18,11 @@ import { areas, nations, pathFor, placeAt, regions, authorities, type Geography,
 import { neighbouringWards, postcodeProvenance } from "../src/queries.ts";
 import type { WardCode } from "../src/codes.ts";
 import type { Sprites } from "../src/place-map/sprites.ts";
+import { SECURITY } from "../src/http.ts";
 import { buildSprites } from "./sprites.ts";
+
+/** Workers Static Assets `_headers`: the page headers of the Worker's own pages, for every asset. */
+export const HEADERS = `/*\n${Object.entries(SECURITY).map(([name, value]) => `  ${name}: ${value}`).join("\n")}\n`;
 
 export type Written = Readonly<{ kind: string; path: string; bytes: number }>;
 export type Sink = (file: string, text: string, kind: string) => void;
@@ -52,6 +56,7 @@ export function renderPages(geo: Geography, sprites: Sprites, sink: Sink, { sect
 /** The sprites, then the pages. */
 export function renderSite(geo: Geography, sink: Sink, options: SiteOptions = {}): void {
   const { files, sprites } = buildSprites(geo);
+  sink("_headers", HEADERS, "headers");
   for (const [name, text] of files) sink(name, text, "sprite");
   renderPages(geo, sprites, sink, options);
 }

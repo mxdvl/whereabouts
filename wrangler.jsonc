@@ -19,7 +19,16 @@
   // The Workers log then says `exceededMemory` or `exceededCpu` for a 1102.
   "observability": { "enabled": true },
   "build": { "command": "node worker/generate.ts" },
+  // Every page and map is pre-built (`mise run site`, pipeline/site.ts) and served from here, free and unmetered:
+  // the Worker has 10 ms of CPU per request on the free plan. A path with no asset (JSON at <path>.json, postcodes,
+  // search, /mcp, /fonts/*) reaches the Worker; "none" means a missing asset is not answered with a 404 page here.
+  "assets": {
+    "directory": "./dist/site",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
   "rules": [
-    { "type": "Data", "globs": ["**/*.br", "**/*.ttf", "**/*.arcs.bin"], "fallthrough": false }
+    { "type": "Data", "globs": ["**/*.br", "**/*.ttf"], "fallthrough": false }
   ]
 }

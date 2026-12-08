@@ -1,15 +1,13 @@
 /**
- * Web-standard request handler for the human-facing pages and JSON data
- * routes. No node:* imports, so it runs on Workers and in Node tests.
- * `/mcp` is handled elsewhere.
+ * Web-standard request handler for what the Worker answers itself: JSON (`<path>.json`), postcode pages, search and
+ * the landing page. Place pages and maps are pre-built static assets (`pipeline/site.ts`) that never reach it; a place
+ * page asked for here (no asset, for example in `wrangler dev` before `mise run site`) has no map, because the Worker
+ * has 10 ms of CPU and holds no geometry. No node:* imports, so it runs on Workers and in Node tests. `/mcp` is elsewhere.
  */
 import { EXAMPLES, jsonExample } from "./examples.ts";
 import { WardCode } from "./codes.ts";
 import { html, toString, type Html } from "./html.ts";
 import { details, type Row, indexPage, placePage, sections } from "./pages-places.ts";
-import { indexMapHtml } from "./place-maps.ts";
-import type { Outlines } from "./outlines.ts";
-import type { PostalShapes } from "./postal-map.ts";
 import { areas, linksFor, linksOut, nations, placeAt, levelOfPath, PLURAL_OF, urlFor, type Geography, type Place } from "./places.ts";
 import { landingPage, notFoundPage, postcodePage, searchPage, wardPage, type Provenance } from "./pages.ts";
 import { parsePostcode, type PostcodeLookup } from "./postcode.ts";
@@ -17,64 +15,42 @@ import { lookupPostcode, neighbouringWards, postcodeProvenance, type PostcodeRes
 import { levelShown, onlyMatch, searchPlaces } from "./search.ts";
 import type { WardIndex } from "./wards.ts";
 
-export type Deps = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup; outlines?: Outlines; postal?: PostalShapes }>;
+export type Deps = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup }>;
 
-const SECURITY = {
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+export const SECURITY = {
+  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
 } as const;
 const CACHE = { "cache-control": "public, max-age=3600" } as const;
-/** The same URL answers HTML, JSON or text by `Accept`, so every such response must say so to caches. */
-const VARY = { vary: "accept" } as const;
 const MAX_QUERY = 100;
 
-type Format = "html" | "other";
-
-/**
- * One rule for every route: HTML only when the client names `text/html` (q > 0)
- * and ranks it at least as high as JSON. Otherwise JSON, which is what `*`/`*`,
- * `text/*`, no Accept (curl) and `application/json` all get; only `/` answers
- * those with plain text. `application/*` counts as JSON. `q` is clamped to 0..1.
- * Wildcards other than `application/*` are deliberately ignored.
- */
-export function preferredFormat(accept: string | null): Format {
-  const q = new Map<string, number>();
-  for (const part of (accept ?? "").split(",")) {
-    const [type, ...params] = part.trim().toLowerCase().split(";");
-    if (!type) continue;
-    const weight = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
-    const value = weight === undefined ? 1 : Number(weight.slice(2));
-    q.set(type.trim(), Number.isNaN(value) ? 0 : Math.min(1, Math.max(0, value)));
-  }
-  const htmlQ = q.get("text/html") ?? 0;
-  const jsonQ = q.get("application/json") ?? q.get("application/*") ?? 0;
-  return htmlQ > 0 && htmlQ >= jsonQ ? "html" : "other";
-}
+/** Pages are HTML; the JSON of any of them is the same path with `.json` on the end (assets cannot negotiate on `Accept`). */
+type Format = "html" | "json";
 
 const page = (body: Html, status = 200): Response =>
   new Response(toString(body), {
     status,
-    headers: { "content-type": "text/html; charset=utf-8", ...SECURITY, ...VARY, ...(status === 200 ? CACHE : {}) },
+    headers: { "content-type": "text/html; charset=utf-8", ...SECURITY, ...(status === 200 ? CACHE : {}) },
   });
 
 const json = (body: unknown, status = 200): Response =>
-  Response.json(body, { status, headers: { "x-content-type-options": "nosniff", ...VARY, ...(status === 200 ? CACHE : {}) } });
+  Response.json(body, { status, headers: { "x-content-type-options": "nosniff", ...(status === 200 ? CACHE : {}) } });
 
-/** Redirects do not depend on `Accept`. Only search uses one (302, not cached): there is one URL per place and no alias for any other. */
+/** Only search redirects (302, not cached): there is one URL per place and no alias for any other. */
 const redirect = (location: string, status: 302): Response =>
   new Response(null, { status, headers: { location, "x-content-type-options": "nosniff", ...(status === 302 ? { "cache-control": "no-store" } : {}) } });
 
 const plain = (text: string, status = 200): Response =>
-  new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff", ...VARY, ...(status === 200 ? CACHE : {}) } });
+  new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff", ...(status === 200 ? CACHE : {}) } });
 
 const landingText = (origin: string, provenance: Provenance) => `@mxdvl/whereabouts: UK geography for MCP clients (England and Wales).
 
 Try it (open in a browser):
 ${EXAMPLES.map((e) => `  ${origin}${e.path}  ${e.note}`).join("\n")}
 
-Scripts get JSON from the same URLs:
+Scripts get JSON from the same paths with .json on the end:
   ${jsonExample(origin)}
 
 MCP endpoint (streamable HTTP): ${origin}/mcp
@@ -119,15 +95,17 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
 }
 
-async function route(request: Request, { wards, postcodes, outlines, postal }: Deps): Promise<Response> {
+async function route(request: Request, { wards, postcodes }: Deps): Promise<Response> {
   const url = new URL(request.url);
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   }
 
-  const format = preferredFormat(request.headers.get("accept"));
+  const format: Format = url.pathname.endsWith(".json") ? "json" : "html";
+  /** The path without `.json`: `/administrative/E05009374.json` is the data of `/administrative/E05009374`. */
+  const pathname = format === "json" ? url.pathname.slice(0, -".json".length) : url.pathname;
   const provenance = postcodeProvenance(wards, postcodes);
-  const geo = { wards, postcodes, ...(outlines === undefined ? {} : { outlines }), ...(postal === undefined ? {} : { postal }) };
+  const geo = { wards, postcodes };
   /** What every JSON page adds: where it is and every link out. */
   const placed = (target: Place) => {
     const { links, postcodesTotal } = linksFor(geo, target);
@@ -137,6 +115,7 @@ async function route(request: Request, { wards, postcodes, outlines, postal }: D
       name: target.name,
       path: target.path,
       url: urlFor(url.origin, target),
+      json: `${urlFor(url.origin, target)}.json`,
       links: linksOut(url.origin, links),
       ...(postcodesTotal !== undefined && postcodesTotal > (links.contains.postcodes?.length ?? 0) ? { postcodesTotal } : {}),
     };
@@ -145,13 +124,14 @@ async function route(request: Request, { wards, postcodes, outlines, postal }: D
     format === "html" ? page(notFoundPage(message, provenance, status === 400 ? "Bad request" : "Not found"), status) : json({ ...(body as object), message }, status);
   const notFound = (message: string, body: unknown = { status: "notFound", ...provenance }): Response => fail(message, body, 404);
 
-  const [, section, param, ...extra] = url.pathname.split("/");
+  if (url.pathname === "/index.txt") return plain(landingText(url.origin, provenance));
+  const [, section, param, ...extra] = pathname.split("/");
   if (extra.length > 0) return notFound("There is nothing at this address.");
 
   switch (section) {
     case "":
       if (param !== undefined) break;
-      return format === "html" ? page(landingPage(url.origin, provenance)) : plain(landingText(url.origin, provenance));
+      return page(landingPage(url.origin, provenance));
 
     case "administrative":
     case "postal": {
@@ -159,8 +139,8 @@ async function route(request: Request, { wards, postcodes, outlines, postal }: D
         const list = section === "postal" ? areas(geo) : nations(geo);
         const title = section === "postal" ? "Postcode areas" : "Nations";
         return format === "html"
-          ? page(indexPage(title, list, provenance, indexMapHtml(geo, section === "postal" ? "areas" : "nations")))
-          : json({ status: "found", title, path: `/${section}`, url: `${url.origin}/${section}`, links: linksOut(url.origin, { parents: {}, contains: { [PLURAL_OF[list[0]!.level]]: list }, neighbours: {} }), ...provenance });
+          ? page(indexPage(title, list, provenance))
+          : json({ status: "found", title, path: `/${section}`, url: `${url.origin}/${section}`, json: `${url.origin}/${section}.json`, links: linksOut(url.origin, { parents: {}, contains: { [PLURAL_OF[list[0]!.level]]: list }, neighbours: {} }), ...provenance });
       }
       const input = decode(param);
       const level = input === undefined ? undefined : levelOfPath(section, input);
@@ -173,7 +153,7 @@ async function route(request: Request, { wards, postcodes, outlines, postal }: D
       if (level === "postcode") {
         const postcode = parsePostcode(input.replaceAll("-", " "));
         if (postcode === undefined) return notFound("That is not a valid UK postcode. It looks like /postal/e9-5qt.", { status: "invalid", ...provenance });
-        const answer = lookupPostcode(wards, postcodes, postcode, { svg: format === "html", embedded: true, outlines });
+        const answer = lookupPostcode(wards, postcodes, postcode, { svg: false });
         if (answer.structured.status !== "found") return notFound(`${postcode} is not a live postcode in England or Wales.`, answer.structured);
         const here = placeAt(geo, "postcode", postcode)!;
         return format === "html"
@@ -183,7 +163,7 @@ async function route(request: Request, { wards, postcodes, outlines, postal }: D
 
       if (level === "ward") {
         const code = WardCode.parse(input);
-        const result = neighbouringWards(wards, code, undefined, { svg: format === "html", embedded: true, outlines });
+        const result = neighbouringWards(wards, code, undefined, { svg: false });
         if (result.structured.status !== "found") return notFound("No ward has that code. Only wards in England and Wales are covered.", result.structured);
         const here = placeAt(geo, "ward", code)!;
         return format === "html"
@@ -192,7 +172,7 @@ async function route(request: Request, { wards, postcodes, outlines, postal }: D
       }
 
       const here = placeAt(geo, level, input.replaceAll("-", " "));
-      if (here === undefined || here.path !== url.pathname) return notFound(`There is no ${level === "area" ? "postcode area" : level === "authority" ? "local authority" : level === "district" || level === "sector" ? `postcode ${level}` : level} with that code in England and Wales.`);
+      if (here === undefined || here.path !== pathname) return notFound(`There is no ${level === "area" ? "postcode area" : level === "authority" ? "local authority" : level === "district" || level === "sector" ? `postcode ${level}` : level} with that code in England and Wales.`);
       return format === "html" ? page(placePage(geo, here, provenance)) : json({ status: "found", ...placed(here), ...provenance });
     }
 
@@ -205,7 +185,7 @@ async function route(request: Request, { wards, postcodes, outlines, postal }: D
       if (query.length > MAX_QUERY) return fail(`Searches are limited to ${MAX_QUERY} characters.`, { status: "invalid", ...provenance }, 400);
       const result = searchPlaces(geo, query, levelShown(url.searchParams.get("show")));
       const only = onlyMatch(result);
-      if (only !== undefined) return redirect(only.path, 302);
+      if (only !== undefined) return redirect(format === "json" ? `${only.path}.json` : only.path, 302);
       const body = {
         status: result.total === 0 ? "notFound" : "found",
         query,

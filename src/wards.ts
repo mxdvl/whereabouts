@@ -57,6 +57,22 @@ function wardBoxes(packed: Packed, wardArcs: readonly unknown[]): Float64Array {
   return boxes;
 }
 
+/** What the Worker keeps of the wards: everything but the shapes (`index` in `worker/generate.ts`). */
+const Index = z.object({ vintage: YearMonthCodec, attribution: z.array(z.string()).readonly(), wards: z.array(Ward) });
+
+/** The ward index as text, with no geometry: properties and neighbours only (about 1 MB). */
+export function wardIndexText(index: WardIndex): string {
+  return JSON.stringify({ vintage: index.vintage.toString(), attribution: index.attribution, wards: index.wards });
+}
+
+const noShapes = (): never => { throw new Error("this ward index has no geometry: pages and maps are pre-built (pipeline/site.ts)"); };
+
+/** Index the text of `wardIndexText`: names, neighbours and search, and no shapes (`outline` and `intersecting` throw). */
+export function parseWardIndex(text: string): WardIndex {
+  const { vintage, attribution, wards } = Index.parse(JSON.parse(text));
+  return indexOf(vintage, attribution, wards, { outline: noShapes, intersecting: noShapes });
+}
+
 /** Index the packed ward topology (`src/arcs.ts`): properties are kept, arcs stay bytes and an outline is decoded per call. */
 export function parseWards(source: Packed): WardIndex {
   const file = File.parse(source.head);
@@ -65,17 +81,8 @@ export function parseWards(source: Packed): WardIndex {
   const packed = slim(source, ["wards"]);
   const geometries = packed.head.objects["wards"]!.geometries;
   const byCode = new Map(wards.map((ward, i) => [ward.code, i]));
-  const keys = wards.map((ward) => ({
-    names: [ward.name, ward.nameCy].filter((n) => n !== undefined).map(normalise),
-    authority: normalise(ward.ladName),
-  }));
   let boxes: Float64Array | undefined; // minE, minN, maxE, maxN for each ward, built on first use
-
-  return {
-    vintage: file.vintage,
-    attribution: file.attribution,
-    wards,
-    get: (code) => wards[byCode.get(code) ?? -1],
+  return indexOf(file.vintage, file.attribution, wards, {
     outline: (code, tier) => {
       const i = byCode.get(code);
       if (i === undefined) throw new Error(`Unknown ward ${code}`);
@@ -87,6 +94,21 @@ export function parseWards(source: Packed): WardIndex {
       const b = boxes;
       return wards.filter((_, i) => b[4 * i]! <= bounds.maxE && b[4 * i + 2]! >= bounds.minE && b[4 * i + 1]! <= bounds.maxN && b[4 * i + 3]! >= bounds.minN);
     },
+  });
+}
+
+function indexOf(vintage: Temporal.PlainYearMonth, attribution: readonly string[], wards: readonly Ward[], shapes: Pick<WardIndex, "outline" | "intersecting">): WardIndex {
+  const byCode = new Map(wards.map((ward, i) => [ward.code, i]));
+  const keys = wards.map((ward) => ({
+    names: [ward.name, ward.nameCy].filter((n) => n !== undefined).map(normalise),
+    authority: normalise(ward.ladName),
+  }));
+  return {
+    vintage,
+    attribution,
+    wards,
+    get: (code) => wards[byCode.get(code) ?? -1],
+    ...shapes,
     search: (query, authority) => {
       const q = normalise(query);
       if (q === "") return [];

@@ -23,11 +23,11 @@ sources = ["package.json", "pnpm-lock.yaml"]
 outputs = ["node_modules/.modules.yaml"]
 
 [tasks."worker:prepare"]
-description = "Generate worker/postcode-files.ts (gitignored) from data/postcodes"
+description = "Generate worker/postcode-files.ts and worker/wards-index.txt (gitignored): the postcode files and the ward index without geometry"
 depends = ["install"]
 run = "node worker/generate.ts"
-sources = ["worker/generate.ts", "data/postcodes/*.csv.br"]
-outputs = ["worker/postcode-files.ts"]
+sources = ["worker/generate.ts", "src/wards.ts", "data/postcodes/*.csv.br", "data/england-wales.*"]
+outputs = ["worker/postcode-files.ts", "worker/wards-index.txt"]
 
 [tasks.typecheck]
 description = "tsc --noEmit"
@@ -63,8 +63,8 @@ depends = ["install"]
 run = "node src/index.ts"
 
 [tasks.dev]
-description = "Run the Worker locally (http://127.0.0.1:${PORT:-8799})"
-depends = ["install"]
+description = "Run the Worker and the pre-built site locally (http://127.0.0.1:${PORT:-8799}); builds dist/site/ first if its sources changed"
+depends = ["install", "site"]
 run = "pnpm exec wrangler dev --local --port ${PORT:-8799}"
 
 [tasks.data]
@@ -96,11 +96,13 @@ run = "node scripts/check-links.mjs"
 
 [tasks.deploy]
 description = "Deploy to production (whereabouts.mxdvl.com)"
-depends = ["check"]
+depends = ["check", "site"]
 confirm = "Deploy to PRODUCTION at whereabouts.mxdvl.com?"
 run = "pnpm exec wrangler deploy"
 
 [tasks.site]
-description = "Pre-build every page except postcodes into dist/site/ (offline, no fetching)"
+description = "Pre-build the sprites and every page except postcodes into dist/site/ (offline, no fetching, about 11 minutes; skipped when nothing it reads has changed). SITE_SECTORS=0 leaves sector pages out"
 depends = ["install"]
 run = "node --max-old-space-size=4096 pipeline/site.ts"
+sources = ["pipeline/site.ts", "pipeline/sprites.ts", "src/**/*.ts", "data/england-wales.*", "data/postal/*", "data/postcodes/*", "data/geography/*", "data/datasets.json"]
+outputs = ["dist/site/_headers"]

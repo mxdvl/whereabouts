@@ -10,9 +10,10 @@ import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
 import { allLinks, ancestors, linksFor, LEVELS, levelOfPath, placeAt, PLURAL_OF, type Link, type Place } from "./places.ts";
 
 const geo = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
-const HTML = { accept: "text/html" };
-const JSON_ = { accept: "application/json" };
-const get = (path: string, headers: Record<string, string>) => handle(new Request(`https://example.test${path}`, { headers }), geo);
+/** HTML at the path, JSON at the path with `.json` (before any query). */
+const HTML = "html";
+const JSON_ = "json";
+const get = (path: string, mode: "html" | "json") => handle(new Request(`https://example.test${mode === "json" ? path.replace(/^([^?]*)/, "$1.json") : path}`), geo);
 
 const SEEDS = [
   "/administrative/E05009374", // Hackney Wick
@@ -85,13 +86,8 @@ test("crawl from /: every link resolves, named relations, linked details, HTML a
     const links = [...new Set(hrefs(body))];
     seen.set(path, { path, depth, links });
 
-    // Postal outlines are not downloaded yet, so postal pages deliberately have no interim map.
-    if (path !== "/") {
-      const svgs = body.match(/<svg role="img" aria-label="[^"]+"[\s\S]*?<\/svg>/g) ?? [];
-      const postalMap = ["postal index", "areas", "districts", "sectors"].includes(kind(path));
-      equal(svgs.length, postalMap ? 0 : 1, `${path} has the expected map`);
-      for (const svg of svgs) for (const href of hrefs(svg)) ok(exists(href), `${path}: map link ${href} resolves`);
-    }
+    // Maps are drawn at build time (pipeline/site.ts): the Worker's own pages carry none.
+    ok(!body.includes("<svg"), `${path} has no map from the Worker`);
 
     // No page is generic or has a breadcrumb; the header links home.
     for (const heading of headings(body)) ok(!/^(also|other|more|related)$/i.test(heading), `${path}: generic heading "${heading}"`);
