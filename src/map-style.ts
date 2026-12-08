@@ -63,7 +63,7 @@ export const MAP_RULES = [
   [".ch", "stroke:var(--map-bg)"],
   [".sb", "fill:var(--map-sibling);stroke:var(--map-line)"],
   [".ot", "fill:var(--map-bg);stroke:var(--map-line)"],
-  ["a:hover path,a:focus-visible path", "fill:var(--map-hover);fill-opacity:1;stroke-width:1.4"],
+  ["a:hover path,a:focus-visible path,a:hover use,a:focus-visible use", "fill:var(--map-hover);fill-opacity:1;stroke-width:1.4"],
   [".dot", "fill:var(--map-selected-line);stroke:var(--map-bg)"],
 ].map(([selector, rule]) => `${selector}{${rule}}`).join("");
 

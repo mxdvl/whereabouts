@@ -8,6 +8,7 @@
 import { figure } from "./pages.ts";
 import { html, type Html } from "./html.ts";
 import type { Geography, Place } from "./places.ts";
+import type { Sprites } from "./place-map/sprites.ts";
 import { toBng } from "./bng.ts";
 import { postalInputFor } from "./postal-map.ts";
 import { postcodeProvenance } from "./queries.ts";
@@ -21,7 +22,7 @@ export type PlaceMap = Readonly<{
   caption?: string;
 }>;
 
-export type MapOptions = Readonly<{ embedded?: boolean }>;
+export type MapOptions = Readonly<{ embedded?: boolean; sprites?: Sprites }>;
 
 const drawn = (input: AltInput | undefined, options: MapOptions, caption?: string): PlaceMap | undefined =>
   input === undefined || (input.ground.length === 0 && input.selected === undefined)
@@ -38,25 +39,26 @@ function postalMap(geo: Geography, target: Place, options: MapOptions): PlaceMap
   return drawn(postalInputFor(geo.postal, target, { attribution, vintage: "2021", postcodes }), options);
 }
 
-export function placeMapFor(geo: Geography, target: Place, { embedded = false }: MapOptions = {}): PlaceMap | undefined {
-  if (target.level === "area" || target.level === "district" || target.level === "sector") return postalMap(geo, target, { embedded });
-  return drawn(altInputFor(geo, target), { embedded });
+export function placeMapFor(geo: Geography, target: Place, { embedded = false, sprites }: MapOptions = {}): PlaceMap | undefined {
+  const options = { embedded, ...(sprites === undefined ? {} : { sprites }) };
+  if (target.level === "area" || target.level === "district" || target.level === "sector") return postalMap(geo, target, options);
+  return drawn(altInputFor(geo, target), options);
 }
 
 /** The map for a page: the figure, with its caption when it has one. `undefined` for levels that show no extra map. */
-export function placeMap(geo: Geography, target: Place): Html | undefined {
-  const map = placeMapFor(geo, target, { embedded: true });
+export function placeMap(geo: Geography, target: Place, sprites?: Sprites): Html | undefined {
+  const map = placeMapFor(geo, target, { embedded: true, ...(sprites === undefined ? {} : { sprites }) });
   if (map === undefined) return undefined;
   return html`${figure(map.svg, map.name)}${map.caption === undefined ? "" : html`<p class="caption">${map.caption}</p>`}`;
 }
 
 /** The map of the nations index: England and Wales, each a link. The postcode areas index has no map: areas have no boundary yet. */
-export function indexMap(geo: Geography, kind: "nations" | "areas", { embedded = false }: MapOptions = {}): PlaceMap | undefined {
-  return kind === "areas" ? undefined : drawn(indexInputFor(geo), { embedded });
+export function indexMap(geo: Geography, kind: "nations" | "areas", { embedded = false, sprites }: MapOptions = {}): PlaceMap | undefined {
+  return kind === "areas" ? undefined : drawn(indexInputFor(geo), { embedded, ...(sprites === undefined ? {} : { sprites }) });
 }
 
 /** `indexMap` for a page. */
-export function indexMapHtml(geo: Geography, kind: "nations" | "areas"): Html | undefined {
-  const map = indexMap(geo, kind, { embedded: true });
+export function indexMapHtml(geo: Geography, kind: "nations" | "areas", sprites?: Sprites): Html | undefined {
+  const map = indexMap(geo, kind, { embedded: true, ...(sprites === undefined ? {} : { sprites }) });
   return map === undefined ? undefined : figure(map.svg, map.name);
 }

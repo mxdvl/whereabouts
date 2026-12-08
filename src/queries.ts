@@ -12,6 +12,7 @@ import { parsePostcode, postcodeParts, type Postcode, type PostcodeLookup } from
 import { renderPlaceMap, wardInputFor } from "./place-map/index.ts";
 import type { Ward } from "./ward.ts";
 import type { Outlines } from "./outlines.ts";
+import type { Sprites } from "./place-map/sprites.ts";
 import type { WardIndex } from "./wards.ts";
 
 export const MAX_CANDIDATES = 25;
@@ -23,6 +24,8 @@ export type MapOptions = Readonly<{
   embedded?: boolean;
   /** For the boundary of the ward's local authority, drawn as its parent. */
   outlines?: Outlines | undefined;
+  /** Draw the map from shared sprites (`place-map/sprites.ts`) instead of with its own paths. */
+  sprites?: Sprites | undefined;
 }>;
 
 export type WardOut = Readonly<{
@@ -88,7 +91,7 @@ export function findWard(index: WardIndex, query: string, authority?: string): W
 export type NeighbourResult = Readonly<{ structured: WardResult; svg?: string }>;
 
 /** A ward, its neighbours and the map of both. `svg` is present only when found and not opted out. */
-export function neighbouringWards(index: WardIndex, query: string, authority?: string, { svg: withSvg = true, embedded = false, outlines }: MapOptions = {}): NeighbourResult {
+export function neighbouringWards(index: WardIndex, query: string, authority?: string, { svg: withSvg = true, embedded = false, outlines, sprites }: MapOptions = {}): NeighbourResult {
   const resolution = resolve(index, query, authority);
   if (resolution.status !== "found") return { structured: unresolved(index, resolution) };
 
@@ -101,7 +104,7 @@ export function neighbouringWards(index: WardIndex, query: string, authority?: s
     context: `${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"}`,
     vintage: `Boundaries ${provenance.vintage}`,
     attribution: provenance.attribution,
-  }), { embedded });
+  }), { embedded, ...(sprites === undefined ? {} : { sprites }) });
   return { structured: { status: "found", ward: focus, neighbours, ...provenance }, ...(svg === undefined ? {} : { svg }) };
 }
 
@@ -132,7 +135,7 @@ export const postcodeProvenance = (wards: WardIndex, postcodes: PostcodeLookup) 
 });
 
 /** Where is this postcode (any case or spacing)? */
-export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, input: string, { svg: withSvg = true, embedded = false, outlines }: MapOptions = {}): PostcodeAnswer {
+export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, input: string, { svg: withSvg = true, embedded = false, outlines, sprites }: MapOptions = {}): PostcodeAnswer {
   const provenance = postcodeProvenance(wards, postcodes);
   const postcode = parsePostcode(input);
   if (postcode === undefined) return { structured: { status: "invalid", ...provenance } };
@@ -162,6 +165,6 @@ export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, inpu
     vintage: `Wards ${provenance.vintage.wards}, postcodes ${provenance.vintage.postcodes}`,
     attribution: provenance.attribution,
     marker: { label: postcode, position: toBng(latitude, longitude) },
-  }), { embedded });
+  }), { embedded, ...(sprites === undefined ? {} : { sprites }) });
   return { structured, svg };
 }

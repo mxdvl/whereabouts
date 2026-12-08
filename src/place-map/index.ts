@@ -5,9 +5,9 @@
  * parent's. Geometry runs to the edge of the canvas; names and the scale bar keep a margin.
  */
 import { escape } from "../render.ts";
-import { area, extentOf, layoutOf, link, makeView, pathIn, polygonBox, project, shell, spotOf, textAt, countText, type Options } from "./kit.ts";
+import { area, CANVAS, extentOf, layoutOf, link, makeView, pad, pathIn, polygonBox, project, shell, spotOf, textAt, countText, type Options } from "./kit.ts";
 import { clipPolygons, type Polygon } from "./geometry.ts";
-import type { AltInput } from "./model.ts";
+import type { AltInput, ShapeId } from "./model.ts";
 import { contains, labelMarkup, placeName, type Candidate, type Label, type Taken, type Tone } from "./names.ts";
 
 export type { Options };
@@ -21,16 +21,27 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
   const view = makeView(extentOf(input), frame, layout.clip);
   const { selected } = input;
   const d = (polys: readonly Polygon[]) => pathIn(polys);
+  const { sprites } = options;
+  const onCanvas = (polys: readonly Polygon[]) => {
+    const box = polygonBox(polys), c = pad(CANVAS, 30);
+    return box.right >= c.left && box.left <= c.right && box.bottom >= c.top && box.top <= c.bottom;
+  };
+  /** A shape: a `<use>` of its sprite when pages share sprites, else its own `<path>`. `width` is the line width in px. */
+  const shapeOf = (shape: ShapeId | undefined, polys: readonly Polygon[], cls: string, width: number | undefined, extra = ""): string => {
+    if (sprites === undefined) return `<path d="${d(polys)}" class="${cls}"${width === undefined ? "" : ` stroke-width="${width}" stroke-linejoin="round"`}${extra} fill-rule="evenodd"/>`;
+    if (shape === undefined) throw new Error("a map drawn from sprites needs the id of every shape");
+    return `<use href="${sprites(shape)}" class="${cls}${width === undefined ? "" : ` w${Math.round(width * 10)}`}"${extra.replace(/ fill="#000" fill-opacity="0"/, "")}/>`;
+  };
+  const visible = (polys: readonly Polygon[]) => (sprites === undefined ? d(polys) !== "" : polys.length > 0 && onCanvas(polys));
   /** The links that have a name on the map, by href: the name is drawn later, on the top layer, and lights up with its link. */
   const ids = new Map<string, number>();
   /** A shape as a link, or nothing when none of it is on the canvas. The accessible name is the link's; there is no tooltip. */
-  const drawn = (href: string, title: string, polys: readonly Polygon[], attributes: string) => {
-    const path = d(polys);
-    if (path === "") return [];
-    const shape = `<path d="${path}" ${attributes}/>`;
-    if (href === "") return [`<g>${shape}</g>`];
+  const drawn = (href: string, title: string, polys: readonly Polygon[], shape: ShapeId | undefined, cls: string, extra = "") => {
+    if (!visible(polys)) return [];
+    const element = shapeOf(shape, polys, cls, 0.6, extra);
+    if (href === "") return [`<g>${element}</g>`];
     const id = ids.get(href) ?? ids.set(href, ids.size).get(href)!;
-    return [link(href, title, shape, `p${id}`)];
+    return [link(href, title, element, `p${id}`)];
   };
 
   const others = input.others(view.visible).map((o) => ({ ...o, polys: project(o.outline, view) }));
@@ -77,19 +88,20 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
 
   const legend = input.items.length === 0 ? undefined : textAt("k", frame.left, layout.legendY + 10, 11, `Names are in the list of ${input.itemUnit}, every area is a link`);
   // Back to front: the other places in view (plain ground), siblings (skies), the selected fill, its children (their edges are the ground colour), the parent's boundary, the selected boundary.
+  const landIn = sprites !== undefined && input.landTier !== undefined && (input.land?.length ?? 0) > 0 ? { level: "land", tier: input.landTier, code: "land" } as const : undefined;
+  const landShapes = (cls: string, width: number | undefined) =>
+    sprites !== undefined ? (landIn === undefined ? [] : [shapeOf(landIn, [], cls, width, ' pointer-events="none"')]) : land.flatMap((polys) => (d(polys) === "" ? [] : [shapeOf(undefined, polys, cls, undefined, ' pointer-events="none"')]));
   const shapes = [
-    ...land.flatMap((polys) => (d(polys) === "" ? [] : [`<path d="${d(polys)}" class="land" fill-rule="evenodd" pointer-events="none"/>`])),
-    ...others.flatMap((o) => drawn(o.href, o.name, o.polys, 'class="ot" stroke-width="0.6" stroke-linejoin="round" fill-rule="evenodd"')),
-    ...siblings.flatMap((s) => drawn(s.href, s.name, s.polys, 'class="sb" stroke-width="0.6" stroke-linejoin="round" fill-rule="evenodd"')),
+    ...landShapes("land", undefined),
+    ...others.flatMap((o) => drawn(o.href, o.name, o.polys, o.shape, "ot")),
+    ...siblings.flatMap((s) => drawn(s.href, s.name, s.polys, s.shape, "sb")),
     // The coast and rivers: the edge of the land, over the places beside it (their own edges are thinner and would hide it).
-    ...land.flatMap((polys) => (d(polys) === "" ? [] : [`<path d="${d(polys)}" class="coast" fill-rule="evenodd"/>`])),
-    ...(own === undefined ? [] : [`<path d="${d(own.polys)}" class="sel" fill-rule="evenodd" pointer-events="none"/>`]),
+    ...landShapes("coast", undefined),
+    ...(own === undefined ? [] : [shapeOf(selected?.shape, own.polys, "sel", undefined, ' pointer-events="none"')]),
     // Children: outlined only, but the inside is still clickable (a painted fill with no opacity). Without a selected place (the index) they are siblings.
-    ...children.flatMap((g) => drawn(g.href, `${g.name}${countText(g.count, input.unit)}`, g.polys, selected === undefined
-      ? 'class="sb" stroke-width="0.6" stroke-linejoin="round" fill-rule="evenodd"'
-      : 'class="ch" fill="#000" fill-opacity="0" stroke-width="0.6" stroke-linejoin="round" fill-rule="evenodd"')),
-    ...(parent === undefined ? [] : [`<path d="${d(parent.polys)}" class="par" fill="none" stroke-width="1" stroke-linejoin="round" pointer-events="none"/>`]),
-    ...(own === undefined ? [] : [`<path d="${d(own.polys)}" class="sl" stroke-width="2" stroke-linejoin="round" fill-rule="evenodd"/>`]),
+    ...children.flatMap((g) => drawn(g.href, `${g.name}${countText(g.count, input.unit)}`, g.polys, g.shape, selected === undefined ? "sb" : "ch", selected === undefined ? "" : ' fill="#000" fill-opacity="0"')),
+    ...(parent === undefined ? [] : [shapeOf(input.parent?.shape, parent.polys, "par", 1, ' fill="none" pointer-events="none"')]),
+    ...(own === undefined ? [] : [shapeOf(selected?.shape, own.polys, "sl", 2)]),
   ];
   // (the shapes are built after the names so a link can hold its own)
   // Names are the top layer, above every shape, so no later shape paints over one. A name that belongs to a link
@@ -97,6 +109,8 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
   const lit = labels.flatMap((l) => (l.href === "" || !ids.has(l.href) ? [] : [ids.get(l.href)!]));
   const hover = lit.length === 0 ? "" : `<style>${lit.map((id) => `svg:has(#p${id}:hover) #l${id} text,svg:has(#p${id}:focus-visible) #l${id} text{fill:var(--map-on-hover)}`).join("")}</style>`;
   const names = labels.map((l) => (l.href !== "" && ids.has(l.href) ? `<g id="l${ids.get(l.href)}" pointer-events="none">${labelMarkup(l)}</g>` : labelMarkup(l)));
-  const map = [hover, ...shapes, ...dots, ...names, ...pin].join("");
+  // Shared sprites are in metres: one transform fits them to the canvas, and `--u` (metres per px) keeps the lines the same width on every map.
+  const ground = sprites === undefined ? shapes : [`<g transform="matrix(${view.scale.toPrecision(9)} 0 0 ${(-view.scale).toPrecision(9)} ${view.x(0).toFixed(3)} ${view.y(0).toFixed(3)})" style="--u:${(1 / view.scale).toFixed(3)}">${shapes.join("")}</g>`];
+  const map = [hover, ...ground, ...dots, ...names, ...pin].join("");
   return shell(input, options, { layout, scale: view.scale, map, note, ...(legend === undefined ? {} : { legend }) });
 }

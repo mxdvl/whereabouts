@@ -1,7 +1,8 @@
 /** HTML pages: pure functions from structured query results to markup. No I/O. */
 import { EXAMPLES, jsonExample } from "./examples.ts";
 import { PALETTE } from "./theme.ts";
-import { mapVariables } from "./map-style.ts";
+import { MAP_RULES, mapVariables } from "./map-style.ts";
+import { SPRITE_RULES } from "./place-map/sprites.ts";
 import { LADDER_CSS } from "./ladder/l3-details.ts";
 import { html, raw, type Html } from "./html.ts";
 import type { NeighbourResult, PostcodeAnswer } from "./queries.ts";
@@ -46,6 +47,7 @@ const STYLE = `
   }
 }
 ${mapVariables(":root")}
+${MAP_RULES}${SPRITE_RULES}
 * { box-sizing: border-box; }
 body { margin: 0; font: 1rem/1.5 var(--font); color: var(--text); background: var(--background); }
 header, main, footer { max-width: 52rem; margin: 0 auto; padding: 1rem; }

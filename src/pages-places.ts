@@ -1,7 +1,6 @@
 /** HTML for the place pages and the link sections every page shares. Pure: no I/O. */
 import { html, type Html } from "./html.ts";
 import { layout, type Provenance } from "./pages.ts";
-import { placeMap } from "./place-maps.ts";
 import { renderLadder } from "./ladder/index.ts";
 import { LEVELS, linksFor, type Geography, type Place } from "./places.ts";
 
@@ -61,8 +60,8 @@ export function sections(geo: Geography, target: Place): Html {
   return html`${renderLadder(geo, target)}${neighbourLinks.length === 0 ? "" : html`<h2>Neighbouring areas</h2><ol>${neighbourLinks.map((place) => html`<li><a href="${place.path}">${place.name}</a></li>`)}</ol>`}`;
 }
 
-/** `map` replaces the inline map (the pre-built site shows an `<img>` of the map's own SVG file). */
-export function placePage(geo: Geography, target: Place, provenance: Provenance, map: Html | undefined = placeMap(geo, target)): Html {
+/** `map` is the inline map, drawn at build time (`pipeline/site.ts`): pages built on demand have none. */
+export function placePage(geo: Geography, target: Place, provenance: Provenance, map?: Html): Html {
   const { links } = linksFor(geo, target);
   const parent = Object.values(links.parents).at(-1);
   return layout(
