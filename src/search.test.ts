@@ -149,3 +149,17 @@ test("every search example on the landing page resolves", async () => {
     ok(res.status === 200 || (res.status === 302 && (await get(res.headers.get("location")!)).status === 200), e.path);
   }
 });
+
+test("Welsh names find authorities, regions and nations, with or without accents", () => {
+  equal(onlyMatch(searchPlaces(geo, "Caerdydd"))?.path, "/administrative/W06000015");
+  equal(onlyMatch(searchPlaces(geo, "Ynys Môn"))?.path, "/administrative/W06000001");
+  equal(onlyMatch(searchPlaces(geo, "ynys mon"))?.path, "/administrative/W06000001");
+  equal(onlyMatch(searchPlaces(geo, "Abertawe"))?.path, "/administrative/W06000011");
+  deepEqual(codes("Casnewydd", "authority"), ["W06000022"]);
+  ok(codes("Cymru", "nation").includes("W92000004"));
+  deepEqual(codes("Lloegr", "nation"), ["E92000001"]);
+  equal(onlyMatch(searchPlaces(geo, "Llundain"))?.path, "/administrative/E12000007");
+  equal(onlyMatch(searchPlaces(geo, "De Ddwyrain Lloegr"))?.path, "/administrative/E12000008");
+  // The result is the same place under its English name: the names and codes in the output do not change.
+  deepEqual(names("Caerdydd", "authority"), ["Cardiff"]);
+});

@@ -10,6 +10,7 @@
  * postcode, nation > region > authority > ward) is hidden: following the shown one reaches it.
  */
 import { normalise } from "./wards.ts";
+import { WELSH_NAMES } from "./welsh-names.ts";
 import { ancestors, pathFor, PLURAL_OF, authorities, postalCodes, placeAt, nations, regions, type Geography, type Level, type Place } from "./places.ts";
 
 export const GROUP_LIMIT = 25;
@@ -64,6 +65,9 @@ const postcodesOf = (n: number): string => `${n.toLocaleString("en-GB")} ${n ===
 type Entry = Readonly<{ level: "ward" | "authority" | "region" | "nation"; code: string; name: string; keys: readonly string[]; context?: string }>;
 const entryCache = new WeakMap<Geography["wards"], readonly Entry[]>();
 
+/** The normalised names a place is found by: English, and Welsh where it has one (`welsh-names.ts`). */
+const namesOf = ({ code, name }: Readonly<{ code: string; name: string }>): readonly string[] => [name, WELSH_NAMES[code]?.cymraeg].filter((n) => n !== undefined).map(normalise);
+
 function entries(geo: Geography): readonly Entry[] {
   const known = entryCache.get(geo.wards);
   if (known !== undefined) return known;
@@ -71,9 +75,9 @@ function entries(geo: Geography): readonly Entry[] {
   for (const ward of geo.wards.wards) wardCounts.set(ward.lad, (wardCounts.get(ward.lad) ?? 0) + 1);
   const made: Entry[] = [
     ...geo.wards.wards.map((w) => ({ level: "ward" as const, code: w.code, name: w.name, keys: [w.name, w.nameCy].filter((n) => n !== undefined).map(normalise), context: w.ladName })),
-    ...authorities(geo).map((a) => ({ level: "authority" as const, code: a.code, name: a.name, keys: [normalise(a.name)], context: `${wardCounts.get(a.code) ?? 0} wards` })),
-    ...regions(geo).map((r) => ({ level: "region" as const, code: r.code, name: r.name, keys: [normalise(r.name)] })),
-    ...nations(geo).map((n) => ({ level: "nation" as const, code: n.code, name: n.name, keys: [normalise(n.name)] })),
+    ...authorities(geo).map((a) => ({ level: "authority" as const, code: a.code, name: a.name, keys: namesOf(a), context: `${wardCounts.get(a.code) ?? 0} wards` })),
+    ...regions(geo).map((r) => ({ level: "region" as const, code: r.code, name: r.name, keys: namesOf(r) })),
+    ...nations(geo).map((n) => ({ level: "nation" as const, code: n.code, name: n.name, keys: namesOf(n) })),
   ];
   entryCache.set(geo.wards, made);
   return made;
