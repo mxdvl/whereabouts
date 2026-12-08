@@ -1,6 +1,6 @@
 {
   "name": "@mxdvl/whereabouts",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "MCP server for consistent, structured UK geography: wards, neighbours and maps for England and Wales.",
   "type": "module",
   "license": "MIT AND OGL-UK-3.0",
