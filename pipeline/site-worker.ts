@@ -7,7 +7,8 @@ import "temporal-polyfill/global";
 import { loadOutlines, loadPostal, loadWards, openPostcodes } from "../src/node.ts";
 import type { ShapedGeography as Geography } from "../src/places.ts";
 import { murmur3_32 } from "./murmur3.ts";
-import { renderPages, type Written } from "./site.ts";
+import { renderPages } from "./site.ts";
+import type { Written } from "./site-build.ts";
 import { buildSprites } from "./sprites.ts";
 
 export type Job = Readonly<{ index: number; workers: number; root: string; only?: readonly string[]; sectors: boolean }>;

@@ -17,13 +17,9 @@ import { areas, nations, pathFor, placeAt, regions, authorities, type Place, typ
 import { neighbouringWards, postcodeProvenance } from "../src/queries.ts";
 import type { WardCode } from "../src/codes.ts";
 import type { Sprites } from "../src/place-map/sprites.ts";
-import { SECURITY } from "../src/http.ts";
 import { buildSprites } from "./sprites.ts";
+import { buildSite, defaultWorkers, HEADERS } from "./site-build.ts";
 
-/** Workers Static Assets `_headers`: the page headers of the Worker's own pages, for every asset. */
-export const HEADERS = `/*\n${Object.entries(SECURITY).map(([name, value]) => `  ${name}: ${value}`).join("\n")}\n`;
-
-export type Written = Readonly<{ kind: string; path: string; bytes: number }>;
 export type Sink = (file: string, text: string, kind: string) => void;
 
 /** What to leave out: sector pages when the site would not fit the 20,000 files of the free plan. */
@@ -63,7 +59,6 @@ export function renderSite(geo: Geography, sink: Sink, options: SiteOptions = {}
 }
 
 if (import.meta.main) {
-  const { buildSite, defaultWorkers } = await import("./site-build.ts");
   /** `SITE_ONLY=/administrative/E05009374,/postal/e15` builds just those pages (and every sprite) into `dist/site-partial/`, to look at them. */
   const only = process.env["SITE_ONLY"]?.split(",");
   const final = new URL("../dist/site/", import.meta.url).pathname;
