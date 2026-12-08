@@ -116,7 +116,11 @@ On pushes to `main`, the release workflow opens or updates a Version Packages PR
 the package version and generates the changelog. Enable **Allow GitHub Actions to create and
 approve pull requests** in repository Actions settings. Review and merge that PR when ready;
 PRs opened with `GITHUB_TOKEN` do not trigger the usual PR checks, so run `mise run ci` on
-the release PR before merging. The workflow does not publish to npm. When explicitly authorised
-to publish, run `pnpm exec changeset publish` from the merged `main` with npm authentication
-configured, and push the generated tag through the normal authorised release process. The Worker
+the release PR before merging. Merging the Version Packages PR publishes to npm: the same workflow
+then runs `changeset publish` (which builds through `prepack`) using npm trusted publishing (OIDC), so
+there is no npm token in the repository. One-off setup: publish the first version by hand
+(`npm login`, then `npm publish --access public` from a clean checkout of the release commit), then on
+npmjs.com open the package's settings, add a trusted publisher (GitHub Actions, repository
+`mxdvl/whereabouts`, workflow `release.yml`). From then on merging the Version Packages PR publishes
+with provenance. The Worker
 deployment is separate and follows the Cloudflare configuration above.
