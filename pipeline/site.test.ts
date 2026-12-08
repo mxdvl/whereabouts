@@ -1,9 +1,13 @@
-import { equal, ok } from "node:assert/strict";
+import { deepEqual, equal, ok } from "node:assert/strict";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, type Dirent } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import { test } from "node:test";
 import "temporal-polyfill/global";
 import { loadOutlines, loadPostal, loadWards, openPostcodes } from "../src/node.ts";
 import { hilbert } from "./sprites.ts";
 import { renderSite } from "./site.ts";
+import { buildSite } from "./site-build.ts";
 
 const postal = loadPostal();
 const geo = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines(), ...(postal === undefined ? {} : { postal }) };
@@ -33,4 +37,22 @@ test("a page draws its map from shared sprites: a <use> per place, no path of it
 test("the Hilbert order keeps neighbours together", () => {
   ok(Math.abs(hilbert(10, 10, 4) - hilbert(10, 11, 4)) < 8);
   equal(hilbert(0, 0, 4), 0);
+});
+
+test("the output is the same tree, byte for byte, for 1 and for 3 workers", async () => {
+  const only = ["/administrative/E92000001", "/administrative/E12000007", "/administrative/E05009374", "/administrative/E07000200", "/postal/e15", "/postal/e15-2", "/postal/e15-2"];
+  const dir = mkdtempSync(join(tmpdir(), "site-"));
+  try {
+    const one = await buildSite({ root: join(dir, "one"), workers: 1, only });
+    const three = await buildSite({ root: join(dir, "three"), workers: 3, only });
+    ok(three.perWorker.filter((w) => w.files.some((f) => f.kind !== "sprite")).length > 1, "the pages were shared out");
+    const tree = (root: string) => (readdirSync(root, { recursive: true, withFileTypes: true }) as Dirent[]).filter((e) => e.isFile()).map((e) => relative(root, join(e.parentPath, e.name))).sort();
+    const a = tree(join(dir, "one")), b = tree(join(dir, "three"));
+    deepEqual(a, b);
+    ok(a.some((f) => f.endsWith("index.html")) && a.includes("_headers"));
+    for (const f of a) ok(readFileSync(join(dir, "one", f)).equals(readFileSync(join(dir, "three", f))), f);
+    deepEqual(one.files, three.files);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -6,10 +6,8 @@
  * (no timestamps), touches nothing in `data/cache`. Each file is written as soon as it is rendered, so memory
  * holds the data and one page, never the site.
  */
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { renameSync, rmSync } from "node:fs";
 import "temporal-polyfill/global";
-import { loadOutlines, loadPostal, loadWards, openPostcodes } from "../src/node.ts";
 import { toString } from "../src/html.ts";
 import { details, indexPage, placePage, sections } from "../src/pages-places.ts";
 import { wardPage } from "../src/pages.ts";
@@ -65,29 +63,23 @@ export function renderSite(geo: Geography, sink: Sink, options: SiteOptions = {}
 }
 
 if (import.meta.main) {
+  const { buildSite, defaultWorkers } = await import("./site-build.ts");
   /** `SITE_ONLY=/administrative/E05009374,/postal/e15` builds just those pages (and every sprite) into `dist/site-partial/`, to look at them. */
   const only = process.env["SITE_ONLY"]?.split(",");
   const final = new URL("../dist/site/", import.meta.url).pathname;
   // Built beside the last site and swapped in at the end: a build that is stopped half way leaves the last one in place.
   const root = new URL(only === undefined ? "../dist/site-building/" : "../dist/site-partial/", import.meta.url).pathname;
-  rmSync(root, { recursive: true, force: true });
-  const postal = loadPostal();
-  const geo: Geography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines(), ...(postal === undefined ? {} : { postal }) };
-  const counts = new Map<string, number>();
-  const bytes = new Map<string, number>();
+  const workers = Number(process.env["SITE_WORKERS"] ?? defaultWorkers());
   const start = performance.now();
-  const sectors = process.env["SITE_SECTORS"] !== "0";
-  const wanted = (path: string) => only === undefined || only.includes(path);
-  renderSite(geo, (file, text, kind) => {
-    const target = join(root, file);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, text);
-    counts.set(kind, (counts.get(kind) ?? 0) + 1);
-    bytes.set(kind, (bytes.get(kind) ?? 0) + Buffer.byteLength(text));
-  }, { sectors, wanted });
+  const { files, perWorker } = await buildSite({ root, workers, sectors: process.env["SITE_SECTORS"] !== "0", ...(only === undefined ? {} : { only }) });
   if (only === undefined) {
     rmSync(final, { recursive: true, force: true });
     renameSync(root, final);
   }
-  console.log(`site: ${[...counts].map(([k, n]) => `${n} ${k}`).join(", ")} in ${((performance.now() - start) / 1000).toFixed(1)} s, peak ${(process.resourceUsage().maxRSS / 1024).toFixed(0)} MB`);
+  const kinds = new Map<string, number>();
+  for (const file of files) kinds.set(file.kind, (kinds.get(file.kind) ?? 0) + 1);
+  const total = files.reduce((sum, file) => sum + file.bytes, 0);
+  const seconds = (performance.now() - start) / 1000;
+  console.log(`site: ${[...kinds].map(([k, n]) => `${n} ${k}`).join(", ")}; ${files.length} files, ${(total / 2 ** 20).toFixed(1)} MB, ${workers} workers, ${seconds.toFixed(1)} s`);
+  console.log(`memory: peak RSS of the process ${(process.resourceUsage().maxRSS / 1024).toFixed(0)} MB; heap per worker ${perWorker.map((w) => w.heapMB.toFixed(0)).join(", ")} MB; busy ${perWorker.map((w) => w.seconds.toFixed(0)).join(", ")} s`);
 }
