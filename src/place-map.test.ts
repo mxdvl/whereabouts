@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
+import { loadOutlines, loadPostal, loadWards, openPostcodes } from "./node.ts";
 import { placeAt, type Geography } from "./places.ts";
 import { placeMapFor } from "./place-maps.ts";
 
@@ -14,9 +14,18 @@ test("administrative maps retain collision-aware names and links", () => {
   assert.ok(!map.svg.includes('class="mk"'));
 });
 
-test("postal maps are intentionally empty until OA-derived outlines exist", () => {
+test("postal maps need the built shapes; with them every level is drawn, dots on the sector view only", () => {
   for (const [level, code] of [["area", "HP"], ["district", "HP10"], ["sector", "HP10 8"]] as const)
-    assert.equal(placeMapFor(geo, at(level, code)), undefined);
+    assert.equal(placeMapFor(geo, at(level, code)), undefined, "no shapes loaded, no map");
+  const postal = loadPostal();
+  if (postal === undefined) return; // data/postal/ is built by `mise run data -- postal`
+  const withPostal = { ...geo, postal };
+  const draw = (level: "area" | "district" | "sector", code: string) => placeMapFor(withPostal, at(level, code))!;
+  const [area, district, sector] = [draw("area", "HP"), draw("district", "HP10"), draw("sector", "HP10 8")] as const;
+  assert.ok(area.svg.includes('href="/postal/hp10"'));
+  assert.ok(district.svg.includes('href="/postal/hp10-8"'));
+  assert.ok(!area.svg.includes('class="ink"') && !district.svg.includes('class="ink"'));
+  assert.ok(sector.svg.includes('class="ink"'));
 });
 
 /** Segment lengths of a ring written `M x y L x y ... Z`, with the one that closes it last. */

@@ -2,12 +2,15 @@
  * The map of a place, for its page and its PNG: one design for every level (GitHub issue 37, pull
  * request 38), drawn by `place-map/`. No I/O, so it runs on Workers.
  *
- * Administrative maps name their real areas with collision handling. Postal boundaries
- * are deliberately behind the `postalMap` extension point until OA21 outlines are built.
+ * Administrative maps name their real areas with collision handling. Postal maps are drawn from the
+ * outlines derived from Output Areas (`postal-map.ts`) when `geo.postal` is loaded.
  */
 import { figure } from "./pages.ts";
 import { html, type Html } from "./html.ts";
 import type { Geography, Place } from "./places.ts";
+import { toBng } from "./bng.ts";
+import { postalInputFor } from "./postal-map.ts";
+import { postcodeProvenance } from "./queries.ts";
 import { altInputFor, indexInputFor, renderPlaceMap, type AltInput } from "./place-map/index.ts";
 
 export type PlaceMap = Readonly<{
@@ -21,14 +24,18 @@ export type PlaceMap = Readonly<{
 export type MapOptions = Readonly<{ embedded?: boolean }>;
 
 const drawn = (input: AltInput | undefined, options: MapOptions, caption?: string): PlaceMap | undefined =>
-  input === undefined || (input.ground.length === 0)
+  input === undefined || (input.ground.length === 0 && input.selected === undefined)
     ? undefined
     : { svg: renderPlaceMap(input, options), name: input.name, ...(caption === undefined ? {} : { caption }) };
 
-/** The map of a place and what to say under it, or `undefined` when the level has none (a ward and a postcode already have theirs). */
-function postalMap(_geo: Geography, _target: Place, _options: MapOptions): PlaceMap | undefined {
-  // OA-derived postal outlines will be rendered here. Until then, do not invent a boundary or show interim dots.
-  return undefined;
+/** The map of a postal place from its derived outline, or `undefined` when the shapes are not loaded or the place has none. Dots on the sector view only. */
+function postalMap(geo: Geography, target: Place, options: MapOptions): PlaceMap | undefined {
+  if (geo.postal === undefined) return undefined;
+  const { attribution } = postcodeProvenance(geo.wards, geo.postcodes);
+  const postcodes = target.level === "sector"
+    ? geo.postcodes.inArea(/^[A-Z]+/.exec(target.code)![0]).filter((r) => r.postcode.slice(0, -2) === target.code).map((r) => toBng(r.latitude, r.longitude))
+    : [];
+  return drawn(postalInputFor(geo.postal, target, { attribution, vintage: "2021", postcodes }), options);
 }
 
 export function placeMapFor(geo: Geography, target: Place, { embedded = false }: MapOptions = {}): PlaceMap | undefined {

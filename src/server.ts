@@ -4,6 +4,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { BASE_URL, findTyped, linksFor, linksOut, parseTyped, pathFor, placeAt, postcodesIn, urlFor } from "./places.ts";
 import { searchPlaces, onlyMatch } from "./search.ts";
 import type { Outlines } from "./outlines.ts";
+import type { PostalShapes } from "./postal-map.ts";
 import { placeMapFor } from "./place-maps.ts";
 import type { PostcodeLookup } from "./postcode.ts";
 import { findWard, lookupPostcode, neighbouringWards, postcodeProvenance, type WardOut, type WardResult } from "./queries.ts";
@@ -49,6 +50,8 @@ export type ServerOptions = Readonly<{
   rasterise: Rasterise;
   /** Authority, region and nation outlines, for the maps of those places and of postcode areas, districts and sectors. */
   outlines?: Outlines;
+  /** Postal outlines derived from Output Areas, for the maps of areas, districts and sectors. */
+  postal?: PostalShapes;
   /** Where the pages live, for the URLs in results. Defaults to the public site. */
   baseUrl?: string;
 }>;
@@ -74,8 +77,8 @@ const png = (rasterise: Rasterise, svg: string) => ({
 /** `1 ward`, `2 wards`: the singular for one. */
 const count = (n: number, word: string, plural = `${word}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? word : plural}`;
 
-export function createServer({ wards: index, postcodes, rasterise, outlines, baseUrl = BASE_URL }: ServerOptions): McpServer {
-  const geo = { wards: index, postcodes, ...(outlines === undefined ? {} : { outlines }) };
+export function createServer({ wards: index, postcodes, rasterise, outlines, postal, baseUrl = BASE_URL }: ServerOptions): McpServer {
+  const geo = { wards: index, postcodes, ...(outlines === undefined ? {} : { outlines }), ...(postal === undefined ? {} : { postal }) };
   const wardUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}${pathFor("ward", code)}`;
   const authorityUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}${pathFor("authority", code)}`;
   const withUrls = (ward: WardOut): WardOut & { url: string; authorityUrl: string } => ({ ...ward, url: wardUrl(ward.code), authorityUrl: authorityUrl(ward.authorityCode) });

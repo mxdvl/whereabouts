@@ -11,7 +11,7 @@ import { feature, mergeArcs, quantize } from "topojson-client";
 import { planarTriangleArea, presimplify } from "topojson-simplify";
 import type { Topology } from "topojson-specification";
 
-type Stored = { type: string; arcs: unknown; properties: Record<string, unknown> };
+export type Stored = { type: string; arcs: unknown; properties: Record<string, unknown> };
 
 export type Level = Readonly<{
   /** Name of the object in the output. */
@@ -47,7 +47,7 @@ function inside(point: readonly number[], ring: readonly (readonly number[])[]):
  * The geometry without its zero-area polygons (slivers and lines in the source). They hide no
  * ground, and a ring of no area confuses the dissolving.
  */
-function solid(full: Topology, geometry: Stored): Stored {
+export function solid(full: Topology, geometry: Stored): Stored {
   const polygons = geometry.type === "Polygon" ? [geometry.arcs] : (geometry.arcs as unknown[]);
   const kept = polygons.filter((arcs) => {
     const { geometry: g } = feature(full, { type: "Polygon", arcs } as never) as unknown as { geometry: GeoJSON.Polygon };
@@ -91,7 +91,7 @@ export function closeRings(rings: readonly number[][], coordinatesOf: (rings: nu
  * group pinched at a point has several exteriors (the South East does). So rings are classified
  * here by winding, as the source wound its outer rings, and each hole goes to the smallest exterior around it.
  */
-function dissolve(full: Topology, members: readonly Stored[]): { type: "MultiPolygon"; arcs: number[][][][] } {
+export function dissolve(full: Topology, members: readonly Stored[]): { type: "MultiPolygon"; arcs: number[][][][] } {
   const coordinatesOf = (arcs: number[][]) => (feature(full, { type: "Polygon", arcs } as never) as unknown as { geometry: GeoJSON.Polygon }).geometry.coordinates[0]!;
   const rings = closeRings((mergeArcs(full, members as never).arcs as unknown as number[][][][]).flat() as unknown as number[][], coordinatesOf).map((arcs) => {
     const coordinates = coordinatesOf([arcs]);

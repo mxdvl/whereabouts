@@ -9,6 +9,7 @@ import { html, toString, type Html } from "./html.ts";
 import { details, type Row, indexPage, placePage, sections } from "./pages-places.ts";
 import { indexMapHtml } from "./place-maps.ts";
 import type { Outlines } from "./outlines.ts";
+import type { PostalShapes } from "./postal-map.ts";
 import { areas, linksFor, linksOut, nations, placeAt, levelOfPath, PLURAL_OF, urlFor, type Geography, type Place } from "./places.ts";
 import { landingPage, notFoundPage, postcodePage, searchPage, wardPage, type Provenance } from "./pages.ts";
 import { parsePostcode, type PostcodeLookup } from "./postcode.ts";
@@ -16,7 +17,7 @@ import { lookupPostcode, neighbouringWards, postcodeProvenance, type PostcodeRes
 import { levelShown, onlyMatch, searchPlaces } from "./search.ts";
 import type { WardIndex } from "./wards.ts";
 
-export type Deps = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup; outlines?: Outlines }>;
+export type Deps = Readonly<{ wards: WardIndex; postcodes: PostcodeLookup; outlines?: Outlines; postal?: PostalShapes }>;
 
 const SECURITY = {
   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -118,7 +119,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
 }
 
-async function route(request: Request, { wards, postcodes, outlines }: Deps): Promise<Response> {
+async function route(request: Request, { wards, postcodes, outlines, postal }: Deps): Promise<Response> {
   const url = new URL(request.url);
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
@@ -126,7 +127,7 @@ async function route(request: Request, { wards, postcodes, outlines }: Deps): Pr
 
   const format = preferredFormat(request.headers.get("accept"));
   const provenance = postcodeProvenance(wards, postcodes);
-  const geo = { wards, postcodes, ...(outlines === undefined ? {} : { outlines }) };
+  const geo = { wards, postcodes, ...(outlines === undefined ? {} : { outlines }), ...(postal === undefined ? {} : { postal }) };
   /** What every JSON page adds: where it is and every link out. */
   const placed = (target: Place) => {
     const { links, postcodesTotal } = linksFor(geo, target);
