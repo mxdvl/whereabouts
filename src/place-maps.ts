@@ -1,5 +1,5 @@
 /**
- * The map of a place, for its page and its PNG: one design for every level (GitHub issue 37, pull
+ * The map of a place, for its pre-built page: one design for every level (GitHub issue 37, pull
  * request 38), drawn by `place-map/`. No I/O, so it runs on Workers.
  *
  * Administrative maps name their real areas with collision handling. Postal maps are drawn from the

@@ -22,10 +22,10 @@ Needs **Node.js 26 or newer** (it uses `Temporal`). Add it to your MCP client:
 
 | Tool | Does |
 | --- | --- |
-| `find_postcode` | Where is this postcode? Ward, local authority, sector, location, links to findthatpostcode and OpenStreetMap, and a map with the postcode marked. |
+| `find_postcode` | Where is this postcode? Ward, local authority, sector, location, links to findthatpostcode and OpenStreetMap, and the URL of its ward's page, which draws the map. |
 | `find_ward` | Look up wards by name (English or Welsh) or code, optionally narrowed by `authority`. |
-| `postcode_area` | A postcode area (`E`), district (`E9`) or sector (`E9 5`) in any case or spacing: counts, wards, local authorities, page URLs for its parent and children, and a PNG map of its postcodes over the wards or authorities they fall in. |
-| `neighbouring_wards` | The wards that border a ward, with a PNG map. `svg: true` also returns the SVG. |
+| `postcode_area` | A postcode area (`E`), district (`E9`) or sector (`E9 5`) in any case or spacing: counts, wards, local authorities, page URLs for its parent and children, and its page URL (the map is on the page). |
+| `neighbouring_wards` | The wards that border a ward, and the URL of its page, which draws the map. |
 
 Ward names are not unique (there are 12 called "Abbey"). An ambiguous name returns the candidates;
 call again with `authority` (a local authority name) or the ward code.
@@ -34,20 +34,22 @@ Every result carries `vintage` (the boundary date) and the `attribution` that mu
 Neighbours are wards whose boundaries share an edge in the ONS data, so wards separated by water
 are not neighbours.
 
-Maps are rendered with your system fonts, so text may look slightly different between machines.
+No tool returns an image: maps are drawn into the pre-built pages (the Worker has 10 ms of CPU per request, so it renders nothing), and a result names the page that has the map (`Map: <url>`).
 
 ## Web pages and JSON
 
-The deployed Worker also serves people. One rule everywhere: a URL returns HTML only when the request's `Accept` names `text/html` and ranks it at least as high as JSON. Anything else (no `Accept`, `*/*`, `text/*`, `application/json`) gets JSON, the same object as the MCP tool's `structuredContent`; only `/` answers those with plain text. Responses carry `Vary: Accept`. Not found is always 404 (including a search with no match); bad input is 400 or 404. Non-canonical URLs (lower-case codes, `E152GW`, trailing slashes) redirect with 308; `/search` redirects with 302. The JSON routes send no CORS headers.
+The deployed site also serves people. **Pages and maps are pre-built** (`mise run site`, `pipeline/site.ts`) into `dist/site/` and served as Workers Static Assets, which cost no CPU: every ward, authority, region, nation, postcode area, district and sector, and the two indexes (about 19,100 pages), with the maps drawn from a few shared sprites in `/maps/` (one `<use>` per place, names laid out at build time, no JavaScript). The Worker answers only what is dynamic and cheap: JSON, postcode pages, search, the landing page, fonts and `/mcp`.
+
+**HTML and JSON have separate URLs** (assets cannot negotiate on `Accept`): the page is `/administrative/E05009374`, its data is `/administrative/E05009374.json`, the same object as the MCP tool's `structuredContent` (plus `url` and `json`). `/` is the landing page and `/index.txt` its plain text. There is no content negotiation, no `Vary`, and `Accept` is ignored. Not found is 404 (including a search with no match); bad input is 400 or 404; `/search` redirects with 302 (`/search.json?q=` to the `.json` of the place). A postcode page is built on demand and has no map (individual postcodes are not pre-built); it links to its ward's page. The JSON routes send no CORS headers.
 
 | URL | Shows |
 | --- | --- |
-| `/` | What this is, a search box, how to connect an MCP client (plain text for non-browsers) |
+| `/` | What this is, a search box, how to connect an MCP client (`/index.txt`: plain text) |
 | `/postal/e15-2gw` | A postcode: ward, map, location, links. The code shape tells the level: `/postal/hp` area, `/postal/hp11` district, `/postal/hp11-1` sector, `/postal/hp11-1aa` postcode. Lower case, `-` for the space; no other spelling resolves |
 | `/administrative/E05009374` | Ward details, map, neighbouring wards. The GSS code tells the level: `E05` ward, `E06`-`E09` authority, `E12` region, `E92` nation |
 | `/administrative` | The nations: England and Wales, then regions, authorities and wards |
 | `/postal` | The postcode areas: then districts, sectors and postcodes |
-| `/search?q=` | A postcode, a name or a code: redirects to the page when one result remains, or lists results by level. `&show=wards` lists every ward of a capped group |
+| `/search?q=` | A postcode, a name or a code (`/search.json?q=` for JSON): redirects to the page when one result remains, or lists results by level. `&show=wards` lists every ward of a capped group |
 | `/mcp` | The MCP endpoint (streamable HTTP) |
 
 Every page names how it relates to other places, in HTML and in JSON (`links: { parents, contains, neighbours }`, each entry `{ level, code, name, path, url }`, plus `count` and `unit` where it holds something). There is no generic bucket: `parents` is keyed by level (`nation`, `region`, `authority`, `ward`, `area`, `district`, `sector`, only those that apply; a postcode has all of its own), `contains` by plural level of the children (`wards`, `sectors`, `districts`, `postcodes`, ...; arrays), `neighbours` by `wards` or `authorities`. In HTML the parents are the rows of one details table (Nation, Region, Local authority, Ward, Postcode area, Postcode district, Postcode sector, largest first), each value a link to that place's page; there is no breadcrumb, and the header links to `/`. Children and neighbours are listed under headings that say what they are ("Wards in Hackney (21)", "Neighbouring wards (5)"); external services sit together in an "Elsewhere" row. Lists of postcodes are capped at 300 per page (`postcodesTotal` says how many there are). MCP results carry the same page URLs (`url` fields) and `links` shape, built from the Worker's own origin, or from `WHEREABOUTS_BASE_URL` (default `https://whereabouts.mxdvl.com`) for the stdio server. `src/places.ts` is the single source of these links; `src/links.test.ts` crawls them.

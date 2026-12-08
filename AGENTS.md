@@ -11,7 +11,8 @@ Everything goes through mise tasks (`mise tasks`); CI runs the same ones.
 ```sh
 mise run check                 # typecheck + lint + tests (must pass; offline)
 mise run ci                    # check + build
-mise run dev                   # Worker locally on 127.0.0.1:8799
+mise run site                  # pre-build pages and map sprites into dist/site (about 11 min, offline, cached)
+mise run dev                   # Worker + pre-built site locally on 127.0.0.1:8799
 mise run preview               # Worker Preview for this branch (never production)
 mise run deploy                # production: only when asked
 mise run data -- <step>        # pipeline: wards, topology, postcodes (offline unless --fetch)
@@ -42,7 +43,7 @@ and subagents can run at once.
   - **Keys inside `structuredContent` and our JSON are `camelCase`** (`ladName`), because JavaScript reads them.
   - **URLs:** lowercase plural nouns (`/postcodes`, `/wards`); postcodes are upper case with `-` (`/postcodes/E15-2GW`).
 - UI text: no parentheses around numbers or codes. A list you can count is a numbered list (`<ol>`; the numbering is the count, so headings carry no count); a per-item quantity is plain muted text after an em dash, `B2 — 65 postcodes` (and `1 postcode`, singular for one). Every place or code shown is a link.
-- Keep tool output small: short text, structured data, a PNG map. SVG only when asked.
+- Keep tool output small: short text, structured data and the page URL that draws the map (`Map: <url>`). No images: the Worker has 10 ms of CPU a request and holds no geometry, so pages and maps are pre-built (`mise run site`, `dist/site/`, Workers Static Assets) and the Worker answers only cheap, dynamic things (JSON at `<path>.json`, postcodes, search, MCP). Guard test: `src/worker-budget.test.ts`. See the CPU time of a request in the Workers log (`cpuTimeMs`, observability is on).
 - Every output carries its vintage and the attribution from NOTICE.md.
 
 ## Hard rules for data and the network

@@ -77,6 +77,7 @@ if (import.meta.main) {
   const only = process.env["SITE_ONLY"]?.split(",");
   const wanted = (path: string) => only === undefined || only.includes(path);
   renderSite(geo, (file, text, kind) => {
+    if (only !== undefined && file === "_headers") return; // a partial site must not look finished to `mise run site`
     const target = join(root, file);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, text);
