@@ -22,7 +22,7 @@ jobs:
         with:
           version-script: pnpm exec changeset version
           # Runs when the Version Packages PR has been merged (no changesets left): builds (`prepack`) and publishes.
-          publish: pnpm exec changeset publish
+          publish-script: pnpm exec changeset publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # No token: npm trusted publishing (OIDC). The workflow's GitHub identity is registered as the package's
