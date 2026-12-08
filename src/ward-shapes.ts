@@ -26,7 +26,7 @@ export type WardShapes = WardIndex & Readonly<{
 }>;
 
 /** Each ward's bounding box: the union of the boxes of the arcs it uses (no geometry decoded). */
-function wardBoxes(packed: Packed, wardArcs: readonly unknown[]): Float64Array {
+function wardBoxes(packed: Packed, wardArcs: readonly (readonly (readonly number[])[] | readonly (readonly (readonly number[])[])[])[]): Float64Array {
   const arcs = arcBoxes(packed);
   const boxes = new Float64Array(4 * wardArcs.length);
   wardArcs.forEach((nested, i) => {
@@ -61,7 +61,7 @@ export function parseWards(source: Packed): WardShapes {
       return { type: "Feature", properties: wards[i]!, geometry: decodeGeometry(packed, geometry, tier) };
     },
     intersecting: (bounds) => {
-      boxes ??= wardBoxes(packed, geometries.map((g) => (g as { arcs?: unknown }).arcs));
+      boxes ??= wardBoxes(packed, geometries.map((g) => g.arcs));
       const b = boxes;
       return wards.filter((_, i) => b[4 * i]! <= bounds.maxE && b[4 * i + 2]! >= bounds.minE && b[4 * i + 1]! <= bounds.maxN && b[4 * i + 3]! >= bounds.minN);
     },

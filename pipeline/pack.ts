@@ -30,5 +30,5 @@ export async function packAll(): Promise<Cached> {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
   }
-  return { path: DATA_DIR, meta: { bytes, service: "packed topologies", fetchedAt: new Date().toISOString() } as never, fetched: true };
+  return { path: DATA_DIR, meta: { source: "pipeline/pack.ts", service: "packed topologies", year: 0, month: 0, fetchedAt: Temporal.Now.instant(), bytes }, fetched: true };
 }

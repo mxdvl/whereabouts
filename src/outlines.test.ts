@@ -2,6 +2,7 @@
 import { equal, ok } from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
+import { WardCode } from "./codes.ts";
 import { ADMINISTRATIVE, dataFilesOf } from "./data-files.ts";
 import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
 
@@ -77,5 +78,5 @@ test("at one tier an authority's outline is the outer edge of its wards: every p
     const g = outlines.get("authority", hackney, tier)!.outline;
     for (const polygon of g.type === "Polygon" ? [g.coordinates] : g.coordinates) for (const ring of polygon) for (const [x, y] of ring) ok(points.has(`${x},${y}`), `tier ${tier}: ${x},${y}`);
   }
-  ok(wards.outline("E05009374" as never, 2).geometry.coordinates.flat(2).length <= wards.outline("E05009374" as never).geometry.coordinates.flat(2).length);
+  ok(wards.outline(WardCode.parse("E05009374"), 2).geometry.coordinates.flat(2).length <= wards.outline(WardCode.parse("E05009374")).geometry.coordinates.flat(2).length);
 });

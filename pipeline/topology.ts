@@ -2,11 +2,9 @@ import { createReadStream } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { Topology } from "topojson-specification";
 import { packFile } from "./pack.ts";
-import { neighbors } from "topojson-client";
-import { topology } from "topojson-server";
 import type { Geometry } from "./geo.ts";
+import { geometriesOf, neighboursOf, topologyOf } from "./geometry.ts";
 import { type Cached, OFFLINE } from "./cache.ts";
 import { boundaryAttribution } from "./attribution.ts";
 import { ADMINISTRATIVE, filesOf } from "../src/data-files.ts";
@@ -14,7 +12,8 @@ import { DATA_DIR } from "./paths.ts";
 import { type Level, type TierParams, tieredTopology } from "./tiered-topology.ts";
 import { fetchWards } from "./wards.ts";
 import type { WardCode } from "../src/codes.ts";
-import { type Ward, WardProperties } from "../src/ward.ts";
+import { WardProperties } from "../src/ward.ts";
+import { AdministrativeTopology } from "../src/topology-schema.ts";
 import { YearMonthCodec } from "../src/temporal.ts";
 
 /**
@@ -34,12 +33,6 @@ export type WardFeature = Readonly<{
   properties: WardProperties;
   geometry: Geometry;
 }>;
-
-type StoredGeometry = { type: string; properties: Ward };
-
-/** The one place we look inside the library's loosely typed `objects`. */
-const geometriesOf = (built: Topology): StoredGeometry[] =>
-  (built.objects["wards"] as unknown as { geometries: StoredGeometry[] }).geometries;
 
 export const TOPOLOGY_FILE = join(DATA_DIR, filesOf(ADMINISTRATIVE).topology);
 
@@ -64,24 +57,28 @@ export async function readWardFeatures(path: string): Promise<readonly WardFeatu
  * Neighbour = shares a boundary of non-zero length (GLOSSARY.md); two wards
  * meeting at a single point share no arc.
  */
-export function buildWardTopology(features: readonly WardFeature[], levels: readonly Level[] = [], params: TierParams = PARAMS): Topology {
-  const full: Topology = topology({ wards: { type: "FeatureCollection", features: [...features] } as never });
-  const geometries = geometriesOf(full);
+export function buildWardTopology(features: readonly WardFeature[], levels: readonly Level[] = [], params: TierParams = PARAMS): AdministrativeTopology {
+  const full = topologyOf("wards", features);
+  const wards = geometriesOf(full, "wards", WardProperties);
 
-  const codes = geometries.map((geometry) => geometry.properties.code);
-  const shared = neighbors(geometries as never);
-  geometries.forEach((geometry, i) => {
-    // A ward with an enclave shares an arc with itself; that is not a neighbour.
-    const names = shared[i]!.filter((j) => j !== i).map((j) => codes[j]!).toSorted();
-    geometry.properties = { ...geometry.properties, neighbours: names };
-  });
+  const codes = wards.map((geometry) => geometry.properties.code);
+  const shared = neighboursOf(wards);
+  full.objects["wards"] = {
+    type: "GeometryCollection",
+    geometries: wards.map((geometry, i) => ({
+      ...geometry,
+      // A ward with an enclave shares an arc with itself; that is not a neighbour.
+      properties: { ...geometry.properties, neighbours: shared[i]!.filter((j) => j !== i).map((j) => codes[j]!).toSorted() },
+    })),
+  };
 
-  return tieredTopology(full, "wards", levels, params);
+  // The one parse of the result, after simplification and quantisation (880,000 points): the types follow from the schema.
+  return AdministrativeTopology.parse(tieredTopology(full, "wards", levels, params));
 }
 
 /** Things that must hold for the built topology; throws listing every failure. */
-export function checkWardTopology(built: Topology, expected: number): readonly WardCode[] {
-  const geometries = geometriesOf(built);
+export function checkWardTopology(built: AdministrativeTopology, expected: number): readonly WardCode[] {
+  const geometries = built.objects.wards.geometries;
   const problems: string[] = [];
   const byCode = new Map(geometries.map((g) => [g.properties.code, g.properties]));
 
@@ -93,7 +90,8 @@ export function checkWardTopology(built: Topology, expected: number): readonly W
       if (!byCode.get(other)?.neighbours.includes(code)) problems.push(`${code} -> ${other} is not symmetric`);
     }
   }
-  const empty = geometries.filter((g) => g.type !== "Polygon" && g.type !== "MultiPolygon");
+  // A ward that lost its geometry would not have parsed: `AdministrativeTopology` only holds Polygons and MultiPolygons.
+  const empty = geometries.filter((g) => g.arcs.length === 0);
   if (empty.length > 0) problems.push(`${empty.length} wards lost their geometry`);
 
   if (problems.length > 0) throw new Error(`Ward topology failed checks:\n- ${problems.slice(0, 20).join("\n- ")}`);
@@ -127,11 +125,10 @@ export function administrativeLevels({ authorities, regions, nations }: Hierarch
 }
 
 /** Every manifest authority, region and nation must have been built with a real shape. */
-export function checkLevels(built: Topology, { authorities, regions, nations }: Hierarchy): void {
-  const codesOf = (name: string) => new Set((built.objects[name] as unknown as { geometries: { properties: { code: string } }[] }).geometries.map((g) => g.properties.code));
-  const problems = [["authorities", authorities], ["regions", regions], ["nations", nations]].flatMap(([name, expected]) => {
-    const have = codesOf(name as string);
-    return Object.keys(expected as object).filter((code) => !have.has(code)).map((code) => `${name} ${code} is missing`);
+export function checkLevels(built: AdministrativeTopology, { authorities, regions, nations }: Hierarchy): void {
+  const problems = ([["authorities", authorities], ["regions", regions], ["nations", nations]] as const).flatMap(([name, expected]) => {
+    const have = new Set((built.objects[name]?.geometries ?? []).map((g) => g.properties.code));
+    return Object.keys(expected).filter((code) => !have.has(code)).map((code) => `${name} ${code} is missing`);
   });
   if (problems.length > 0) throw new Error(`Levels failed checks:\n- ${problems.slice(0, 20).join("\n- ")}`);
 }
@@ -143,11 +140,12 @@ const indent = (text: string, by: string) => `${by}${text}`;
  * one-line diff. Foreign members (vintage, attribution, params) are allowed by
  * the TopoJSON spec and ignored by topojson-client.
  */
-export function topologyFile(built: Topology, header: Readonly<Record<string, unknown>>): string {
+export function topologyFile(built: AdministrativeTopology, header: Readonly<Record<string, unknown>>): string {
   const { transform, arcs } = built;
-  const objects = Object.entries(built.objects).map(([name, object]) => {
-    const geometries = (object as unknown as { geometries: unknown[] }).geometries.map((g) => indent(JSON.stringify(g), "      "));
-    return `    ${JSON.stringify(name)}: {"type": "GeometryCollection", "geometries": [\n${geometries.join(",\n")}\n    ]}`;
+  const objects = Object.entries(built.objects).flatMap(([name, object]) => {
+    if (object === undefined) return [];
+    const geometries = object.geometries.map((g) => indent(JSON.stringify(g), "      "));
+    return [`    ${JSON.stringify(name)}: {"type": "GeometryCollection", "geometries": [\n${geometries.join(",\n")}\n    ]}`];
   });
   const head = Object.entries(header).map(([key, value]) => `  ${JSON.stringify(key)}: ${JSON.stringify(value)}`);
   return [

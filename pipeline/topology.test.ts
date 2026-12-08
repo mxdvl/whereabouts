@@ -30,10 +30,7 @@ const WARDS = [
 test("neighbours share a boundary, not just a corner", () => {
   const built = buildWardTopology(WARDS, [], { tiers: [0], quantization: 1e4 });
   const islands = checkWardTopology(built, WARDS.length);
-  const neighbours = Object.fromEntries(
-    // @ts-expect-error: reading our own stored shape
-    built.objects.wards.geometries.map((g) => [g.properties.code, g.properties.neighbours]),
-  );
+  const neighbours = Object.fromEntries(built.objects.wards.geometries.map((g) => [g.properties.code, g.properties.neighbours]));
   assertEquals(neighbours, {
     E05000001: ["E05000002"],
     E05000002: ["E05000001"],

@@ -173,5 +173,5 @@ export function spotOf(polys: readonly Polygon[], frame: Rect): Readonly<{ x: nu
   if (box.right - box.left < 6 || box.bottom - box.top < 6) return undefined;
   const thinned = thin(widest, 3);
   if (thinned.length === 0) return undefined;
-  return labelSpot({ type: "Polygon", coordinates: thinned.map((r) => r.map((q) => [...q])) as never });
+  return labelSpot({ type: "Polygon", coordinates: thinned.map((r) => r.map((q) => [...q])) });
 }
