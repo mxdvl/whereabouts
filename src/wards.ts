@@ -1,5 +1,6 @@
 import type { WardCode } from "./codes.ts";
 import type { Ward } from "./ward.ts";
+import type { Columns } from "./ward-columns.ts";
 
 /** The wards without their shapes: names, neighbours and search. All the Worker holds (shapes are `ward-shapes.ts`, build-time only). */
 export type WardIndex = Readonly<{
@@ -26,23 +27,12 @@ export function normalise(text: string): string {
 
 /**
  * The wards' names and neighbours as text, with no geometry, for the Worker (`worker/generate.ts` writes it): columns, with
- * neighbours as positions and authorities in a table of their own, about 0.6 MB. It is our own build output, parsed with
- * no schema and no normalising (the Worker has 10 ms of CPU, and a cold start reads this first); a test checks that it
- * round-trips to exactly the wards the topology gives.
+ * neighbours as positions and authorities in a table of their own, about 0.6 MB. It is our own build output, so the Worker
+ * reads it with `JSON.parse` and ONE type assertion in `parseWardIndex`, no schema and no normalising (the Worker has 10 ms of
+ * CPU and a cold start reads this first). The guarantee is in two steps: the assertion lives in that one place, and
+ * `src/ward-columns.test.ts` validates the real output with the zod schema in `ward-columns.ts` (shapes, lengths, index
+ * ranges), so the assertion cannot drift from what is built.
  */
-type Columns = Readonly<{
-  vintage: string;
-  attribution: readonly string[];
-  lads: readonly (readonly [string, string])[];
-  codes: readonly string[];
-  names: readonly string[];
-  /** Welsh names, `""` for none. */
-  cy: readonly string[];
-  /** Position in `lads`. */
-  lad: readonly number[];
-  neighbours: readonly (readonly number[])[];
-}>;
-
 export function wardIndexText(index: WardIndex): string {
   const lads = [...new Map(index.wards.map((w) => [w.lad, w.ladName] as const))];
   const position = new Map(index.wards.map((w, i) => [w.code, i]));
@@ -61,6 +51,7 @@ export function wardIndexText(index: WardIndex): string {
 
 /** Index the text of `wardIndexText`. */
 export function parseWardIndex(text: string): WardIndex {
+  // The one assertion: `ward-columns.test.ts` validates the built text with the schema, so this is checked in CI, not at runtime.
   const file = JSON.parse(text) as Columns;
   const wards = file.codes.map((code, i): Ward => {
     const [lad, ladName] = file.lads[file.lad[i]!]!;
