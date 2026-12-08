@@ -101,6 +101,6 @@ confirm = "Deploy to PRODUCTION at whereabouts.mxdvl.com?"
 run = "pnpm exec wrangler deploy"
 
 [tasks.site]
-description = "Pre-build the sprites and every page except postcodes into dist/site/ (offline, no fetching, about 8 minutes, 2.3 GB of memory; the last site stays until the new one is complete). SITE_SECTORS=0 leaves sector pages out; SITE_ONLY=/path,/path builds a few pages into dist/site-partial/"
+description = "Pre-build the sprites and every page except postcodes into dist/site/ (offline, no fetching, parallel over worker threads, one per core up to 3 GiB each (SITE_WORKERS=n to choose), about 1.5 GB per worker; the last site stays until the new one is complete). SITE_SECTORS=0 leaves sector pages out; SITE_ONLY=/path,/path builds a few pages into dist/site-partial/"
 depends = ["install"]
 run = "node --max-old-space-size=4096 pipeline/site.ts"
