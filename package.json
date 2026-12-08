@@ -31,6 +31,7 @@
     "test": "node --import ./pipeline/no-network.ts --test",
     "lint": "oxlint .",
     "fmt": "oxfmt .",
+    "fmt:check": "oxfmt --check .",
     "typecheck": "tsc --noEmit",
     "data": "node --max-old-space-size=8192 pipeline/cli.ts",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",

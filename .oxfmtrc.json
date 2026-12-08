@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  // The code is written dense: one line per idea, up to about 200 columns. Defaults otherwise (double quotes, semicolons).
+  "printWidth": 200,
+  "ignorePatterns": [
+    "dist/**",
+    "data/**",
+    ".wrangler/**",
+    "pnpm-lock.yaml",
+    "CHANGELOG.md",
+    ".changeset/**",
+    "docs/design/**",
+    // Code and config only: prose in Markdown is wrapped by hand.
+    "**/*.md",
+    "**/*.html",
+    // Remove these four lines once the postal topology (issue 55, branch feat/postal-topology) has merged: it rewrites them.
+    "pipeline/postal.ts",
+    "pipeline/postal.test.ts",
+    "pipeline/tiered-topology.ts",
+    "pipeline/tiered-topology.test.ts",
+    "src/postal-map.ts",
+    "src/postal-map.test.ts",
+    "src/place-maps.ts"
+  ]
+}

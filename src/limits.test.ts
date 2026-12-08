@@ -37,3 +37,10 @@ test("wrangler.jsonc and mise.toml, which cannot import limits.ts, say the same"
   const build = readFileSync(new URL("../pipeline/site-build.ts", import.meta.url), "utf8");
   ok(build.includes("LIMITS.siteWorkerHeapMb") && build.includes("LIMITS.siteWorkerMemoryBytes"), "the site build takes its memory budget from here");
 });
+
+test("the docs quote the numbers of this module", () => {
+  const docs = ["ARCHITECTURE.md", "RUNBOOK.md"].map((name) => readFileSync(new URL(`../docs/${name}`, import.meta.url), "utf8")).join("\n");
+  for (const quoted of ["10 ms", "20,000", "19,500", "25 MiB", "20 MiB", "20 minutes", "600,000", "4096"]) ok(docs.includes(quoted), `the docs say ${quoted}`);
+  ok(docs.includes(`${LIMITS.wardIndexBytes.toLocaleString("en-GB")} bytes`));
+  ok(docs.includes(`${LIMITS.assetFiles.toLocaleString("en-GB")} files`) || docs.includes(`${LIMITS.assetFiles.toLocaleString("en-GB")} (warn`));
+});

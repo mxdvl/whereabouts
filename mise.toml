@@ -1,5 +1,6 @@
 # One entry point for everything: `mise run <task>`. CI runs the same tasks.
-#   mise run check      typecheck + lint + tests (offline)
+#   mise run check      typecheck + lint + format check + tests (offline)
+#   mise run crawl -- <base url>   request a sample of every kind of URL (after a deploy; docs/RUNBOOK.md)
 #   mise run ci         what CI runs: check + build
 #   mise run dev        the Worker locally on http://127.0.0.1:8799 (PORT=... to change)
 #   mise run status     the command centre: production, PRs and checks, roadmap, agents, reports
@@ -39,6 +40,20 @@ description = "oxlint"
 depends = ["install"]
 run = "pnpm exec oxlint ."
 
+[tasks.fmt]
+description = "Format with oxfmt (.oxfmtrc.json)"
+depends = ["install"]
+run = "pnpm exec oxfmt ."
+
+[tasks."fmt:check"]
+description = "Check formatting with oxfmt (changes nothing)"
+depends = ["install"]
+run = "pnpm exec oxfmt --check ."
+
+[tasks.crawl]
+description = "Request a sample of every kind of URL and summarise: mise run crawl -- https://whereabouts.mxdvl.com (network)"
+run = "scripts/crawl.sh"
+
 [tasks.test]
 description = "Offline tests (the network is blocked)"
 depends = ["worker:prepare"]
@@ -46,7 +61,7 @@ run = "pnpm test"
 
 [tasks.check]
 description = "Typecheck, lint and test"
-depends = ["typecheck", "lint", "test"]
+depends = ["typecheck", "lint", "fmt:check", "test"]
 
 [tasks.build]
 description = "Compile to dist/ for the npm package"
