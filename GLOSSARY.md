@@ -258,6 +258,9 @@ because ONS publishes no region boundaries.
 ### Postal outline
 A derived, approximate shape for a postcode sector, district or area. Each OA is assigned to its [majority sector](#majority-sector); sector shapes are unions of those OAs, district shapes unions of sectors, and area shapes unions of districts. A sector view is the lowest denominator and may additionally show tiny unlabelled postcode-unit dots. No identity markers or pills are used.
 
+### Postal topology
+`data/postal.topo.json` (built by `mise run data -- postal`, packed as `data/postal.head.txt` and `data/postal.arcs.bin`): one tiered shared-arc topology holding the `sectors`, `districts` and `areas` [postal outlines](#postal-outline) and the `land` (the union of all the Output Areas that have postcodes: England and Wales as the OAs see it) over the same arcs. A district's boundary is literally the outer edge of its sectors and the land edge is the union's edge. Every point is tagged with a map tier (area map, district map, sector map: 0.2 km², 0.02 km², 0.002 km²), and a postal map draws every level and the land at the one tier of the map. It is separate from the [outlines](#outlines) because OAs and wards share no arcs.
+
 ### Real boundary
 A shape published by ONS: wards, and the local authorities, regions and nations
 [dissolved](#dissolve-merge) from them. Maps outline or shade these and draw no other
@@ -323,7 +326,7 @@ real changes.
 
 ### Packed topology
 `<name>.head.txt` (the TopoJSON without its arcs) and `<name>.arcs.bin` (the arcs as
-varint bytes, `src/arcs.ts`), written beside each `<name>.topo.json` by the `topology`,
+varint bytes, `src/arcs.ts`), written beside each `<name>.topo.json` (`england-wales`, `postal`) by the `topology`,
 `postal` and `pack` steps. This is what the runtime loads: parsed arcs were ~80 MB of
 heap, the bytes are ~2 MB. The `.topo.json` stays the pipeline's source.
 
