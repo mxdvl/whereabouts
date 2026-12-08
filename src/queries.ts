@@ -1,29 +1,14 @@
 /**
- * Runtime-agnostic domain queries. No MCP, no HTML, no PNG: plain structured
- * results (the shape of the tools' `structuredContent`) plus the map SVG.
- * Both the MCP server and the HTTP pages are thin wrappers over these.
- *
- * Postcode area / district / sector lookups (issue #22) belong here too, as
- * further functions of the same shape: `{ structured, svg? }`.
+ * Runtime-agnostic domain queries. No MCP, no HTML, no maps: plain structured results (the shape of the tools'
+ * `structuredContent`), from names, neighbours and the postcode files only. This runs in the Worker (10 ms of CPU, no
+ * geometry); maps are drawn at build time (`place-maps.ts`). Both the MCP server and the HTTP pages wrap these.
  */
-import { toBng } from "./bng.ts";
 import { WardCode } from "./codes.ts";
 import { parsePostcode, postcodeParts, type Postcode, type PostcodeLookup } from "./postcode.ts";
-import { renderPlaceMap, wardInputFor } from "./place-map/index.ts";
 import type { Ward } from "./ward.ts";
-import type { Outlines } from "./outlines.ts";
 import type { WardIndex } from "./wards.ts";
 
 export const MAX_CANDIDATES = 25;
-
-/** Rendering the map costs CPU; JSON callers pass `{ svg: false }`. */
-export type MapOptions = Readonly<{
-  svg?: boolean;
-  /** The page shows the title and attribution itself, so the map leaves them out. */
-  embedded?: boolean;
-  /** For the boundary of the ward's local authority, drawn as its parent. */
-  outlines?: Outlines | undefined;
-}>;
 
 export type WardOut = Readonly<{
   code: string;
@@ -85,10 +70,10 @@ export function findWard(index: WardIndex, query: string, authority?: string): W
   return { status: "found", ward: toWardOut(resolution.ward), ...wardProvenance(index) };
 }
 
-export type NeighbourResult = Readonly<{ structured: WardResult; svg?: string }>;
+export type NeighbourResult = Readonly<{ structured: WardResult }>;
 
-/** A ward, its neighbours and the map of both. `svg` is present only when found and not opted out. */
-export function neighbouringWards(index: WardIndex, query: string, authority?: string, { svg: withSvg = true, embedded = false, outlines }: MapOptions = {}): NeighbourResult {
+/** A ward and its neighbours. */
+export function neighbouringWards(index: WardIndex, query: string, authority?: string): NeighbourResult {
   const resolution = resolve(index, query, authority);
   if (resolution.status !== "found") return { structured: unresolved(index, resolution) };
 
@@ -96,13 +81,7 @@ export function neighbouringWards(index: WardIndex, query: string, authority?: s
   const provenance = wardProvenance(index);
   const neighbours = ward.neighbours.map((code) => index.get(code)).filter((w) => w !== undefined).map(toWardOut);
   const focus = toWardOut(ward);
-  const svg = !withSvg ? undefined : renderPlaceMap(wardInputFor({ wards: index, outlines }, ward, {
-    title: `${focus.name}, ${focus.authority}`,
-    context: `${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"}`,
-    vintage: `Boundaries ${provenance.vintage}`,
-    attribution: provenance.attribution,
-  }), { embedded });
-  return { structured: { status: "found", ward: focus, neighbours, ...provenance }, ...(svg === undefined ? {} : { svg }) };
+  return { structured: { status: "found", ward: focus, neighbours, ...provenance } };
 }
 
 export type PostcodeResult =
@@ -123,7 +102,6 @@ export type PostcodeResult =
 export type PostcodeAnswer = Readonly<{
   structured: PostcodeResult &
     Readonly<{ vintage: Readonly<{ wards: string; postcodes: string }>; attribution: readonly string[] }>;
-  svg?: string;
 }>;
 
 export const postcodeProvenance = (wards: WardIndex, postcodes: PostcodeLookup) => ({
@@ -132,7 +110,7 @@ export const postcodeProvenance = (wards: WardIndex, postcodes: PostcodeLookup) 
 });
 
 /** Where is this postcode (any case or spacing)? */
-export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, input: string, { svg: withSvg = true, embedded = false, outlines }: MapOptions = {}): PostcodeAnswer {
+export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, input: string): PostcodeAnswer {
   const provenance = postcodeProvenance(wards, postcodes);
   const postcode = parsePostcode(input);
   if (postcode === undefined) return { structured: { status: "invalid", ...provenance } };
@@ -154,14 +132,5 @@ export function lookupPostcode(wards: WardIndex, postcodes: PostcodeLookup, inpu
     links,
     ...provenance,
   };
-  if (!ward || !withSvg) return { structured };
-
-  const svg = renderPlaceMap(wardInputFor({ wards, outlines }, ward, {
-    title: postcode,
-    context: `${ward.name}, ${ward.ladName}`,
-    vintage: `Wards ${provenance.vintage.wards}, postcodes ${provenance.vintage.postcodes}`,
-    attribution: provenance.attribution,
-    marker: { label: postcode, position: toBng(latitude, longitude) },
-  }), { embedded });
-  return { structured, svg };
+  return { structured };
 }

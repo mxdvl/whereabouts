@@ -23,6 +23,5 @@ export const EXAMPLES: readonly Example[] = [
   { path: "/search?q=Abbey", label: "search: Abbey", note: "a name shared by many wards lists them all" },
 ];
 
-/** The same pages as JSON for scripts, by asking with an `Accept` header. */
-export const jsonExample = (origin: string): string =>
-  `curl -H 'accept: application/json' ${origin}${EXAMPLES[0]!.path}`;
+/** The same pages as JSON for scripts: the path with `.json` on the end. */
+export const jsonExample = (origin: string): string => `curl ${origin}${EXAMPLES[0]!.path}.json`;

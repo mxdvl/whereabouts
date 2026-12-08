@@ -6,9 +6,10 @@ import { loadWards, openPostcodes } from "./node.ts";
 import { onlyMatch, searchPlaces, GROUP_LIMIT } from "./search.ts";
 
 const geo = { wards: loadWards(), postcodes: openPostcodes() };
-const HTML = { accept: "text/html" };
-const JSON_ = { accept: "application/json" };
-const get = (path: string, headers: Record<string, string> = {}) => handle(new Request(`https://example.test${path}`, { headers }), geo);
+/** HTML at the path, JSON at the path with `.json` (before any query). */
+const HTML = "html";
+const JSON_ = "json";
+const get = (path: string, mode: "html" | "json" = "html") => handle(new Request(`https://example.test${mode === "json" ? path.replace(/^([^?]*)/, "$1.json") : path}`), geo);
 
 const levels = (q: string) => searchPlaces(geo, q).groups.map((g) => g.level);
 const codes = (q: string, level: string) => searchPlaces(geo, q).groups.find((g) => g.level === level)?.items.map((i) => i.code) ?? [];
@@ -145,6 +146,6 @@ test("every search example on the landing page resolves", async () => {
   const { EXAMPLES } = await import("./examples.ts");
   for (const e of EXAMPLES.filter((x) => x.path.startsWith("/search"))) {
     const res = await get(e.path, HTML);
-    ok(res.status === 200 || (res.status === 302 && (await get(res.headers.get("location")!, HTML)).status === 200), e.path);
+    ok(res.status === 200 || (res.status === 302 && (await get(res.headers.get("location")!)).status === 200), e.path);
   }
 });

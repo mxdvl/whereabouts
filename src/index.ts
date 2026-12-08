@@ -7,9 +7,6 @@ if (typeof Temporal === "undefined") {
 
 const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
 const { createServer } = await import("./server.ts");
-const { loadOutlines, loadPostal, loadWards, openPostcodes } = await import("./node.ts");
-const postal = loadPostal();
-const postalOf = () => (postal === undefined ? {} : { postal });
-const { toPng } = await import("./png.ts");
+const { loadWards, openPostcodes } = await import("./node.ts");
 
-await createServer({ wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines(), ...postalOf(), rasterise: toPng, ...(process.env['WHEREABOUTS_BASE_URL'] === undefined ? {} : { baseUrl: process.env['WHEREABOUTS_BASE_URL'] }) }).connect(new StdioServerTransport());
+await createServer({ wards: loadWards(), postcodes: openPostcodes(), ...(process.env['WHEREABOUTS_BASE_URL'] === undefined ? {} : { baseUrl: process.env['WHEREABOUTS_BASE_URL'] }) }).connect(new StdioServerTransport());

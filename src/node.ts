@@ -8,7 +8,7 @@ import type { PostcodeLookup } from "./postcode.ts";
 import { decodePostal, type PostalShapes } from "./postal-map.ts";
 import { parseOutlines, type Outlines } from "./outlines.ts";
 import { postcodesFrom, type ReadArea } from "./postcodes.ts";
-import { parseWards, type WardIndex } from "./wards.ts";
+import { parseWards, type WardShapes } from "./ward-shapes.ts";
 
 /** Files sit beside the ward data, one level above both `src/` and `dist/`. */
 const postcodesDir = () => new URL("../data/postcodes/", import.meta.url);
@@ -29,10 +29,10 @@ export function openPostcodes(dir: URL = postcodesDir()): PostcodeLookup {
   return postcodesFrom(JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8")), read);
 }
 
-let loaded: WardIndex | undefined;
+let loaded: WardShapes | undefined;
 
 /** Load and parse the built ward data once. */
-export function loadWards(): WardIndex {
+export function loadWards(): WardShapes {
   return (loaded ??= parseWards(wardsPacked()));
 }
 

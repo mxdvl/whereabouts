@@ -3,6 +3,8 @@
 #MISE depends=["worker:prepare"]
 set -euo pipefail
 
+[ -f dist/site/_headers ] || { echo "No pre-built site: run 'mise run site' first (about 8 minutes)." >&2; exit 1; }
+
 # Name: PREVIEW_NAME, else pr-<number> for this branch's PR, else the branch name.
 name="${PREVIEW_NAME:-}"
 if [ -z "$name" ]; then

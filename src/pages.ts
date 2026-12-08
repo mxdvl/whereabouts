@@ -1,7 +1,7 @@
 /** HTML pages: pure functions from structured query results to markup. No I/O. */
 import { EXAMPLES, jsonExample } from "./examples.ts";
 import { PALETTE } from "./theme.ts";
-import { mapVariables } from "./map-style.ts";
+import { MAP_RULES, SPRITE_RULES, mapVariables } from "./map-style.ts";
 import { LADDER_CSS } from "./ladder/l3-details.ts";
 import { html, raw, type Html } from "./html.ts";
 import type { NeighbourResult, PostcodeAnswer } from "./queries.ts";
@@ -46,6 +46,7 @@ const STYLE = `
   }
 }
 ${mapVariables(":root")}
+${MAP_RULES}${SPRITE_RULES}
 * { box-sizing: border-box; }
 body { margin: 0; font: 1rem/1.5 var(--font); color: var(--text); background: var(--background); }
 header, main, footer { max-width: 52rem; margin: 0 auto; padding: 1rem; }
@@ -58,7 +59,7 @@ header { border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap;
 h1 { line-height: 1.2; margin: .5rem 0 1rem; }
 a { color: var(--link); }
 a:focus-visible, pre:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-svg { display: block; max-width: 100%; height: auto; margin: 1rem 0; border: 1px solid var(--border); }
+svg, img.map { display: block; max-width: 100%; height: auto; margin: 1rem 0; border: 1px solid var(--border); }
 .caption { color: var(--muted); font-size: .875rem; margin: -.5rem 0 1rem; }
 svg a { cursor: pointer; }
 svg a:focus-visible { outline: 3px solid var(--focus); }
@@ -140,7 +141,7 @@ export function landingPage(origin: string, provenance: Provenance): Html {
 <p>Search for a postcode, a postcode area like BN, a ward or a local authority. Every place that matches is listed, whatever its level, except places inside another match; a query with one match left goes straight to it.</p>
 <h2>Try it</h2>
 <ol>${EXAMPLES.map((e) => html`<li><a href="${e.path}">${e.label}</a>: ${e.note}</li>`)}</ol>
-<p>Every page also answers scripts. Ask for JSON with an <code>Accept</code> header:</p>
+<p>Every page also answers scripts: add <code>.json</code> to its path.</p>
 <pre tabindex="0"><code>${jsonExample(origin)}</code></pre>
 <h2>Connect an MCP client</h2>
 <p>Streamable HTTP endpoint: <code>${origin}/mcp</code>. Tools: <code>find_postcode</code>, <code>postcode_area</code>, <code>find_place</code>, <code>find_ward</code>, <code>neighbouring_wards</code>.</p>
@@ -165,14 +166,14 @@ export function postcodePage(answer: PostcodeAnswer, provenance: Provenance, nav
     `${postcode} · whereabouts`,
     ward ? `${postcode} is in ${ward.name} ward, ${ward.authority}.` : `Where ${postcode} is.`,
     html`<h1>${postcode}</h1>
-${answer.svg === undefined ? "" : figure(answer.svg, `Map of ${ward?.name ?? postcode} ward and its neighbouring wards, with ${postcode} marked`)}
 ${nav?.details}
 ${nav?.sections}`,
     provenance,
   );
 }
 
-export function wardPage(result: NeighbourResult, provenance: Provenance, nav?: Navigation): Html {
+/** `map` is the inline map, drawn at build time (`pipeline/site.ts`); pages the Worker builds have none. */
+export function wardPage(result: NeighbourResult, provenance: Provenance, nav?: Navigation, map?: Html): Html {
   const r = result.structured;
   if (r.status !== "found") throw new Error("wardPage needs a found ward");
   const { ward, neighbours = [] } = r;
@@ -180,7 +181,7 @@ export function wardPage(result: NeighbourResult, provenance: Provenance, nav?: 
     `${ward.name}, ${ward.authority} · whereabouts`,
     `${ward.name} ward in ${ward.authority} and its ${neighbours.length} neighbouring wards.`,
     html`<h1>${ward.name}</h1>
-${result.svg === undefined ? "" : figure(result.svg, `Map of ${ward.name} ward and its ${neighbours.length} neighbouring wards`)}
+${map}
 ${nav?.details}
 ${nav?.sections}`,
     provenance,

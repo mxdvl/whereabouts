@@ -3,9 +3,6 @@ import { z } from "zod";
 import packageJson from "../package.json" with { type: "json" };
 import { BASE_URL, findTyped, linksFor, linksOut, parseTyped, pathFor, placeAt, postcodesIn, urlFor } from "./places.ts";
 import { searchPlaces, onlyMatch } from "./search.ts";
-import type { Outlines } from "./outlines.ts";
-import type { PostalShapes } from "./postal-map.ts";
-import { placeMapFor } from "./place-maps.ts";
 import type { PostcodeLookup } from "./postcode.ts";
 import { findWard, lookupPostcode, neighbouringWards, postcodeProvenance, type WardOut, type WardResult } from "./queries.ts";
 import type { WardIndex } from "./wards.ts";
@@ -41,17 +38,9 @@ const outputSchema = {
 
 const describe = (ward: WardOut) => `${ward.name} (${ward.authority}, ${ward.code})`;
 
-/** SVG text to PNG bytes: native resvg on Node, resvg-wasm on Workers. */
-export type Rasterise = (svg: string) => Uint8Array;
-
 export type ServerOptions = Readonly<{
   wards: WardIndex;
   postcodes: PostcodeLookup;
-  rasterise: Rasterise;
-  /** Authority, region and nation outlines, for the maps of those places and of postcode areas, districts and sectors. */
-  outlines?: Outlines;
-  /** Postal outlines derived from Output Areas, for the maps of areas, districts and sectors. */
-  postal?: PostalShapes;
   /** Where the pages live, for the URLs in results. Defaults to the public site. */
   baseUrl?: string;
 }>;
@@ -68,17 +57,14 @@ function unresolvedText(query: string, result: Exclude<WardResult, { status: "fo
   return `"${query}" matches ${totalCandidates} wards${more}. Call again with authority (a local authority name) or a ward code:\n${candidates.map((c) => `- ${describe(c)}`).join("\n")}`;
 }
 
-const png = (rasterise: Rasterise, svg: string) => ({
-  type: "image" as const,
-  data: Buffer.from(rasterise(svg)).toString("base64"),
-  mimeType: "image/png",
-});
+/** The map of a place is drawn on its pre-built page (shared sprites, `pipeline/site.ts`); a tool names the page and says so. */
+const mapLine = (url: string) => `Map: ${url}`;
 
 /** `1 ward`, `2 wards`: the singular for one. */
 const count = (n: number, word: string, plural = `${word}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? word : plural}`;
 
-export function createServer({ wards: index, postcodes, rasterise, outlines, postal, baseUrl = BASE_URL }: ServerOptions): McpServer {
-  const geo = { wards: index, postcodes, ...(outlines === undefined ? {} : { outlines }), ...(postal === undefined ? {} : { postal }) };
+export function createServer({ wards: index, postcodes, baseUrl = BASE_URL }: ServerOptions): McpServer {
+  const geo = { wards: index, postcodes };
   const wardUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}${pathFor("ward", code)}`;
   const authorityUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}${pathFor("authority", code)}`;
   const withUrls = (ward: WardOut): WardOut & { url: string; authorityUrl: string } => ({ ...ward, url: wardUrl(ward.code), authorityUrl: authorityUrl(ward.authorityCode) });
@@ -116,31 +102,27 @@ export function createServer({ wards: index, postcodes, rasterise, outlines, pos
     "neighbouring_wards",
     {
       title: "Neighbouring wards",
-      description: "List the wards that border a given ward in England and Wales, with a map in a consistent style. Accepts a ward name or code; if the name is ambiguous, returns candidates to choose from.",
+      description: "List the wards that border a given ward in England and Wales, with the URL of its page, which draws the map (no image is returned). Accepts a ward name or code; if the name is ambiguous, returns candidates to choose from.",
       inputSchema: {
         ward: z.string().min(1).describe("Ward name, e.g. 'Hackney Wick', or ward code, e.g. 'E05009374'"),
         authority: z.string().optional().describe("Local authority name, to disambiguate, e.g. 'Hackney'"),
-        svg: z.boolean().optional().describe("Also return the map as SVG text (large). Default false; a PNG is always included"),
       },
       outputSchema,
       annotations,
     },
-    async ({ ward: query, authority, svg }) => {
-      const { structured: plain, svg: markup } = neighbouringWards(index, query, authority, { outlines });
+    async ({ ward: query, authority }) => {
+      const { structured: plain } = neighbouringWards(index, query, authority);
       if (plain.status !== "found") {
         return { content: [{ type: "text", text: unresolvedText(query, plain) }], structuredContent: linked(plain) };
       }
       const structured = linked(plain) as typeof plain & { url: string };
-      if (markup === undefined) throw new Error("neighbouringWards returned no map for a found ward");
       const { ward, neighbours = [], attribution } = structured;
       const list = neighbours.length === 0
         ? `${describe(ward)} has no neighbouring wards in the boundary data (for example an island).`
         : `${describe(ward)} has ${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"}:\n${neighbours.map((w) => `- ${describe(w)} ${wardUrl(w.code)}`).join("\n")}`;
       return {
         content: [
-          { type: "text", text: `${structured.url}\n${list}\n\n${attribution.join("\n")}` },
-          png(rasterise, markup),
-          ...(svg ? [{ type: "text" as const, text: markup }] : []),
+          { type: "text", text: `${structured.url}\n${mapLine(structured.url)}\n${list}\n\n${attribution.join("\n")}` },
         ],
         structuredContent: structured,
       };
@@ -166,13 +148,13 @@ export function createServer({ wards: index, postcodes, rasterise, outlines, pos
     "find_postcode",
     {
       title: "Find a postcode",
-      description: "Where is this postcode? Returns the ward and local authority it is in, its sector and district, its location, links to findthatpostcode and OpenStreetMap, and a map of the ward and its neighbours with the postcode marked. England and Wales only.",
+      description: "Where is this postcode? Returns the ward and local authority it is in, its sector and district, its location, links to findthatpostcode and OpenStreetMap, and the page of its ward, which draws the ward and its neighbours. England and Wales only.",
       inputSchema: { postcode: z.string().min(1).describe("A UK postcode in any case or spacing, e.g. 'E9 5QT' or 'e95qt'") },
       outputSchema: postcodeOutput,
       annotations,
     },
     async ({ postcode: input }) => {
-      const { structured, svg } = lookupPostcode(index, postcodes, input, { outlines });
+      const { structured } = lookupPostcode(index, postcodes, input);
       if (structured.status === "invalid") {
         const typed = findTyped(geo, input);
         if (typed !== undefined && typed.level !== "postcode") {
@@ -200,12 +182,13 @@ export function createServer({ wards: index, postcodes, rasterise, outlines, pos
         `${postcode} is in ${where}.`,
         `Sector ${sector}, district ${district}. Location ${location.latitude}, ${location.longitude}.`,
         `Page: ${pages.postcode}`,
+        ...(pages.ward === undefined ? [] : [`${mapLine(pages.ward)} (the ward and its neighbours)`]),
         `More: ${links.findThatPostcode}`,
         "",
         ...attribution,
       ].join("\n");
       return {
-        content: [{ type: "text", text }, ...(svg === undefined ? [] : [png(rasterise, svg)])],
+        content: [{ type: "text", text }],
         structuredContent: { ...structured, pages },
       };
     },
@@ -239,8 +222,7 @@ export function createServer({ wards: index, postcodes, rasterise, outlines, pos
         : [`${result.total} matches for "${query}":`, ...groups.map((g) => `${g.label}${g.total > g.shown ? `, first ${g.shown} of ${g.total}` : ""}:\n${g.items.slice(0, 5).map((i) => `- ${i.name} ${i.url}`).join("\n")}`)].join("\n");
       const only = onlyMatch(result);
       const found = only === undefined ? undefined : placeAt(geo, only.level, only.code);
-      const map = found === undefined ? undefined : placeMapFor(geo, found);
-      return { content: [{ type: "text", text: map?.caption === undefined ? text : `${text}\n${map.caption}` }, ...(map === undefined ? [] : [png(rasterise, map.svg)])], structuredContent: { status: result.total === 0 ? "notFound" : "found", query, groups, ...provenance } };
+      return { content: [{ type: "text", text: found === undefined || found.level === "postcode" ? text : `${text}\n${mapLine(urlFor(baseUrl, found))}` }], structuredContent: { status: result.total === 0 ? "notFound" : "found", query, groups, ...provenance } };
     },
   );
 
@@ -289,17 +271,16 @@ export function createServer({ wards: index, postcodes, rasterise, outlines, pos
         ...(here.level === "area" ? {} : { wards: links.contains.wards?.length ?? 0 }),
         authorities: links.contains.authorities?.length ?? 0,
       };
-      const map = placeMapFor(geo, here);
       const text = [
         `${here.level[0]!.toUpperCase()}${here.level.slice(1)} ${here.code}: ${count(counts.postcodes, "postcode")}${here.level === "sector" ? "" : `, ${count(counts.children, childKey.replace(/s$/, ""))}`}${counts.wards === undefined ? "" : `, ${count(counts.wards, "ward")}`}, ${count(counts.authorities, "local authority", "local authorities")}.`,
         `Page: ${urlFor(baseUrl, here)}`,
         ...(authoritiesIn.length === 0 ? [] : [`Authorities: ${authoritiesIn.slice(0, 10).map((a) => `${a.name} ${a.url}`).join("; ")}`]),
-        ...(map?.caption === undefined ? [] : [map.caption]),
+        mapLine(urlFor(baseUrl, here)),
         "",
         ...provenance.attribution,
       ].join("\n");
       return {
-        content: [{ type: "text", text }, ...(map === undefined ? [] : [png(rasterise, map.svg)])],
+        content: [{ type: "text", text }],
         structuredContent: { status: "found", level: here.level, code: here.code, url: urlFor(baseUrl, here), counts, wards: wardsIn, authorities: authoritiesIn, links: out, ...provenance },
       };
     },

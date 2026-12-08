@@ -18,8 +18,21 @@
   "previews": {},
   // The Workers log then says `exceededMemory` or `exceededCpu` for a 1102.
   "observability": { "enabled": true },
-  "build": { "command": "node worker/generate.ts" },
+  // Runs on `wrangler deploy` and `wrangler preview` (so in Workers Builds): the generated postcode imports, then the pre-built
+  // site into dist/site (about 5 to 9 minutes; two workers keep it under the build image's memory).
+  "build": { "command": "node worker/generate.ts && SITE_WORKERS=2 node --max-old-space-size=4096 pipeline/site.ts" },
+  // Every page and map is pre-built (`mise run site`, pipeline/site.ts) and served from here, free and unmetered:
+  // the Worker has 10 ms of CPU per request on the free plan. A path with no asset (JSON at <path>.json, postcodes,
+  // search, /mcp, /fonts/*) reaches the Worker; "none" means a missing asset is not answered with a 404 page here.
+  // "drop-trailing-slash": <path>/index.html is served at <path>, the one URL of a place (auto-trailing-slash would
+  // redirect every link, which has no slash, to <path>/).
+  "assets": {
+    "directory": "./dist/site",
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "none"
+  },
   "rules": [
-    { "type": "Data", "globs": ["**/*.br", "**/*.ttf", "**/*.arcs.bin"], "fallthrough": false }
+    { "type": "Data", "globs": ["**/*.br", "**/*.ttf"], "fallthrough": false }
   ]
 }

@@ -1,17 +1,21 @@
 import { brotliDecompressSync } from "node:zlib";
 import { z } from "zod";
 import { YearMonthCodec } from "./temporal.ts";
-import { postcodeParts, PostcodeRecord, type PostcodeLookup } from "./postcode.ts";
+import type { WardCode } from "./codes.ts";
+import { postcodeParts, PostcodeRecord, type Postcode, type PostcodeLookup } from "./postcode.ts";
+
+/** An object of strings, checked to be an object and no further: the Worker has 10 ms of CPU, and walking `wardAreas` (7,600 entries) with a schema on every cold start costs about 4 of them. The file is our own build output (`pipeline/postcodes.ts`, tested). */
+const table = <T>() => z.custom<Record<string, T>>((value) => typeof value === "object" && value !== null && !Array.isArray(value));
 
 const Manifest = z.object({
   vintage: YearMonthCodec,
   attribution: z.array(z.string()).readonly(),
-  nations: z.record(z.string(), z.string()),
-  regions: z.record(z.string(), z.string()),
-  authorities: z.record(z.string(), z.string()),
+  nations: table<string>(),
+  regions: table<string>(),
+  authorities: table<string>(),
   /** `E05009374: "E=312,IG=2"` */
-  wardAreas: z.record(z.string(), z.string()),
-  areas: z.record(z.string(), z.unknown()),
+  wardAreas: table<string>(),
+  areas: table<unknown>(),
 });
 
 /** Binary search a sorted list of `postcode,...` lines. */
@@ -68,7 +72,12 @@ export function postcodesFrom(manifestJson: unknown, read: ReadArea): PostcodeLo
     },
     inArea: (area) => {
       const known = records.get(area);
-      return remember(records, area, known ?? (load(area) ?? []).map((line) => PostcodeRecord.parse(line.split(","))));
+      // No schema per row: an area has up to 100,000 rows and the Worker 10 ms of CPU. The rows are our own build
+      // output (`pipeline/postcodes.ts`); `find` still parses the one row it returns.
+      return remember(records, area, known ?? (load(area) ?? []).map((line): PostcodeRecord => {
+        const [postcode, ward, latitude, longitude] = line.split(",") as [Postcode, WardCode, string, string];
+        return { postcode, ward, latitude: Number(latitude), longitude: Number(longitude) };
+      }));
     },
     wardAreas: (ward) => {
       if (!wardAreas.has(ward)) {

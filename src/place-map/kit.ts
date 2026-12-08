@@ -8,9 +8,11 @@ import { mapStyle } from "../map-style.ts";
 import { clipPolygons, pathOf, ringBox, thin, type Polygon, type Rect } from "./geometry.ts";
 import type { Bounds } from "../wards.ts";
 import type { AltInput, Outline } from "./model.ts";
+import type { Sprites } from "./sprites.ts";
 
 export type Scheme = "light" | "dark" | "auto";
-export type Options = Readonly<{ scheme?: Scheme; embedded?: boolean }>;
+/** `sprites`: draw each shape as a `<use>` of a shared sprite (`sprites.ts`), with no style of its own: the page defines the rules. */
+export type Options = Readonly<{ scheme?: Scheme; embedded?: boolean; sprites?: Sprites }>;
 export type Position = readonly [number, number];
 
 export const SIZE = 800;
@@ -132,7 +134,7 @@ export function wrap(text: string, max: number, size = 12): readonly string[] {
   return line === "" ? lines : [...lines, line];
 }
 
-export function shell(input: AltInput, { scheme = "auto", embedded = false }: Options, parts: Parts): string {
+export function shell(input: AltInput, { scheme = "auto", embedded = false, sprites }: Options, parts: Parts): string {
   const { layout: { frame, clip, noteY, barY }, scale } = parts;
   const bar = roundLength((frame.right - frame.left) / scale / 5);
   const barLabel = bar >= 1000 ? `${bar / 1000} km` : `${bar} m`;
@@ -140,7 +142,7 @@ export function shell(input: AltInput, { scheme = "auto", embedded = false }: Op
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" role="group" aria-label="${escape(input.name)}" aria-describedby="md" font-family="${STYLE.font}">`,
     `<desc id="md">${escape(input.description)}${parts.note === undefined || parts.note === "" ? "" : ` ${escape(parts.note)}`}</desc>`,
-    `<style>${mapStyle(embedded, scheme)}</style>`,
+    ...(sprites === undefined ? [`<style>${mapStyle(embedded, scheme)}</style>`] : []),
     `<rect class="${input.land === undefined ? "bg" : "sea"}" width="${SIZE}" height="${SIZE}"/>`,
     `<clipPath id="mc"><rect x="${clip.left}" y="${clip.top}" width="${clip.right - clip.left}" height="${clip.bottom - clip.top}"/></clipPath>`,
     `<g clip-path="url(#mc)">${parts.map}</g>`,

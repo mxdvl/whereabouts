@@ -7,11 +7,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { escape } from "../src/html.ts";
 import { mapVariables } from "../src/map-style.ts";
 import { loadOutlines, loadWards, openPostcodes } from "../src/node.ts";
-import { placeAt, type Geography } from "../src/places.ts";
+import { placeAt, type ShapedGeography } from "../src/places.ts";
 import { indexMap, placeMapFor } from "../src/place-maps.ts";
-import { neighbouringWards } from "../src/queries.ts";
+import { wardMapFor } from "../src/place-maps.ts";
+import type { WardCode } from "../src/codes.ts";
 
-const geo: Geography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
+const geo: ShapedGeography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
 const at = (level: Parameters<typeof placeAt>[1], code: string) => placeAt(geo, level, code)!;
 
 type Row = Readonly<{ id: string; title: string; selected: string; parent: string; children: string; siblings: string; svg: string }>;
@@ -19,7 +20,7 @@ const rows: readonly Row[] = [
   { id: "nation", title: "Nation: England", selected: "England", parent: "none (a nation is the top)", children: "its regions", siblings: "Wales, the other nation", svg: placeMapFor(geo, at("nation", "E92000001"), { embedded: true })!.svg },
   { id: "region", title: "Region: London", selected: "London", parent: "England", children: "its local authorities", siblings: "the other eight regions of England", svg: placeMapFor(geo, at("region", "E12000007"), { embedded: true })!.svg },
   { id: "authority", title: "Local authority: Hackney", selected: "Hackney", parent: "London", children: "its wards", siblings: "the other London boroughs and the City", svg: placeMapFor(geo, at("authority", "E09000012"), { embedded: true })!.svg },
-  { id: "ward", title: "Ward: Hackney Wick", selected: "Hackney Wick", parent: "Hackney", children: "none (a ward has no areas inside)", siblings: "every other ward of Hackney; wards of other authorities in view are plain ground", svg: neighbouringWards(geo.wards, "E05009374", undefined, { embedded: true, outlines: geo.outlines! }).svg! },
+  { id: "ward", title: "Ward: Hackney Wick", selected: "Hackney Wick", parent: "Hackney", children: "none (a ward has no areas inside)", siblings: "every other ward of Hackney; wards of other authorities in view are plain ground", svg: wardMapFor(geo, "E05009374" as WardCode)!.svg },
   { id: "index", title: "Index: the nations", selected: "none (the index is not a place)", parent: "none", children: "none", siblings: "England and Wales, each a link, filled with skies", svg: indexMap(geo, "nations", { embedded: true })!.svg },
 ];
 

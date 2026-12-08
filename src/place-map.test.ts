@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import { loadOutlines, loadPostal, loadWards, openPostcodes } from "./node.ts";
-import { placeAt, type Geography } from "./places.ts";
+import { placeAt, type ShapedGeography } from "./places.ts";
 import { placeMapFor } from "./place-maps.ts";
 
-const geo: Geography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
+const geo: ShapedGeography = { wards: loadWards(), postcodes: openPostcodes(), outlines: loadOutlines() };
 const at = (level: Parameters<typeof placeAt>[1], code: string) => placeAt(geo, level, code)!;
 
 test("administrative maps retain collision-aware names and links", () => {

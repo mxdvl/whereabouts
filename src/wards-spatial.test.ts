@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WardCode } from "./codes.ts";
-import { neighbouringWards } from "./queries.ts";
-import { loadWards } from "./node.ts";
+import { wardMapFor } from "./place-maps.ts";
+import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
 
 const index = loadWards();
 const hackneyWick = WardCode.parse("E05009374");
@@ -26,8 +26,7 @@ test("intersecting: a box in the sea finds nothing", () => {
 });
 
 test("the map draws every ward in view once: the ward selected, its authority's wards as siblings, the rest as plain ground", () => {
-  const { svg } = neighbouringWards(index, "E05009374", undefined);
-  assert.ok(svg !== undefined);
+  const svg = wardMapFor({ wards: index, postcodes: openPostcodes(), outlines: loadOutlines() }, WardCode.parse("E05009374"), { embedded: true })!.svg;
   const hrefs = [...svg.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]!);
   assert.equal(new Set(hrefs).size, hrefs.length, "no ward is drawn twice");
   assert.ok(!hrefs.some((h) => h.includes(hackneyWick)), "the selected ward is not a link to itself");

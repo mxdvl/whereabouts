@@ -63,8 +63,20 @@ export const MAP_RULES = [
   [".ch", "stroke:var(--map-bg)"],
   [".sb", "fill:var(--map-sibling);stroke:var(--map-line)"],
   [".ot", "fill:var(--map-bg);stroke:var(--map-line)"],
-  ["a:hover path,a:focus-visible path", "fill:var(--map-hover);fill-opacity:1;stroke-width:1.4"],
+  ["a:hover path,a:focus-visible path,a:hover use,a:focus-visible use", "fill:var(--map-hover);fill-opacity:1;stroke-width:1.4"],
   [".dot", "fill:var(--map-selected-line);stroke:var(--map-bg)"],
+].map(([selector, rule]) => `${selector}{${rule}}`).join("");
+
+/** Stroke widths in px of the map (`w6` is 0.6): the page's `--u` is metres per px, so a line is the same on every map whatever its scale. */
+export const SPRITE_RULES = [
+  ["svg use", "stroke-linejoin:round;fill-rule:evenodd"],
+  [".w6", "stroke-width:calc(var(--u)*.6)"],
+  [".w10", "stroke-width:calc(var(--u)*1)"],
+  [".w20", "stroke-width:calc(var(--u)*2)"],
+  [".coast", "stroke-width:calc(var(--u)*1.2)"],
+  [".ch", "fill:#000;fill-opacity:0"],
+  [".par", "fill:none"],
+  ["a:hover use,a:focus-visible use", "stroke-width:calc(var(--u)*1.4)"],
 ].map(([selector, rule]) => `${selector}{${rule}}`).join("");
 
 /** The `<style>` content of a map: its own definitions when standalone, only the rules when a page defines the variables. */
