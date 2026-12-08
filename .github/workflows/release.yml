@@ -7,7 +7,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  id-token: write # npm provenance
+  id-token: write # npm trusted publishing (OIDC) and provenance
 
 concurrency: release-${{ github.ref }}
 
@@ -25,5 +25,6 @@ jobs:
           publish: pnpm exec changeset publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          # No token: npm trusted publishing (OIDC). The workflow's GitHub identity is registered as the package's
+          # trusted publisher on npmjs.com; `id-token: write` lets it publish, with provenance.
           NPM_CONFIG_PROVENANCE: "true"
