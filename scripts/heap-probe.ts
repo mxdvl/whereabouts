@@ -2,7 +2,9 @@
 import { loadOutlines, loadWards } from "../src/node.ts";
 
 const heap = (): number => {
-  (globalThis as unknown as { gc: () => void }).gc();
+  const gc: unknown = Reflect.get(globalThis, "gc");
+  if (typeof gc !== "function") throw new Error("run with node --expose-gc");
+  gc();
   return process.memoryUsage().heapUsed / 1e6;
 };
 const before = heap();

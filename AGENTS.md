@@ -3,13 +3,16 @@
 An MCP server giving consistent, structured answers and maps about UK geography
 (England and Wales so far). Read [GLOSSARY.md](GLOSSARY.md) for what each term
 means and [NOTICE.md](NOTICE.md) for licensing before changing data or output.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says how it fits together and why (data flow, topology, maps, the Worker,
+the decisions log, the budgets); [docs/RUNBOOK.md](docs/RUNBOOK.md) says how to do things (data refresh, deploy,
+triage of 1102 and 503, release, the agent runner). Read the architecture before changing the pipeline, the maps or the Worker.
 
 ## Commands
 
 Everything goes through mise tasks (`mise tasks`); CI runs the same ones.
 
 ```sh
-mise run check                 # typecheck + lint + tests (must pass; offline)
+mise run check                 # typecheck + lint + format check + tests (must pass, never merge red; offline)
 mise run ci                    # check + build
 mise run site                  # pre-build pages and map sprites into dist/site (about 8 min, offline; run it before dev, preview and deploy)
 mise run dev                   # Worker + pre-built site locally on 127.0.0.1:8799
@@ -36,6 +39,9 @@ and subagents can run at once.
 ## Code conventions
 
 - Node 26 (native TypeScript, `Temporal`), TS 7 with very strict settings. Imports use `.ts` extensions.
+- **No `as unknown as` or `as never` around geometry.** Parse with the zod schemas of `src/topology-schema.ts` where data enters; wrap a topojson library call once in `pipeline/geometry.ts`. Never parse the full arcs (880,000 points) in the Worker or a site worker: the packed decoder is the boundary there.
+- **Numbers live in `src/limits.ts`** (Worker CPU, asset limits, build time, memory, the ward index size); **file names live in `src/data-files.ts`** (`.topo.json`, `.head.txt`, `.arcs.bin`: keep `.txt`, a `.json` import is evaluated at Worker startup); **the base URL is decided in `src/base-url.ts`**. Import them, never repeat the value.
+- Lint and format: `oxlint` (`.oxlintrc.json`) and `oxfmt` (`.oxfmtrc.json`, 200 columns); `mise run fmt` formats.
 - Top-level `function`s over classes. Immutable data (`readonly`, `.readonly()`).
 - Parse, don't validate: zod at every boundary, branded types (`WardCode`, `Postcode`), codecs for dates. Use `Temporal`, not `Date`.
 - Naming:
@@ -43,7 +49,7 @@ and subagents can run at once.
   - **Keys inside `structuredContent` and our JSON are `camelCase`** (`ladName`), because JavaScript reads them.
   - **URLs:** lowercase plural nouns (`/postcodes`, `/wards`); postcodes are upper case with `-` (`/postcodes/E15-2GW`).
 - UI text: no parentheses around numbers or codes. A list you can count is a numbered list (`<ol>`; the numbering is the count, so headings carry no count); a per-item quantity is plain muted text after an em dash, `B2 — 65 postcodes` (and `1 postcode`, singular for one). Every place or code shown is a link.
-- Keep tool output small: short text, structured data and the page URL that draws the map (`Map: <url>`). No images: the Worker has 10 ms of CPU a request and holds no geometry, so pages and maps are pre-built (`mise run site`, `dist/site/`, Workers Static Assets) and the Worker answers only cheap, dynamic things (JSON at `<path>.json`, postcodes, search, MCP). Guard test: `src/worker-budget.test.ts`. See the CPU time of a request in the Workers log (`cpuTimeMs`, observability is on).
+- Keep tool output small: short text, structured data and the page URL that draws the map (`Map: <url>`). No images and no PNG (the rasteriser is gone): the Worker has 10 ms of CPU a request and holds no geometry, so pages and maps are pre-built (`mise run site`, `dist/site/`, Workers Static Assets, at most 20,000 files and 25 MiB each; the site build fails over them) and the Worker answers only cheap, dynamic things: JSON at `<path>.json` (no content negotiation), postcodes, search, MCP. Guard tests: `src/worker-budget.test.ts`, `worker/app.test.ts`, `src/limits.test.ts`. See the CPU time of a request in the Workers log (`cpuTimeMs`, observability is on).
 - Every output carries its vintage and the attribution from NOTICE.md.
 
 ## Hard rules for data and the network
@@ -52,12 +58,14 @@ and subagents can run at once.
 - Never commit anything from `data/cache/`, CSVs, NDJSON or `.partial` files.
 - Check `git status` and file sizes before committing. Built data in `data/` is the only large thing allowed in git.
 - Tests must not need the network.
+- **16 GB machine: one heavy job at a time** (site build, data step, wrangler build, a full `pnpm test` is light). Never start a second while one runs.
 
 ## Git
 
 - Small commits, each one a meaningful unit that typechecks and passes tests.
 - Work on a branch and open a PR that references its issue. Issues are numbered on GitHub (`gh issue list`).
-- Do not publish to npm, deploy, merge or push to `main` unless asked.
+- Do not publish to npm, deploy, merge or push to `main` unless asked. **Never merge with a red `check`.**
+- A change that moves a number in `src/limits.ts` or a file name in `src/data-files.ts` updates `docs/` in the same commit (a test checks that the docs quote the numbers).
 
 ## Talking to the user
 

@@ -12,8 +12,10 @@ test("intersecting: a box around a ward finds the ward and every neighbour", () 
   const ring = index.outline(hackneyWick).geometry;
   const points = (ring.type === "Polygon" ? [ring.coordinates] : ring.coordinates).flatMap((polygon) => polygon[0]!);
   const bounds = {
-    minE: Math.min(...points.map(([e]) => e!)), maxE: Math.max(...points.map(([e]) => e!)),
-    minN: Math.min(...points.map(([, n]) => n!)), maxN: Math.max(...points.map(([, n]) => n!)),
+    minE: Math.min(...points.map(([e]) => e!)),
+    maxE: Math.max(...points.map(([e]) => e!)),
+    minN: Math.min(...points.map(([, n]) => n!)),
+    maxN: Math.max(...points.map(([, n]) => n!)),
   };
   const codes = new Set(index.intersecting(bounds).map((w) => w.code));
   assert.ok(codes.has(hackneyWick));

@@ -17,6 +17,7 @@ import { areas, nations, pathFor, placeAt, regions, authorities, type Place, typ
 import { neighbouringWards, postcodeProvenance } from "../src/queries.ts";
 import type { WardCode } from "../src/codes.ts";
 import type { Sprites } from "../src/place-map/sprites.ts";
+import { LIMITS, SITE_LIMITS, siteLimitProblems } from "../src/limits.ts";
 import { buildSprites } from "./sprites.ts";
 import { buildSite, defaultWorkers, HEADERS } from "./site-build.ts";
 
@@ -77,4 +78,12 @@ if (import.meta.main) {
   const seconds = (performance.now() - start) / 1000;
   console.log(`site: ${[...kinds].map(([k, n]) => `${n} ${k}`).join(", ")}; ${files.length} files, ${(total / 2 ** 20).toFixed(1)} MB, ${workers} workers, ${seconds.toFixed(1)} s`);
   console.log(`memory: peak RSS of the process ${(process.resourceUsage().maxRSS / 1024).toFixed(0)} MB; heap per worker ${perWorker.map((w) => w.heapMB.toFixed(0)).join(", ")} MB; busy ${perWorker.map((w) => w.seconds.toFixed(0)).join(", ")} s`);
+  // The platform's limits: over the hard ones the deploy would fail after the upload, so fail here. Headroom is a warning.
+  const sizes = files.map((file) => ({ path: file.path, bytes: file.bytes }));
+  for (const problem of siteLimitProblems(sizes, SITE_LIMITS.headroom)) console.warn(`site: near the limit: ${problem}`);
+  const over = siteLimitProblems(sizes, SITE_LIMITS.hard);
+  if (over.length > 0) {
+    console.error(`site: over the Workers Static Assets limits (${LIMITS.assetFiles} files, ${LIMITS.assetFileBytes / 2 ** 20} MiB a file):\n  ${over.join("\n  ")}`);
+    process.exitCode = 1;
+  }
 }

@@ -25,11 +25,7 @@ export type Retry = Readonly<{ retries?: number; backoff?: number }>;
  * Fetch JSON with retries, validating the shape at the boundary.
  * ONS's ArcGIS server intermittently returns empty bodies, 400s and 5xxs.
  */
-export async function getJSON<T>(
-  url: URL | string,
-  schema: z.ZodType<T>,
-  { retries = 4, backoff = 500 }: Retry = {},
-): Promise<T> {
+export async function getJSON<T>(url: URL | string, schema: z.ZodType<T>, { retries = 4, backoff = 500 }: Retry = {}): Promise<T> {
   for (let n = 0; ; n++) {
     try {
       return await attempt(url, schema);
@@ -88,19 +84,12 @@ function queryURL(layer: string, params: Readonly<Record<string, string>>): URL 
  * Throws if the number of features received differs from the server's count,
  * so a silently truncated download can never look complete.
  */
-export async function* queryFeatures(
-  layer: string,
-  { where = "1=1", concurrency = 4, retry }: QueryOptions = {},
-): AsyncGenerator<Feature, void, void> {
+export async function* queryFeatures(layer: string, { where = "1=1", concurrency = 4, retry }: QueryOptions = {}): AsyncGenerator<Feature, void, void> {
   const { maxRecordCount, fields } = await describeLayer(layer, retry);
   const oid = fields.find((f) => f.type === "esriFieldTypeOID")?.name;
   if (!oid) throw new Error(`No object id field on ${layer}`);
 
-  const { count } = await getJSON(
-    queryURL(layer, { where, returnCountOnly: "true", f: "json" }),
-    Count,
-    retry,
-  );
+  const { count } = await getJSON(queryURL(layer, { where, returnCountOnly: "true", f: "json" }), Count, retry);
   const size = Math.min(maxRecordCount, 2000);
   const offsets = Array.from({ length: Math.ceil(count / size) }, (_, i) => i * size);
 

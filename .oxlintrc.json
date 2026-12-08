@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // `correctness` is the default category: code that is outright wrong or useless. The rules below are the ones this
+  // codebase already follows (zero findings when they were switched on) or that carry a project convention.
+  "categories": { "correctness": "error" },
+  "rules": {
+    "eqeqeq": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    "no-debugger": "error",
+    "no-eval": "error",
+    // Immutable data (AGENTS.md): `toSorted` and `toReversed`, never in-place `sort` and `reverse`.
+    "unicorn/no-array-sort": "error",
+    "unicorn/no-array-reverse": "error",
+    // `import type` for what is only a type, so a type import never becomes a runtime import in the Worker bundle.
+    "typescript/consistent-type-imports": "error"
+  },
+  "ignorePatterns": ["dist/**", "data/**", ".wrangler/**", "node_modules/**", "docs/design/**/*.html"]
+}

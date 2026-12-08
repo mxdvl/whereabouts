@@ -12,17 +12,11 @@ export type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
 export type Bounds = Readonly<{ minE: number; minN: number; maxE: number; maxN: number }>;
 
 export const SIZE = 800;
-export const MAP = { left: 24, top: 72, right: 776, bottom: 704 } as const;
 export const STYLE = { font: `'${FONT_FAMILY}', sans-serif` } as const;
 
-
-
 export const LABEL_SIZE = 13;
-export const LINE_HEIGHT = 1.2 * LABEL_SIZE;
 /** How strongly labels are pulled to the centroid: 1 m of room is worth 1/0.6 m away from it. */
 const LABEL_PULL = 0.6;
-
-
 
 /**
  * Where to put a label, and how wide the area is there: the best place in the largest
@@ -30,7 +24,8 @@ const LABEL_PULL = 0.6;
  */
 export function labelSpot(outline: Outline): Readonly<{ x: number; y: number; width: number }> {
   const rings = polygons(outline).reduce((a, b) => (Math.abs(ringCentroid(b[0]!).area) > Math.abs(ringCentroid(a[0]!).area) ? b : a));
-  const xs = rings[0]!.map(([px]) => px!), ys = rings[0]!.map(([, py]) => py!);
+  const xs = rings[0]!.map(([px]) => px!),
+    ys = rings[0]!.map(([, py]) => py!);
   const extent = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
   const { x, y } = bestPlace(rings, LABEL_PULL, Math.max(extent / 500, 1));
   const span = spansAt(rings, y).find(([from, to]) => from <= x && x <= to);
@@ -48,17 +43,18 @@ export function labelSpot(outline: Outline): Readonly<{ x: number; y: number; wi
  * hold, so cells that cannot beat the best are dropped. Accurate to `precision`.
  * Pure and deterministic: ties break on position, never on order of arrival.
  */
-export function bestPlace(
-  rings: readonly (readonly Position[])[],
-  pull: number,
-  precision: number,
-): Readonly<{ x: number; y: number; room: number }> {
+export function bestPlace(rings: readonly (readonly Position[])[], pull: number, precision: number): Readonly<{ x: number; y: number; room: number }> {
   const outer = rings[0]!;
   const centroid = ringCentroid(outer);
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
   for (const [px, py] of outer) {
-    minX = Math.min(minX, px!); maxX = Math.max(maxX, px!);
-    minY = Math.min(minY, py!); maxY = Math.max(maxY, py!);
+    minX = Math.min(minX, px!);
+    maxX = Math.max(maxX, px!);
+    minY = Math.min(minY, py!);
+    maxY = Math.max(maxY, py!);
   }
   const size = Math.min(maxX - minX, maxY - minY);
   if (size === 0) return { x: minX, y: minY, room: 0 };
@@ -86,7 +82,13 @@ export function bestPlace(
     if (better(current, best)) best = current;
     if (current.potential - best.score <= precision) continue;
     half = current.half / 2;
-    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) queue.push(cell(current.x + dx * half, current.y + dy * half, half));
+    for (const [dx, dy] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ] as const)
+      queue.push(cell(current.x + dx * half, current.y + dy * half, half));
   }
   return { x: best.x, y: best.y, room: best.room };
 }
@@ -102,9 +104,12 @@ export function roundLength(target: number): number {
 
 /** Signed area and centroid of a ring (shoelace). */
 function ringCentroid(ring: readonly Position[]): { area: number; x: number; y: number } {
-  let area = 0, x = 0, y = 0;
+  let area = 0,
+    x = 0,
+    y = 0;
   for (let i = 0; i < ring.length - 1; i++) {
-    const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
+    const [x0, y0] = ring[i]!,
+      [x1, y1] = ring[i + 1]!;
     const cross = x0! * y1! - x1! * y0!;
     area += cross;
     x += (x0! + x1!) * cross;
@@ -119,8 +124,9 @@ function spansAt(rings: readonly (readonly Position[])[], y: number): readonly (
   const crossings: number[] = [];
   for (const ring of rings) {
     for (let i = 0; i < ring.length - 1; i++) {
-      const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
-      if ((y0! <= y) !== (y1! <= y)) crossings.push(x0! + ((y - y0!) / (y1! - y0!)) * (x1! - x0!));
+      const [x0, y0] = ring[i]!,
+        [x1, y1] = ring[i + 1]!;
+      if (y0! <= y !== y1! <= y) crossings.push(x0! + ((y - y0!) / (y1! - y0!)) * (x1! - x0!));
     }
   }
   crossings.sort((p, q) => p - q);
@@ -134,8 +140,10 @@ function edgeDistance(rings: readonly (readonly Position[])[], px: number, py: n
   let best = Infinity;
   for (const ring of rings) {
     for (let i = 0; i < ring.length - 1; i++) {
-      const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
-      const dx = x1! - x0!, dy = y1! - y0!;
+      const [x0, y0] = ring[i]!,
+        [x1, y1] = ring[i + 1]!;
+      const dx = x1! - x0!,
+        dy = y1! - y0!;
       const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, ((px - x0!) * dx + (py - y0!) * dy) / (dx * dx + dy * dy)));
       best = Math.min(best, Math.hypot(px - (x0! + t * dx), py - (y0! + t * dy)));
     }
@@ -148,8 +156,9 @@ function signedDistance(rings: readonly (readonly Position[])[], px: number, py:
   let inside = false;
   for (const ring of rings) {
     for (let i = 0; i < ring.length - 1; i++) {
-      const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
-      if ((y0! > py) !== (y1! > py) && px < x0! + ((py - y0!) / (y1! - y0!)) * (x1! - x0!)) inside = !inside;
+      const [x0, y0] = ring[i]!,
+        [x1, y1] = ring[i + 1]!;
+      if (y0! > py !== y1! > py && px < x0! + ((py - y0!) / (y1! - y0!)) * (x1! - x0!)) inside = !inside;
     }
   }
   const d = edgeDistance(rings, px, py);

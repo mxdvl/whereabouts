@@ -53,9 +53,22 @@ test("filters, rounds and writes one brotli file per area", async () => {
     "E9 5QV,,E05009374,E09000012,E12000007,E92000001,99.999999,0.000000", // no grid reference
     "CF10 1AA,,W05000001,W06000015,W99999999,W92000004,51.48,-3.18",
   ]);
-  const stats = await writePostcodes(csv, out, release, new Map([["E05009374", "E09000012"], ["W05000001", "W06000015"]]), { minRows: 1 });
+  const stats = await writePostcodes(
+    csv,
+    out,
+    release,
+    new Map([
+      ["E05009374", "E09000012"],
+      ["W05000001", "W06000015"],
+    ]),
+    { minRows: 1 },
+  );
   assertEquals(stats, { rows: 3, areas: 2, unknownWardPostcodes: 0 });
-  const read = async (area: string) => brotliDecompressSync(await readFile(join(out, `${area}.csv.br`))).toString().trimEnd().split("\n");
+  const read = async (area: string) =>
+    brotliDecompressSync(await readFile(join(out, `${area}.csv.br`)))
+      .toString()
+      .trimEnd()
+      .split("\n");
   assertEquals(await read("E"), ["E9 5QS,E05009374,51.50000,-0.10000", "E9 5QT,E05009374,51.54641,-0.02355"]);
   assertEquals(await read("CF"), ["CF10 1AA,W05000001,51.48000,-3.18000"]);
   const manifest = JSON.parse(await readFile(join(out, "manifest.json"), "utf8"));
@@ -63,5 +76,8 @@ test("filters, rounds and writes one brotli file per area", async () => {
   assertEquals(manifest.areas.E.rows, 2);
   assertEquals(manifest.authorities, { E09000012: "E12000007", W06000015: "W92000004" });
   assertEquals(manifest.wardAreas, { E05009374: "E=2", W05000001: "CF=1" });
-  assertEquals(manifest.attribution.some((line: string) => line.includes("Royal Mail")), true);
+  assertEquals(
+    manifest.attribution.some((line: string) => line.includes("Royal Mail")),
+    true,
+  );
 });

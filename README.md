@@ -23,6 +23,7 @@ Needs **Node.js 26 or newer** (it uses `Temporal`). Add it to your MCP client:
 | Tool | Does |
 | --- | --- |
 | `find_postcode` | Where is this postcode? Ward, local authority, sector, location, links to findthatpostcode and OpenStreetMap, and the URL of its ward's page, which draws the map. |
+| `find_place` | Search every level at once by name (English or Welsh), code or part of a postcode: postcodes, sectors, districts, areas, wards, local authorities, regions, nations, with page URLs. |
 | `find_ward` | Look up wards by name (English or Welsh) or code, optionally narrowed by `authority`. |
 | `postcode_area` | A postcode area (`E`), district (`E9`) or sector (`E9 5`) in any case or spacing: counts, wards, local authorities, page URLs for its parent and children, and its page URL (the map is on the page). |
 | `neighbouring_wards` | The wards that border a ward, and the URL of its page, which draws the map. |
@@ -38,40 +39,7 @@ No tool returns an image: maps are drawn into the pre-built pages (the Worker ha
 
 ## Web pages and JSON
 
-The deployed site also serves people. **Pages and maps are pre-built** (`mise run site`, `pipeline/site.ts`) into `dist/site/` and served as Workers Static Assets, which cost no CPU: every ward, authority, region, nation, postcode area, district and sector, and the two indexes (about 19,100 pages), with the maps drawn from a few shared sprites in `/maps/` (one `<use>` per place, names laid out at build time, no JavaScript). The Worker answers only what is dynamic and cheap: JSON, postcode pages, search, the landing page, fonts and `/mcp`.
-
-**HTML and JSON have separate URLs** (assets cannot negotiate on `Accept`): the page is `/administrative/E05009374`, its data is `/administrative/E05009374.json`, the same object as the MCP tool's `structuredContent` (plus `url` and `json`). `/` is the landing page and `/index.txt` its plain text. There is no content negotiation, no `Vary`, and `Accept` is ignored. Not found is 404 (including a search with no match); bad input is 400 or 404; `/search` redirects with 302 (`/search.json?q=` to the `.json` of the place). A postcode page is built on demand and has no map (individual postcodes are not pre-built); it links to its ward's page. The JSON routes send no CORS headers.
-
-| URL | Shows |
-| --- | --- |
-| `/` | What this is, a search box, how to connect an MCP client (`/index.txt`: plain text) |
-| `/postal/e15-2gw` | A postcode: ward, map, location, links. The code shape tells the level: `/postal/hp` area, `/postal/hp11` district, `/postal/hp11-1` sector, `/postal/hp11-1aa` postcode. Lower case, `-` for the space; no other spelling resolves |
-| `/administrative/E05009374` | Ward details, map, neighbouring wards. The GSS code tells the level: `E05` ward, `E06`-`E09` authority, `E12` region, `E92` nation |
-| `/administrative` | The nations: England and Wales, then regions, authorities and wards |
-| `/postal` | The postcode areas: then districts, sectors and postcodes |
-| `/search?q=` | A postcode, a name or a code (`/search.json?q=` for JSON): redirects to the page when one result remains, or lists results by level. `&show=wards` lists every ward of a capped group |
-| `/mcp` | The MCP endpoint (streamable HTTP) |
-
-Every page names how it relates to other places, in HTML and in JSON (`links: { parents, contains, neighbours }`, each entry `{ level, code, name, path, url }`, plus `count` and `unit` where it holds something). There is no generic bucket: `parents` is keyed by level (`nation`, `region`, `authority`, `ward`, `area`, `district`, `sector`, only those that apply; a postcode has all of its own), `contains` by plural level of the children (`wards`, `sectors`, `districts`, `postcodes`, ...; arrays), `neighbours` by `wards` or `authorities`. In HTML the parents are the rows of one details table (Nation, Region, Local authority, Ward, Postcode area, Postcode district, Postcode sector, largest first), each value a link to that place's page; there is no breadcrumb, and the header links to `/`. Children and neighbours are listed under headings that say what they are ("Wards in Hackney (21)", "Neighbouring wards (5)"); external services sit together in an "Elsewhere" row. Lists of postcodes are capped at 300 per page (`postcodesTotal` says how many there are). MCP results carry the same page URLs (`url` fields) and `links` shape, built from the Worker's own origin, or from `WHEREABOUTS_BASE_URL` (default `https://whereabouts.mxdvl.com`) for the stdio server. `src/places.ts` is the single source of these links; `src/links.test.ts` crawls them.
-
-### How search works
-
-`/search?q=` looks at every level at once (`src/search.ts`).
-
-- **Codes.** A query with a digit is postcode-shaped (`E9`, `BN1`, `e95`, `E9 5`): it matches the postcodes, sectors, districts and areas that exist, exactly or as a prefix, plus GSS codes. One or two letters (`BN`) also match postcode areas.
-- **Names.** Wards, authorities, regions and nations match in three tiers, all listed: the exact name, the start of a word, inside a word. `bn` lists the area BN, then the ward Shobnall, whose name merely contains it. Within a group: tier, then alphabetical.
-- **Descendants are hidden.** A result inside another result of the same list is dropped, because following the shown one reaches it. Postcodes: area > district > sector > postcode. Administrative: nation > region > authority > ward. Never across the two, never siblings: `BN` is the area and Shobnall, `BN1` the district and its sibling districts, `Hackney` the authority and not its wards, `BN11` both the district BN11 and the sector BN1 1.
-- **One result left redirects (302)** to its page; otherwise the results are listed by level, 25 per group. A capped group says "Showing the first 25 of 140 wards." and links to `&show=wards`, which lists up to 1,000. JSON groups carry `total`, `shown` and `showAllPath`.
-
-### Maps
-
-Place pages use a native HTML `<details>` ladder, with no client JavaScript. The administrative slice is nation → region → authority → ward; the postal slice is area → district → sector → postcode. The first level is open. Deeper levels open only where the tree has at most 25 nodes or the preceding level has one child. A ward and authority additionally show a nested **Related postcodes** tree; postal pages and postcode units show **Related administrative areas**. The subject is the page title and is never repeated in a section heading. Sector labels end in `··`, meaning any postcode unit suffix. Very long postcode levels remain capped and link to their narrower sector page.
-
-Administrative maps name real areas with collision handling. Postal maps have one deliberate extension point but render nothing until OA21-derived outlines are built: no marker pills and no interim dots. The future postal shapes will assign each Output Area to its majority sector, dissolve OAs into sectors, sectors into districts and districts into areas; only a sector view will add tiny unlabelled, unlinked postcode dots. These approximate shapes need a caption explaining their edge effect.
-
-Wards, authorities, regions and nations live in one TopoJSON, `data/england-wales.topo.json` (about 10 MB, 2 MB with Brotli), built offline by `mise run data -- topology` from the cached wards and the postcode manifest. Every level is made of the same arcs, so their edges coincide exactly, and every level has the same precision (7 m grid). Each point is tagged with the coarsest map tier that needs it (nations, regions, authorities, wards; `src/tiers.ts`), so a nation map decodes a few thousand points rather than the 900,000 of the wards. The tier-and-dissolve logic is generic (`pipeline/tiered-topology.ts`) so a later postal build can reuse it.
-
-Pages are server-rendered with no JavaScript and no external requests. HTML comes from `src/pages.ts`, routing from `src/http.ts`, and both reuse the domain functions in `src/queries.ts`, which the MCP tools also use.
+The site at <https://whereabouts.mxdvl.com> serves people as well. Every ward, authority, region, nation, postcode area, district and sector has a pre-built page with its map, at `/administrative/<GSS code>` or `/postal/<lowercase code>`; its data is the same path with `.json` on the end (the same object as the MCP tool's `structuredContent`). `/search?q=` finds a place by name (English or Welsh), code or postcode. The URL table, the links shape and how search ranks are in [docs/REFERENCE.md](docs/REFERENCE.md).
 
 ## Data and licence
 
@@ -89,40 +57,19 @@ Everything runs through [mise](https://mise.jdx.dev) tasks, locally and in CI (`
 
 ```sh
 mise install            # Node 26 and pnpm, pinned
-mise run check          # typecheck, lint, tests (offline: the network is blocked in tests)
-mise run dev            # the Worker locally on http://127.0.0.1:8799
-mise run worktree -- feat/x  # a worktree for a branch, sharing the data cache
+mise run check          # typecheck, lint, format check, tests (offline: the network is blocked in tests)
+mise run site           # pre-build the pages and map sprites into dist/site (about 8 minutes)
+mise run dev            # the Worker and that site locally on http://127.0.0.1:8799
 mise run preview        # a Worker Preview for this branch (never production); prints its URL
-mise run deploy         # production, after checks and a confirmation
 mise run data -- wards  # pipeline steps; offline unless --fetch or --refetch
 ```
 
-Cloudflare Workers Builds is connected to the repository: pushes to `main` deploy to production, and
-other branches get a Preview URL (with a pull request comment). `mise run preview` makes one by hand.
+Read before changing anything:
 
-## Versioning and releases
+- [AGENTS.md](AGENTS.md): conventions, hard rules for data and the network, how work is split.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): data flow, topology, maps, the Worker, the decisions and why, the budgets.
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): setup, data refresh, deploy, triage of 1102 and 503, release, the agent runner.
+- [GLOSSARY.md](GLOSSARY.md): what each term means. [NOTICE.md](NOTICE.md): licences.
 
-The package version covers both the code and the data shipped with it. For each user-facing
-change, run `pnpm exec changeset` and commit the resulting file with the PR. Write the note for
-users; Changesets collects these notes into `CHANGELOG.md`. Documentation-only and internal
-changes that do not affect users need no changeset.
-
-Use semantic versioning: breaking tool or output-shape changes are major, backwards-compatible
-features are minor, and fixes are patch. A data refresh is **minor** because answers can change;
-state the old and new vintage for each changed dataset in its changeset (for example, NSPL
-2026-08 to 2026-11). If a refresh also breaks the API, use major. NSPL is published quarterly
-and ward boundaries change mostly in May. Data vintages remain in responses independently of
-the package version; see [GLOSSARY.md](GLOSSARY.md#vintage).
-
-On pushes to `main`, the release workflow opens or updates a Version Packages PR that bumps
-the package version and generates the changelog. Enable **Allow GitHub Actions to create and
-approve pull requests** in repository Actions settings. Review and merge that PR when ready;
-PRs opened with `GITHUB_TOKEN` do not trigger the usual PR checks, so run `mise run ci` on
-the release PR before merging. Merging the Version Packages PR publishes to npm: the same workflow
-then runs `changeset publish` (which builds through `prepack`) using npm trusted publishing (OIDC), so
-there is no npm token in the repository. One-off setup: publish the first version by hand
-(`npm login`, then `npm publish --access public` from a clean checkout of the release commit), then on
-npmjs.com open the package's settings, add a trusted publisher (GitHub Actions, repository
-`mxdvl/whereabouts`, workflow `release.yml`). From then on merging the Version Packages PR publishes
-with provenance. The Worker
-deployment is separate and follows the Cloudflare configuration above.
+Cloudflare Workers Builds is connected to the repository: pushes to `main` deploy to production, and other branches get a
+Preview URL. Releases use Changesets: run `pnpm exec changeset` for each user-facing change (see the runbook).

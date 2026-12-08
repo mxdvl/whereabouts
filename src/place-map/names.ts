@@ -9,7 +9,7 @@
  * Pure and deterministic: places are tried biggest first, ties by name.
  */
 import { escape, n, textWidth } from "../render.ts";
-import type { Polygon, Rect } from "./geometry.ts";
+import type { Polygon, Rect } from "./draw.ts";
 
 export type Position = readonly [number, number];
 export type Taken = Rect[];
@@ -38,8 +38,9 @@ export function contains(polys: readonly Polygon[], x: number, y: number): boole
   for (const polygon of polys) {
     for (const ring of polygon) {
       for (let i = 0; i < ring.length - 1; i++) {
-        const [x0, y0] = ring[i]!, [x1, y1] = ring[i + 1]!;
-        if ((y0 > y) !== (y1 > y) && x < x0 + ((y - y0) / (y1 - y0)) * (x1 - x0)) hit = !hit;
+        const [x0, y0] = ring[i]!,
+          [x1, y1] = ring[i + 1]!;
+        if (y0 > y !== y1 > y && x < x0 + ((y - y0) / (y1 - y0)) * (x1 - x0)) hit = !hit;
       }
     }
   }
@@ -48,7 +49,8 @@ export function contains(polys: readonly Polygon[], x: number, y: number): boole
 
 /** The share of a rectangle (sampled on a grid) that lies inside the polygons. */
 function share(polys: readonly Polygon[], box: Rect): number {
-  let hits = 0, total = 0;
+  let hits = 0,
+    total = 0;
   for (let i = 0; i < 9; i++) {
     for (let j = 0; j < 5; j++) {
       total++;
@@ -60,8 +62,17 @@ function share(polys: readonly Polygon[], box: Rect): number {
 
 /** Spots inside the polygons on a grid, at most about `cap`, nearest `spot` first. */
 function spotsIn(polys: readonly Polygon[], spot: Position, cap = 360): readonly Position[] {
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-  for (const polygon of polys) for (const [x, y] of polygon[0]!) { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  for (const polygon of polys)
+    for (const [x, y] of polygon[0]!) {
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
   const step = Math.max(3, Math.sqrt(((right - left) * (bottom - top)) / cap));
   const found: Position[] = [];
   for (let y = top + step / 2; y < bottom; y += step) for (let x = left + step / 2; x < right; x += step) if (contains(polys, x, y)) found.push([x, y]);
@@ -84,7 +95,8 @@ export type Candidate = Readonly<{
 export function placeName({ name, polys, spot, bold = false, tone, avoid }: Candidate, frame: Rect, taken: Taken): Label | undefined {
   const variants = [[name], ...(name.includes(" ") ? [twoLines(name)] : [])];
   const boxAt = (lines: readonly string[], cx: number, cy: number): Rect => {
-    const width = Math.max(...lines.map((l) => textWidth(l, bold))) * 1.04 + 4, height = lines.length * LABEL.line;
+    const width = Math.max(...lines.map((l) => textWidth(l, bold))) * 1.04 + 4,
+      height = lines.length * LABEL.line;
     return { left: cx - width / 2, right: cx + width / 2, top: cy - height / 2, bottom: cy + height / 2 };
   };
   const free = (box: Rect) => inside(box, frame) && !taken.some((t) => overlaps(box, inflate(t, 1.5))) && (avoid === undefined || share(avoid, box) <= 0.1);

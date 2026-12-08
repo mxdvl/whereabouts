@@ -2,6 +2,7 @@ import { deepEqual as assertEquals, ok } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { WardCode } from "./codes.ts";
+import { ADMINISTRATIVE, dataFilesOf } from "./data-files.ts";
 import { externalLinksFor, omittedLinks, Place } from "./external-links.ts";
 import { GeographyVintage, WARD_VINTAGES } from "./vintage.ts";
 import { classOf, parseWardHistory, wardHistoryFrom } from "./ward-history.ts";
@@ -17,20 +18,26 @@ const services = (code: string) => externalLinksFor(ward(code), history).map((l)
 
 test("shape: nine ascending vintages, attribution, and a size budget", () => {
   assertEquals(file.vintages.length, WARD_VINTAGES.length);
-  assertEquals(file.vintages.map((x) => GeographyVintage.encode(x)), WARD_VINTAGES.map((x) => GeographyVintage.encode(x)));
+  assertEquals(
+    file.vintages.map((x) => GeographyVintage.encode(x)),
+    WARD_VINTAGES.map((x) => GeographyVintage.encode(x)),
+  );
   ok(file.attribution.some((line) => line.includes("Office for National Statistics")));
   ok(file.nomis !== undefined);
   // Compact on purpose: it ships to the Worker. Raise this only knowingly.
   ok(Buffer.byteLength(text) < 300_000, `ward-history.json is ${Buffer.byteLength(text)} bytes`);
 });
 
-test("every ward in data/england-wales.topo.json is in the latest vintage", () => {
-  const topology = JSON.parse(readFileSync(new URL("../data/england-wales.topo.json", import.meta.url), "utf8")) as {
+test("every ward in the administrative topology is in the latest vintage", () => {
+  const topology = JSON.parse(readFileSync(new URL(`../${dataFilesOf(ADMINISTRATIVE).topology}`, import.meta.url), "utf8")) as {
     objects: { wards: { geometries: { properties: { code: string } }[] } };
   };
   const codes = topology.objects.wards.geometries.map((g) => g.properties.code);
   ok(codes.length > 7000);
-  assertEquals(codes.filter((code) => history.existsIn(WardCode.parse(code), v("2026-12")) !== true), []);
+  assertEquals(
+    codes.filter((code) => history.existsIn(WardCode.parse(code), v("2026-12")) !== true),
+    [],
+  );
 });
 
 test("Hackney Wick is the same ward in every vintage", () => {

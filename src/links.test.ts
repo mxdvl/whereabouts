@@ -56,7 +56,8 @@ const seed = (path: string): Place => {
   return placeAt(geo, levelOfPath(section!, param!)!, param!.replaceAll("-", " "))!;
 };
 
-const hrefs = (body: string): string[] => [...body.matchAll(/ href="([^"]*)"/g)].map((m) => m[1]!.replaceAll("&amp;", "&")).filter((h) => h.startsWith("/") && !h.startsWith("/search") && !h.startsWith("/fonts"));
+const hrefs = (body: string): string[] =>
+  [...body.matchAll(/ href="([^"]*)"/g)].map((m) => m[1]!.replaceAll("&amp;", "&")).filter((h) => h.startsWith("/") && !h.startsWith("/search") && !h.startsWith("/fonts"));
 
 /** The page's `<dl>` as label/value rows; values keep their markup. */
 const rows = (body: string): { label: string; value: string }[] => {
@@ -68,7 +69,13 @@ const LEVEL_LABELS = ["Nation", "Region", "Local authority", "Ward", "Postcode a
 const FACTS = new Set(["Code", "Welsh name", "Postcodes"]);
 const headings = (body: string): string[] => [...body.matchAll(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, "").trim());
 const fromJson = (page: any): Set<string> =>
-  new Set([...Object.values(page.links.parents as Record<string, Link>), ...Object.values(page.links.contains as Record<string, Link[]>).flat(), ...Object.values(page.links.neighbours as Record<string, Link[]>).flat()].map((l) => l.path));
+  new Set(
+    [
+      ...Object.values(page.links.parents as Record<string, Link>),
+      ...Object.values(page.links.contains as Record<string, Link[]>).flat(),
+      ...Object.values(page.links.neighbours as Record<string, Link[]>).flat(),
+    ].map((l) => l.path),
+  );
 
 type Visited = { path: string; depth: number; links: string[] };
 
@@ -105,18 +112,25 @@ test("crawl from /: every link resolves, named relations, linked details, HTML a
       // Parent rows run largest first, and each is a link to a real page.
       const parents = table.filter((r) => LEVEL_LABELS.includes(r.label));
       const order = parents.map((r) => LEVEL_LABELS.indexOf(r.label));
-      deepEqual(order, order.toSorted((x, y) => x - y), `${path} rows are largest first`);
+      deepEqual(
+        order,
+        order.toSorted((x, y) => x - y),
+        `${path} rows are largest first`,
+      );
       for (const r of parents) ok(exists(hrefs(r.value)[0]!), `${path}: ${r.label} link exists`);
       // Following the nearest parent row climbs to a nation (administrative pages) or a postcode area (postal pages).
       const postal = ["areas", "districts", "sectors"].includes(kind(path)) || kind(path) === "postcodes";
       const ladder = postal ? ["Postcode area", "Postcode district", "Postcode sector"] : ["Nation", "Region", "Local authority"];
       let current = path;
       for (let steps = 0; steps < 8; steps++) {
-        const up = rows(current === path ? body : await (await get(current, HTML)).text()).filter((r) => ladder.includes(r.label)).at(-1);
+        const up = rows(current === path ? body : await (await get(current, HTML)).text())
+          .filter((r) => ladder.includes(r.label))
+          .at(-1);
         if (up === undefined) break;
         current = hrefs(up.value)[0]!;
       }
-      if (!["administrative index", "postal index"].includes(kind(path)) && kind(path) !== "nations" && kind(path) !== "areas") ok(current.startsWith(postal ? "/postal/" : "/administrative/"), `${path} climbs to ${postal ? "an area" : "a nation"}, not ${current}`);
+      if (!["administrative index", "postal index"].includes(kind(path)) && kind(path) !== "nations" && kind(path) !== "areas")
+        ok(current.startsWith(postal ? "/postal/" : "/administrative/"), `${path} climbs to ${postal ? "an area" : "a nation"}, not ${current}`);
       // A nested cross-slice tree may repeat ancestor links from the details table.
     }
 
@@ -213,18 +227,31 @@ test("relations are symmetric", () => {
       const pair = new Set([here.level, child.level]);
       const mutual = (pair.has("ward") && (pair.has("sector") || pair.has("district"))) || (pair.has("district") && pair.has("authority"));
       if (back.parents[here.level] !== undefined) equal(back.parents[here.level]!.path, here.path, `${child.path} has ${here.path} above it`);
-      else if (mutual) ok(allLinks(back).some((b) => b.path === here.path), `${child.path} links back to ${here.path}`);
+      else if (mutual)
+        ok(
+          allLinks(back).some((b) => b.path === here.path),
+          `${child.path} links back to ${here.path}`,
+        );
       checked++;
     }
     for (const parent of Object.values(links.parents)) {
       const lists = Object.values(linksFor(geo, parent).links.contains).flat();
       // A sector shows only the first postcodes, so a postcode may be absent from a capped list.
-      const direct = (parent.level === "authority" && here.level === "ward") || (parent.level === "region" && here.level === "authority") || (parent.level === "district" && here.level === "sector") || (parent.level === "area" && here.level === "district");
+      const direct =
+        (parent.level === "authority" && here.level === "ward") ||
+        (parent.level === "region" && here.level === "authority") ||
+        (parent.level === "district" && here.level === "sector") ||
+        (parent.level === "area" && here.level === "district");
       ok(!direct || lists.some((d) => d.path === here.path), `${parent.path} lists ${here.path}`);
       checked++;
     }
     for (const next of Object.values(links.neighbours).flat()) {
-      ok(Object.values(linksFor(geo, next).links.neighbours).flat().some((a) => a.path === here.path), `${next.path} is next to ${here.path}`);
+      ok(
+        Object.values(linksFor(geo, next).links.neighbours)
+          .flat()
+          .some((a) => a.path === here.path),
+        `${next.path} is next to ${here.path}`,
+      );
       checked++;
     }
   }

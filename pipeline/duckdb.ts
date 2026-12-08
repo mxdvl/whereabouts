@@ -17,11 +17,7 @@ export async function withDuckDB<T>(use: (connection: DuckDBConnection) => Promi
  * Run a query and validate every row. DuckDB returns BIGINT as strings in
  * JSON mode, so schemas should use `z.coerce.number()` for counts.
  */
-export async function query<T>(
-  connection: DuckDBConnection,
-  schema: z.ZodType<T>,
-  sql: string,
-): Promise<readonly T[]> {
+export async function query<T>(connection: DuckDBConnection, schema: z.ZodType<T>, sql: string): Promise<readonly T[]> {
   const reader = await connection.runAndReadAll(sql);
   return z.array(schema).parse(reader.getRowObjectsJson());
 }

@@ -2,12 +2,14 @@
 import { equal, ok } from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
+import { WardCode } from "./codes.ts";
+import { ADMINISTRATIVE, dataFilesOf } from "./data-files.ts";
 import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
 
 const outlines = loadOutlines();
 const wards = loadWards();
 const { hierarchy } = openPostcodes();
-const FILE = new URL("../data/england-wales.topo.json", import.meta.url);
+const FILE = new URL(`../${dataFilesOf(ADMINISTRATIVE).topology}`, import.meta.url);
 
 /** Shoelace area of a polygon's rings (holes subtract), in m². */
 function area(geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon): number {
@@ -34,7 +36,11 @@ test("wards partition into authorities, authorities into regions, regions and Wa
     equal(shape.parent, hierarchy.authorities.get(shape.code), `parent of ${shape.code}`);
     ok(outlines.get("region", shape.parent!) ?? outlines.get("nation", shape.parent!), `${shape.code} has no region or nation`);
   }
-  for (const shape of outlines.all("region")) equal(shape.parent, [...hierarchy.nations.keys()].find((n) => n[0] === shape.code[0]));
+  for (const shape of outlines.all("region"))
+    equal(
+      shape.parent,
+      [...hierarchy.nations.keys()].find((n) => n[0] === shape.code[0]),
+    );
   // Coarser maps keep fewer points, so the levels agree on area only to within the detail kept.
   const near = (a: number, b: number) => Math.abs(a - b) / b < 0.01;
   const wales = outlines.all("authority").filter((s) => s.parent![0] === "W");
@@ -76,5 +82,5 @@ test("at one tier an authority's outline is the outer edge of its wards: every p
     const g = outlines.get("authority", hackney, tier)!.outline;
     for (const polygon of g.type === "Polygon" ? [g.coordinates] : g.coordinates) for (const ring of polygon) for (const [x, y] of ring) ok(points.has(`${x},${y}`), `tier ${tier}: ${x},${y}`);
   }
-  ok(wards.outline("E05009374" as never, 2).geometry.coordinates.flat(2).length <= wards.outline("E05009374" as never).geometry.coordinates.flat(2).length);
+  ok(wards.outline(WardCode.parse("E05009374"), 2).geometry.coordinates.flat(2).length <= wards.outline(WardCode.parse("E05009374")).geometry.coordinates.flat(2).length);
 });

@@ -35,9 +35,7 @@ test("places parse by level and reject codes of the wrong kind", () => {
 
 test("stable ward E05009374 gets every link including Nomis, at the 2022 ward vintage", () => {
   const links = externalLinksFor(HACKNEY_WICK, history);
-  assertEquals(services(links), [
-    "ons-explore", "findthatpostcode", "findthatpostcode-json", "wikidata", "wikidata-search", "mapit", "nomis-data",
-  ]);
+  assertEquals(services(links), ["ons-explore", "findthatpostcode", "findthatpostcode-json", "wikidata", "wikidata-search", "mapit", "nomis-data"]);
   const nomis = links.find((l) => l.service === "nomis-data")!;
   ok(nomis.url.includes("geography=E05009374"));
   assertEquals(nomis.vintage?.toString(), NOMIS_WARD_VINTAGE.toString());

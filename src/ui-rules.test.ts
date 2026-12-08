@@ -11,7 +11,7 @@ test("place pages use details trees, muted dash counts, and no marker pills", as
   assert.ok(page.includes("<details"));
   assert.match(page, /<span class="muted">— [\d,]+ postcodes<\/span>/);
   assert.ok(!page.includes('class="mk"'));
-  assert.ok(!page.includes("class=\"marked\""));
+  assert.ok(!page.includes('class="marked"'));
   assert.ok(!/\([\d,]+\)/.test(page));
 });
 
@@ -21,10 +21,34 @@ test("place lists remain ordered and every named ladder item is linked", async (
 });
 
 test("routes: every place has one URL; old flat paths and other spellings are 404, never redirects", async () => {
-  for (const path of ["/administrative/E05013964", "/administrative/E09000012", "/administrative/E12000007", "/administrative/E92000001", "/postal/hp", "/postal/hp11", "/postal/hp11-1", "/postal/hp11-1aa"]) {
+  for (const path of [
+    "/administrative/E05013964",
+    "/administrative/E09000012",
+    "/administrative/E12000007",
+    "/administrative/E92000001",
+    "/postal/hp",
+    "/postal/hp11",
+    "/postal/hp11-1",
+    "/postal/hp11-1aa",
+  ]) {
     assert.equal((await get(path)).status, 200, path);
   }
-  for (const path of ["/wards/E05013964", "/authorities/E09000012", "/regions/E12000007", "/nations/E92000001", "/nations", "/areas", "/areas/HP", "/districts/HP11", "/sectors/HP11-1", "/postcodes/HP11-1AA", "/postal/HP", "/postal/HP11-1AA", "/administrative/e05013964", "/postal/hp11-1aa/"]) {
+  for (const path of [
+    "/wards/E05013964",
+    "/authorities/E09000012",
+    "/regions/E12000007",
+    "/nations/E92000001",
+    "/nations",
+    "/areas",
+    "/areas/HP",
+    "/districts/HP11",
+    "/sectors/HP11-1",
+    "/postcodes/HP11-1AA",
+    "/postal/HP",
+    "/postal/HP11-1AA",
+    "/administrative/e05013964",
+    "/postal/hp11-1aa/",
+  ]) {
     const response = await get(path);
     assert.equal(response.status, 404, path);
     assert.equal(response.headers.get("location"), null, path);
@@ -32,8 +56,12 @@ test("routes: every place has one URL; old flat paths and other spellings are 40
 });
 
 const depth = (markup: string): number => {
-  let level = 0, deepest = 0;
-  for (const tag of markup.match(/<\/?ul>/g) ?? []) { level += tag === "<ul>" ? 1 : -1; deepest = Math.max(deepest, level); }
+  let level = 0,
+    deepest = 0;
+  for (const tag of markup.match(/<\/?ul>/g) ?? []) {
+    level += tag === "<ul>" ? 1 : -1;
+    deepest = Math.max(deepest, level);
+  }
   return deepest;
 };
 
@@ -53,7 +81,10 @@ test("no heading repeats the subject, and no place is linked twice in one tree",
     const subject = /<h1>([^<]*)<\/h1>/.exec(page)![1]!;
     const headings = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]!);
     assert.ok(!headings.some((h) => h.includes(subject)), `${path}: no heading repeats ${subject}`);
-    assert.ok(headings.every((h) => !/^(also|other|more|related)$/i.test(h)), path);
+    assert.ok(
+      headings.every((h) => !/^(also|other|more|related)$/i.test(h)),
+      path,
+    );
     const tree = [...page.matchAll(/<summary><a href="([^"]+)"|<li><a href="([^"]+)"/g)].map((m) => m[1] ?? m[2]!);
     assert.equal(new Set(tree).size, tree.length, `${path}: a place is shown once`);
     assert.ok(!/<nav[^>]*breadcrumb/i.test(page));

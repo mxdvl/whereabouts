@@ -27,7 +27,10 @@ test("paths use plural nouns and hyphenated codes", () => {
 
 test("Hackney Wick sits in Hackney, London, England, and its postcodes in E9 and E15", () => {
   const ward = at("ward", "E05009374");
-  deepEqual(ancestors(geo, ward).map((p) => p.name), ["England", "London", "Hackney"]);
+  deepEqual(
+    ancestors(geo, ward).map((p) => p.name),
+    ["England", "London", "Hackney"],
+  );
   const { contains } = linksFor(geo, ward).links;
   ok(contains.districts?.some((l) => l.path === "/postal/e9" && (l.count ?? 0) > 0));
   ok(contains.sectors?.some((l) => l.path === "/postal/e9-5"));
@@ -38,7 +41,10 @@ test("Wales is its own nation, with authorities directly below", () => {
   const down = linksFor(geo, wales).links.contains.authorities!;
   equal(down.length, 22);
   deepEqual(Object.keys(linksFor(geo, wales).links.contains), ["authorities"]);
-  deepEqual(ancestors(geo, down[0]!).map((p) => p.name), ["Wales"]);
+  deepEqual(
+    ancestors(geo, down[0]!).map((p) => p.name),
+    ["Wales"],
+  );
 });
 
 test("every ward resolves to an authority, a region or nation, and a nation", () => {
@@ -64,7 +70,12 @@ test("parents and contains agree, and neighbours are mutual, at every level that
       if (back !== undefined) equal(back.path, current.path, `${child.path} has ${current.path} as ${current.level}`);
     }
     for (const next of Object.values(links.neighbours).flat()) {
-      ok(Object.values(linksFor(geo, next).links.neighbours).flat().some((l) => l.path === current.path), `${next.path} is not mutual with ${current.path}`);
+      ok(
+        Object.values(linksFor(geo, next).links.neighbours)
+          .flat()
+          .some((l) => l.path === current.path),
+        `${next.path} is not mutual with ${current.path}`,
+      );
     }
   }
   ok(seen.size > 1000);
@@ -90,10 +101,28 @@ test("paths: /administrative/<GSS code> and /postal/<lowercase code>, the code s
   equal(pathFor("district", "HP11"), "/postal/hp11");
   equal(pathFor("sector", "HP11 1"), "/postal/hp11-1");
   equal(pathFor("postcode", "HP11 1AA"), "/postal/hp11-1aa");
-  for (const [code, level] of [["E05009374", "ward"], ["E06000060", "authority"], ["E07000096", "authority"], ["E08000001", "authority"], ["E09000012", "authority"], ["W06000015", "authority"], ["E12000007", "region"], ["E92000001", "nation"], ["W92000004", "nation"]] as const) {
+  for (const [code, level] of [
+    ["E05009374", "ward"],
+    ["E06000060", "authority"],
+    ["E07000096", "authority"],
+    ["E08000001", "authority"],
+    ["E09000012", "authority"],
+    ["W06000015", "authority"],
+    ["E12000007", "region"],
+    ["E92000001", "nation"],
+    ["W92000004", "nation"],
+  ] as const) {
     equal(levelOfPath("administrative", code), level, code);
   }
-  for (const [code, level] of [["hp", "area"], ["e", "area"], ["hp11", "district"], ["ec1a", "district"], ["hp11-1", "sector"], ["ec1a-1", "sector"], ["hp11-1aa", "postcode"]] as const) {
+  for (const [code, level] of [
+    ["hp", "area"],
+    ["e", "area"],
+    ["hp11", "district"],
+    ["ec1a", "district"],
+    ["hp11-1", "sector"],
+    ["ec1a-1", "sector"],
+    ["hp11-1aa", "postcode"],
+  ] as const) {
     equal(levelOfPath("postal", code), level, code);
   }
   for (const bad of ["HP11", "hp 11", "hp11-1a", "hp11-", "hp111-1", "e05009374"]) equal(levelOfPath("postal", bad), undefined, bad);

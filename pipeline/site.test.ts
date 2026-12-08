@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import "temporal-polyfill/global";
 import { loadOutlines, loadPostal, loadWards, openPostcodes } from "../src/node.ts";
+import { SITE_LIMITS, siteLimitProblems } from "../src/limits.ts";
 import { hilbert } from "./sprites.ts";
 import { renderSite } from "./site.ts";
 import { buildSite } from "./site-build.ts";
@@ -32,6 +33,8 @@ test("a page draws its map from shared sprites: a <use> per place, no path of it
   const sprites = [...files.keys()].filter((f) => f.startsWith("maps/"));
   ok(sprites.length > 20 && sprites.length < 400, `${sprites.length} sprite files`);
   for (const f of sprites) ok(!/fill:|stroke:|style=/.test(files.get(f)!), `${f} carries no style of its own`);
+  const sizes = [...files].map(([path, text]) => ({ path, bytes: Buffer.byteLength(text) }));
+  equal(siteLimitProblems(sizes, SITE_LIMITS.headroom).join("; "), "", "no sprite or page is near the 25 MiB file limit");
 });
 
 test("the Hilbert order keeps neighbours together", () => {
@@ -46,8 +49,13 @@ test("the output is the same tree, byte for byte, for 1 and for 3 workers", asyn
     const one = await buildSite({ root: join(dir, "one"), workers: 1, only });
     const three = await buildSite({ root: join(dir, "three"), workers: 3, only });
     ok(three.perWorker.filter((w) => w.files.some((f) => f.kind !== "sprite")).length > 1, "the pages were shared out");
-    const tree = (root: string) => (readdirSync(root, { recursive: true, withFileTypes: true }) as Dirent[]).filter((e) => e.isFile()).map((e) => relative(root, join(e.parentPath, e.name))).sort();
-    const a = tree(join(dir, "one")), b = tree(join(dir, "three"));
+    const tree = (root: string) =>
+      (readdirSync(root, { recursive: true, withFileTypes: true }) as Dirent[])
+        .filter((e) => e.isFile())
+        .map((e) => relative(root, join(e.parentPath, e.name)))
+        .toSorted();
+    const a = tree(join(dir, "one")),
+      b = tree(join(dir, "three"));
     deepEqual(a, b);
     ok(a.some((f) => f.endsWith("index.html")) && a.includes("_headers"));
     for (const f of a) ok(readFileSync(join(dir, "one", f)).equals(readFileSync(join(dir, "three", f))), f);

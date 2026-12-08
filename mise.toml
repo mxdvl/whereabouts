@@ -1,5 +1,6 @@
 # One entry point for everything: `mise run <task>`. CI runs the same tasks.
-#   mise run check      typecheck + lint + tests (offline)
+#   mise run check      typecheck + lint + format check + tests (offline)
+#   mise run crawl -- <base url>   request a sample of every kind of URL (after a deploy; docs/RUNBOOK.md)
 #   mise run ci         what CI runs: check + build
 #   mise run dev        the Worker locally on http://127.0.0.1:8799 (PORT=... to change)
 #   mise run status     the command centre: production, PRs and checks, roadmap, agents, reports
@@ -39,14 +40,28 @@ description = "oxlint"
 depends = ["install"]
 run = "pnpm exec oxlint ."
 
+[tasks.fmt]
+description = "Format with oxfmt (.oxfmtrc.json)"
+depends = ["install"]
+run = "pnpm exec oxfmt ."
+
+[tasks."fmt:check"]
+description = "Check formatting with oxfmt (changes nothing)"
+depends = ["install"]
+run = "pnpm exec oxfmt --check ."
+
+[tasks.crawl]
+description = "Request a sample of every kind of URL and summarise: mise run crawl -- https://whereabouts.mxdvl.com (network)"
+run = "scripts/crawl.sh"
+
 [tasks.test]
 description = "Offline tests (the network is blocked)"
-depends = ["install"]
+depends = ["worker:prepare"]
 run = "pnpm test"
 
 [tasks.check]
 description = "Typecheck, lint and test"
-depends = ["typecheck", "lint", "test"]
+depends = ["typecheck", "lint", "fmt:check", "test"]
 
 [tasks.build]
 description = "Compile to dist/ for the npm package"
@@ -58,14 +73,15 @@ description = "Everything CI runs"
 depends = ["check", "build"]
 
 [tasks.start]
-description = "Run the stdio MCP server from source"
+description = "Run the stdio MCP server from source (its links point at http://127.0.0.1:${PORT:-8799}; run `node src/index.ts` directly for production links)"
 depends = ["install"]
-run = "node src/index.ts"
+run = "WHEREABOUTS_BASE_URL=http://127.0.0.1:${PORT:-8799} node src/index.ts"
 
 [tasks.dev]
 description = "Run the Worker and the pre-built site (dist/site, from `mise run site`) locally (http://127.0.0.1:${PORT:-8799})"
 depends = ["worker:prepare"]
-run = "pnpm exec wrangler dev --local --port ${PORT:-8799}"
+# The Worker links to the origin of each request (src/base-url.ts); the variable is for anything started beside it.
+run = "WHEREABOUTS_BASE_URL=http://127.0.0.1:${PORT:-8799} pnpm exec wrangler dev --local --port ${PORT:-8799}"
 
 [tasks.data]
 description = "Pipeline steps: mise run data -- <step> [--fetch|--refetch]"

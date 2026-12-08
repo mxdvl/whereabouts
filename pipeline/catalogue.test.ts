@@ -67,8 +67,5 @@ test("latest boundary: newest vintage, BGC over BFC only within a vintage", () =
   assertEquals(latestBoundary(SERVICES, "OA")?.service, "OA_2021_EW_BGC_V2_RUC");
 
   // Same vintage: BGC wins.
-  assertEquals(
-    latestBoundary(["WD_MAY_2026_UK_BFC", "WD_MAY_2026_UK_BGC"], "WD")?.service,
-    "WD_MAY_2026_UK_BGC",
-  );
+  assertEquals(latestBoundary(["WD_MAY_2026_UK_BFC", "WD_MAY_2026_UK_BGC"], "WD")?.service, "WD_MAY_2026_UK_BGC");
 });

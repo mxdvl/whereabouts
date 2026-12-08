@@ -22,8 +22,7 @@ const CASES = [
 
 /** A stand-in for the ward history file: it knows only the two wards above. */
 const history = {
-  existsIn: (code, vintage) =>
-    formatVintage(vintage) === formatVintage(NOMIS_WARD_VINTAGE) ? code === WardCode.parse(STABLE) : undefined,
+  existsIn: (code, vintage) => (formatVintage(vintage) === formatVintage(NOMIS_WARD_VINTAGE) ? code === WardCode.parse(STABLE) : undefined),
 };
 
 /** Each entry: a link, the code it is for, and whether it is expected to fail (a negative control). */

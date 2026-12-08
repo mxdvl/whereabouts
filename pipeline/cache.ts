@@ -70,11 +70,7 @@ export async function readMeta(path: string): Promise<Meta> {
  * - otherwise: `produce` writes to a `.partial` file, which replaces the real
  *   one only after it succeeds, so a failed fetch never damages an existing file.
  */
-export async function cached(
-  path: string,
-  policy: FetchPolicy,
-  produce: (partial: string) => Promise<Provenance>,
-): Promise<Cached> {
+export async function cached(path: string, policy: FetchPolicy, produce: (partial: string) => Promise<Provenance>): Promise<Cached> {
   const present = await exists(path);
   const described = await exists(metaPath(path));
 

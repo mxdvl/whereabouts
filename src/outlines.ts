@@ -5,6 +5,7 @@
  */
 import { decodeGeometry, geometryBounds, slim, type Packed } from "./arcs.ts";
 import { z } from "zod";
+import { AreaProperties } from "./topology-schema.ts";
 import type { Bounds } from "./wards.ts";
 
 export type Outline = GeoJSON.Polygon | GeoJSON.MultiPolygon;
@@ -29,7 +30,6 @@ export type Outlines = Readonly<{
 }>;
 
 const File = z.object({ vintage: z.string() }).loose();
-type Properties = Readonly<{ code: string; parent?: string }>;
 
 const OBJECT_OF = { nation: "nations", region: "regions", authority: "authorities" } as const;
 /** The detail tier of the map whose places are of this level (see `tiers` in pipeline/topology.ts): a map draws everything at the tier of its children. */
@@ -38,7 +38,7 @@ export const TIER_OF = { nation: 0, region: 1, authority: 2, ward: 3 } as const;
 /** Index the shared packed topology (`src/arcs.ts`), decoding each level on first use. */
 export function parseOutlines(source: Packed): Outlines {
   const file = File.parse(source.head);
-  const properties = Object.fromEntries(Object.values(OBJECT_OF).map((name) => [name, source.head.objects[name]!.geometries.map((g) => g.properties as Properties)]));
+  const properties = Object.fromEntries(Object.values(OBJECT_OF).map((name) => [name, source.head.objects[name]!.geometries.map((g) => AreaProperties.parse(g.properties))]));
   const packed = slim(source, Object.values(OBJECT_OF)); // without the wards' properties: this holds no more than it needs
   const decoded = new Map<string, readonly Shape[]>();
   const byCode = new Map<string, ReadonlyMap<string, Shape>>();
@@ -50,7 +50,14 @@ export function parseOutlines(source: Packed): Outlines {
     // The outline is decoded each time it is read, from the packed arcs: only codes and bounds are held.
     const shapes = packed.head.objects[name]!.geometries.map((g, i): Shape => {
       const { code, parent } = properties[name]![i]!;
-      return { code, parent, get outline() { return decodeGeometry(packed, g, tier); }, bounds: geometryBounds(packed, g) };
+      return {
+        code,
+        parent,
+        get outline() {
+          return decodeGeometry(packed, g, tier);
+        },
+        bounds: geometryBounds(packed, g),
+      };
     });
     decoded.set(key, shapes);
     byCode.set(key, new Map(shapes.map((s) => [s.code, s])));

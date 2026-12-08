@@ -9,13 +9,9 @@ test("one key per line to the given depth, compact below", () => {
     `{
   "source": {"year":2026},
   "sectors": {"E9 5":["E1","E2"],"E9 6":["E3"]}
-}`.replace(
-      `{"year":2026}`,
-      `{\n    "year": 2026\n  }`,
-    ).replace(
-      `{"E9 5":["E1","E2"],"E9 6":["E3"]}`,
-      `{\n    "E9 5": ["E1","E2"],\n    "E9 6": ["E3"]\n  }`,
-    ),
+}`
+      .replace(`{"year":2026}`, `{\n    "year": 2026\n  }`)
+      .replace(`{"E9 5":["E1","E2"],"E9 6":["E3"]}`, `{\n    "E9 5": ["E1","E2"],\n    "E9 6": ["E3"]\n  }`),
   );
 });
 

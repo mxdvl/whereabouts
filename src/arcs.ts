@@ -9,15 +9,16 @@
  * where `tag` is 0 for an untagged point and `t + 1` for map tier `t` (src/tiers.ts), then `zigzag(dy)`.
  * Deltas are the TopoJSON ones: the first point of an arc is absolute. No I/O, no `node:*`.
  */
+import { type ArcGeometry, type Arcs, Head as HeadSchema, type Head, Topology as TopologySchema } from "./topology-schema.ts";
 
-export type Transform = Readonly<{ scale: readonly [number, number]; translate: readonly [number, number] }>;
+export type { Transform } from "./topology-schema.ts";
 export type PackedArcs = Readonly<{ count: number; offsets: Uint32Array; data: Uint8Array }>;
 /** The TopoJSON without its arcs, and the arcs as bytes. */
 export type Packed = Readonly<{ head: PackedHead; arcs: PackedArcs }>;
-export type PackedHead = Readonly<{ transform: Transform; params?: Readonly<{ tiers?: readonly number[] }>; objects: Readonly<Record<string, { geometries: readonly { type: string; arcs?: unknown; properties?: unknown }[] }>> }> & Readonly<Record<string, unknown>>;
+export type PackedHead = Head;
 
 /** Encode parsed TopoJSON arcs (`[dx, dy]` or `[dx, dy, tier]` points). */
-export function packArcs(arcs: readonly (readonly (readonly number[])[])[]): Uint8Array {
+export function packArcs(arcs: Arcs): Uint8Array {
   const body: number[] = [];
   const offsets = new Uint32Array(arcs.length + 1);
   const put = (value: number): void => {
@@ -55,15 +56,15 @@ export function openArcs(bytes: Uint8Array): PackedArcs {
   return { count, offsets, data: bytes.subarray(4 + 4 * (count + 1)) };
 }
 
-/** Split parsed TopoJSON into its head (everything but `arcs`) and its packed arcs. */
+/** Split parsed TopoJSON into its head (everything but `arcs`) and its packed arcs. Parses all the arcs: build time and tests only. */
 export function splitTopology(json: unknown): Readonly<{ head: string; bin: Uint8Array }> {
-  const { arcs, ...head } = json as { arcs: readonly (readonly (readonly number[])[])[] };
+  const { arcs, ...head } = TopologySchema.parse(json);
   return { head: JSON.stringify(head), bin: packArcs(arcs) };
 }
 
 /** A packed topology from its two files' contents. */
 export function openPacked(head: string, bin: Uint8Array): Packed {
-  return { head: JSON.parse(head) as PackedHead, arcs: openArcs(bin) };
+  return { head: HeadSchema.parse(JSON.parse(head)), arcs: openArcs(bin) };
 }
 
 /** A packed topology built in memory from parsed TopoJSON (tests, the pipeline). */
@@ -112,7 +113,7 @@ function arcPoints(arcs: PackedArcs, head: PackedHead, k: number, tier: number |
     first = false;
     if (kept) points.push(point);
   }
-  return reversed ? points.reverse() : points;
+  return reversed ? points.toReversed() : points;
 }
 
 type Ring = GeoJSON.Position[];
@@ -129,12 +130,10 @@ function ring(arcs: PackedArcs, head: PackedHead, indexes: readonly number[], ti
 }
 
 /** Decode a geometry's rings (a Polygon or MultiPolygon of arc indexes) at `tier`. */
-export function decodeGeometry(packed: Packed, geometry: Readonly<{ type: string; arcs?: unknown }>, tier?: number): GeoJSON.Polygon | GeoJSON.MultiPolygon {
+export function decodeGeometry(packed: Packed, geometry: ArcGeometry, tier?: number): GeoJSON.Polygon | GeoJSON.MultiPolygon {
   const { arcs, head } = packed;
-  const polygon = (rings: unknown): Ring[] => (rings as number[][]).map((indexes) => ring(arcs, head, indexes, tier));
-  if (geometry.type === "Polygon") return { type: "Polygon", coordinates: polygon(geometry.arcs) };
-  if (geometry.type === "MultiPolygon") return { type: "MultiPolygon", coordinates: (geometry.arcs as unknown[]).map(polygon) };
-  throw new Error(`Unsupported geometry ${geometry.type}`);
+  const polygon = (rings: readonly (readonly number[])[]): Ring[] => rings.map((indexes) => ring(arcs, head, indexes, tier));
+  return geometry.type === "Polygon" ? { type: "Polygon", coordinates: polygon(geometry.arcs) } : { type: "MultiPolygon", coordinates: geometry.arcs.map(polygon) };
 }
 
 const bounded = (head: PackedHead) => ({ kx: head.transform.scale[0], ky: head.transform.scale[1], tx: head.transform.translate[0], ty: head.transform.translate[1] });
@@ -156,17 +155,26 @@ function arcBox({ arcs, head }: Packed, k: number, out: Float64Array, at: number
     }
     return value;
   };
-  let x = 0, y = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let x = 0,
+    y = 0,
+    minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
   while (i < end) {
     const dx = read() >> 2;
     const dy = read();
     x += dx % 2 === 0 ? dx / 2 : -(dx + 1) / 2;
     y += dy % 2 === 0 ? dy / 2 : -(dy + 1) / 2;
-    if (x < minX) minX = x; if (x > maxX) maxX = x;
-    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
   }
-  out[at] = minX * kx + tx; out[at + 1] = minY * ky + ty;
-  out[at + 2] = maxX * kx + tx; out[at + 3] = maxY * ky + ty;
+  out[at] = minX * kx + tx;
+  out[at + 1] = minY * ky + ty;
+  out[at + 2] = maxX * kx + tx;
+  out[at + 3] = maxY * ky + ty;
 }
 
 /** The bounding box of every arc, in BNG metres: `minE, minN, maxE, maxN` for arc `k` at `4 * k`. One pass over the bytes, no objects. */
@@ -177,23 +185,32 @@ export function arcBoxes(packed: Packed): Float64Array {
 }
 
 /** The bounding box of a geometry's arcs (all their points, so a little more than at a coarse tier), without decoding it. */
-export function geometryBounds(packed: Packed, geometry: Readonly<{ arcs?: unknown }>): Readonly<{ minE: number; minN: number; maxE: number; maxN: number }> {
+export function geometryBounds(packed: Packed, geometry: Pick<ArcGeometry, "arcs">): Readonly<{ minE: number; minN: number; maxE: number; maxN: number }> {
   const box = new Float64Array(4);
-  let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
+  let minE = Infinity,
+    minN = Infinity,
+    maxE = -Infinity,
+    maxN = -Infinity;
   const visit = (value: unknown): void => {
     if (Array.isArray(value)) return value.forEach(visit);
     arcBox(packed, (value as number) < 0 ? ~(value as number) : (value as number), box, 0);
-    minE = Math.min(minE, box[0]!); minN = Math.min(minN, box[1]!); maxE = Math.max(maxE, box[2]!); maxN = Math.max(maxN, box[3]!);
+    minE = Math.min(minE, box[0]!);
+    minN = Math.min(minN, box[1]!);
+    maxE = Math.max(maxE, box[2]!);
+    maxN = Math.max(maxN, box[3]!);
   };
   visit(geometry.arcs);
   return { minE, minN, maxE, maxN };
 }
+
+/** A geometry without its properties. */
+const bare = (g: ArcGeometry): ArcGeometry => (g.type === "Polygon" ? { type: g.type, arcs: g.arcs } : { type: g.type, arcs: g.arcs });
 
 /**
  * A packed topology holding only the named objects, each geometry reduced to its type and arcs (no
  * properties), so what a runtime keeps is the arcs' structure and not the whole parsed head.
  */
 export function slim({ head, arcs }: Packed, names: readonly string[]): Packed {
-  const objects = Object.fromEntries(names.map((name) => [name, { geometries: head.objects[name]!.geometries.map((g) => ({ type: g.type, arcs: g.arcs })) }]));
+  const objects = Object.fromEntries(names.map((name) => [name, { type: "GeometryCollection" as const, geometries: head.objects[name]!.geometries.map(bare) }]));
   return { arcs, head: { transform: head.transform, ...(head.params === undefined ? {} : { params: head.params }), objects } };
 }

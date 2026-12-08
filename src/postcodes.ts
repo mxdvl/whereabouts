@@ -74,14 +74,22 @@ export function postcodesFrom(manifestJson: unknown, read: ReadArea): PostcodeLo
       const known = records.get(area);
       // No schema per row: an area has up to 100,000 rows and the Worker 10 ms of CPU. The rows are our own build
       // output (`pipeline/postcodes.ts`); `find` still parses the one row it returns.
-      return remember(records, area, known ?? (load(area) ?? []).map((line): PostcodeRecord => {
-        const [postcode, ward, latitude, longitude] = line.split(",") as [Postcode, WardCode, string, string];
-        return { postcode, ward, latitude: Number(latitude), longitude: Number(longitude) };
-      }));
+      return remember(
+        records,
+        area,
+        known ??
+          (load(area) ?? []).map((line): PostcodeRecord => {
+            const [postcode, ward, latitude, longitude] = line.split(",") as [Postcode, WardCode, string, string];
+            return { postcode, ward, latitude: Number(latitude), longitude: Number(longitude) };
+          }),
+      );
     },
     wardAreas: (ward) => {
       if (!wardAreas.has(ward)) {
-        const pairs = (manifest.wardAreas[ward] ?? "").split(",").filter((pair) => pair !== "").map((pair) => pair.split("=") as [string, string]);
+        const pairs = (manifest.wardAreas[ward] ?? "")
+          .split(",")
+          .filter((pair) => pair !== "")
+          .map((pair) => pair.split("=") as [string, string]);
         wardAreas.set(ward, new Map(pairs.map(([area, n]) => [area, Number(n)])));
       }
       return wardAreas.get(ward)!;

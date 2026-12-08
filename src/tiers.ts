@@ -1,12 +1,11 @@
 /** Tiered topologies (pipeline/tiered-topology.ts): keep the points a map at `tier` needs. No I/O. */
-import type { Topology } from "topojson-specification";
 
 /**
  * Points tagged (third coordinate; untagged is the `finest` tier) above `tier` go; the ends of every
  * arc stay so rings still close. Quantised arcs are delta-encoded, so they are re-encoded.
  */
-export function atTier(topology: Topology, tier: number, finest: number): Topology {
-  const arcs = (topology.arcs as unknown as number[][][]).map((arc) => {
+export function atTier<T extends Readonly<{ arcs: number[][][] }>>(topology: T, tier: number, finest: number): T {
+  const arcs = topology.arcs.map((arc) => {
     let x = 0;
     let y = 0;
     let previousX = 0;
@@ -22,5 +21,5 @@ export function atTier(topology: Topology, tier: number, finest: number): Topolo
     });
     return kept;
   });
-  return { ...topology, arcs } as Topology;
+  return { ...topology, arcs };
 }

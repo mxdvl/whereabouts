@@ -3,10 +3,15 @@
  * quiet links, each named over its own area (`names.ts`). Every level of a map is drawn from one topology at
  * one tier (`model.ts`), so the selected boundary is the outer edge of its children and coincides with its
  * parent's. Geometry runs to the edge of the canvas; names and the scale bar keep a margin.
+ *
+ * Two ways to draw a shape, chosen by `options.sprites`:
+ * - with sprites (every page, `pipeline/site.ts`): a `<use>` of the shape in a shared sprite file, so a page holds no geometry;
+ * - without (the standalone map, `scripts/design-maps.ts` and the tests): the shape's own `<path>`, one self-contained SVG.
+ * Both go through `shapeOf` below and carry the same classes, so the style (`map-style.ts`) is one.
  */
 import { escape } from "../render.ts";
 import { area, CANVAS, extentOf, layoutOf, link, makeView, pad, pathIn, polygonBox, project, shell, spotOf, textAt, countText, type Options } from "./kit.ts";
-import { clipPolygons, type Polygon } from "./geometry.ts";
+import { clipPolygons, type Polygon } from "./draw.ts";
 import type { AltInput, ShapeId } from "./model.ts";
 import { contains, labelMarkup, placeName, type Candidate, type Label, type Taken, type Tone } from "./names.ts";
 

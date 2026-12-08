@@ -288,7 +288,7 @@ export async function writeCensus(input: CensusInput): Promise<CensusStats> {
     (t) => Registry.parse(JSON.parse(t)).datasets,
     () => [],
   );
-  const datasets = [...existing.filter((d) => d.id !== record.id), record].sort((a, b) => a.id.localeCompare(b.id));
+  const datasets = [...existing.filter((d) => d.id !== record.id), record].toSorted((a, b) => a.id.localeCompare(b.id));
 
   await writeAtomic(join(input.dataDir, file), text);
   await writeAtomic(registryPath, `${JSON.stringify({ datasets: datasets.map(encodeDataset) }, null, 2)}\n`);
@@ -314,9 +314,7 @@ export async function buildCensus(policy: FetchPolicy): Promise<Cached> {
   console.log(`census: ${oas.length} OAs, ${batches} batches per table, ${requests} Nomis requests, ${rows} rows`);
   const files = await fetchCensus(policy, oas);
 
-  const fetchedAt = [lookup, ...files.map((f) => f.cached)]
-    .map((c) => c.meta.fetchedAt)
-    .reduce((a, b) => (Temporal.Instant.compare(a, b) >= 0 ? a : b));
+  const fetchedAt = [lookup, ...files.map((f) => f.cached)].map((c) => c.meta.fetchedAt).reduce((a, b) => (Temporal.Instant.compare(a, b) >= 0 ? a : b));
   const stats = await writeCensus({
     lookupCsv: LOOKUP_CSV,
     files: files.map((f) => ({ table: f.table, path: f.cached.path })),

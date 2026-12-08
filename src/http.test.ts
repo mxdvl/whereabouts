@@ -12,8 +12,7 @@ const JSON_: Mode = "json";
 const MODES: readonly Mode[] = [HTML, JSON_];
 /** HTML at the path, JSON at the path with `.json` before the query: assets cannot negotiate on `Accept`, so there is no negotiation. */
 const jsonPath = (path: string) => path.replace(/^([^?]*?)(\?.*)?$/, (_, p: string, q = "") => `${p === "/" ? "/index" : p}.json${q}`);
-const get = (path: string, mode: Mode = "html") =>
-  handle(new Request(`https://example.test${mode === "json" ? jsonPath(path) : path}`), deps);
+const get = (path: string, mode: Mode = "html") => handle(new Request(`https://example.test${mode === "json" ? jsonPath(path) : path}`), deps);
 
 test("/: the HTML landing uses the request origin; /index.txt is the plain text", async () => {
   const page = await get("/");
@@ -46,7 +45,10 @@ test("every example on the root page resolves, in HTML and as JSON", async () =>
 
 test("HTML pages carry security headers and no scripts", async () => {
   const response = await get("/postal/e15-2gw", HTML);
-  equal(response.headers.get("content-security-policy"), "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  equal(
+    response.headers.get("content-security-policy"),
+    "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  );
   equal(response.headers.get("x-frame-options"), "DENY");
   equal(response.headers.get("x-content-type-options"), "nosniff");
   equal(response.headers.get("referrer-policy"), "no-referrer");
@@ -222,7 +224,7 @@ test("quotes in user input cannot break out of attributes, <title> or <meta>", a
 });
 
 test("the map's aria-label is escaped and not read as a replacement pattern", () => {
-  const out = figure("<svg viewBox=\"0 0 1 1\"></svg>", `a "$&" $1 {previous} </svg>`).text;
+  const out = figure('<svg viewBox="0 0 1 1"></svg>', `a "$&" $1 {previous} </svg>`).text;
   equal(out, `<svg role="img" aria-label="a &quot;$&amp;&quot; $1 {previous} &lt;/svg&gt;" viewBox="0 0 1 1"></svg>`);
   throws(() => figure("<g/>", "x"));
 });

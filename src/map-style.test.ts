@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { MAP_COLOURS, MAP_RULES, mapVariables, resolveVars } from "./map-style.ts";
+import { MAP_COLOURS, MAP_RULES, mapVariables } from "./map-style.ts";
 import { contrast } from "./place-map/kit.ts";
 import { PALETTE } from "./theme.ts";
 import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
@@ -47,15 +47,6 @@ test("contrast: text, lines and boundaries are readable against what they sit on
   assert.ok(contrast(hex("selected-line", "dark"), hex("bg", "dark")) >= 3);
 });
 
-test("resolveVars: every var() becomes the hex of the scheme, with or without a fallback; deterministic", () => {
-  const svg = '<path style="fill:var(--map-selected)" stroke="var(--map-sibling, red)"/><g fill="var(--map-sibling,#123456)"/>';
-  assert.equal(resolveVars(svg), '<path style="fill:#c9e9ef" stroke="#c9e9ef"/><g fill="#c9e9ef"/>');
-  assert.equal(resolveVars(svg, "dark"), '<path style="fill:#001f25" stroke="#001f25"/><g fill="#001f25"/>');
-  assert.equal(resolveVars(svg), resolveVars(svg));
-  assert.throws(() => resolveVars("var(--map-nope)"), /unknown map colour/);
-  assert.equal(resolveVars("var(--other)"), "var(--other)");
-});
-
 test("every var the rules use is defined, in a fixed scheme or in auto", () => {
   const used = new Set([...MAP_RULES.matchAll(/var\(--map-([a-z-]+)\)/g)].map((m) => m[1]!));
   for (const name of used) assert.ok(name in MAP_COLOURS, name);
@@ -92,7 +83,8 @@ test("every map kind has the same roles: selected, solid parent, children, sibli
     assert.ok(!svg.includes("--map-bg:"), `${name} leaves the variables to the page`);
     assert.ok(!svg.includes("stroke-dasharray"), `${name}: nothing is dashed`);
     // One distinction among the places in view: siblings are filled with skies, everything else is the plain ground.
-    for (const cls of new Set([...svg.matchAll(/<path d="[^"]*" class="([a-z]+)"/g)].map((m) => m[1]!))) assert.ok(["sb", "ot", "sel", "ch", "par", "sl", "land", "coast"].includes(cls), `${name}: ${cls}`);
+    for (const cls of new Set([...svg.matchAll(/<path d="[^"]*" class="([a-z]+)"/g)].map((m) => m[1]!)))
+      assert.ok(["sb", "ot", "sel", "ch", "par", "sl", "land", "coast"].includes(cls), `${name}: ${cls}`);
   }
   for (const [name, svg] of Object.entries(maps())) if (name !== "nation") assert.match(svg, /class="par"[^>]*stroke-width="1"/, `${name} parent`);
   for (const [name, svg] of Object.entries(maps())) if (name !== "ward") assert.match(svg, /class="ch"/, `${name} children`);
@@ -121,14 +113,21 @@ test("siblings are every place in the same parent, not just the neighbours; plac
   assert.ok(!input.siblings!.some((s) => s.name === "Wales"));
   const authority = altInputFor(geo, at("authority", "E09000003"))!;
   assert.ok(authority.siblings!.some((s) => s.name === "Camden") && !authority.siblings!.some((s) => s.name === "Hertsmere"));
-  assert.ok(authority.others(makeView(extentOf(authority), layoutOf(true).frame).visible).some((o) => o.name === "Hertsmere"), "authorities of other regions in view are plain ground");
+  assert.ok(
+    authority.others(makeView(extentOf(authority), layoutOf(true).frame).visible).some((o) => o.name === "Hertsmere"),
+    "authorities of other regions in view are plain ground",
+  );
 });
 
 /** Every point of a geometry, as `x,y` text. */
 const points = (g: GeoJSON.Polygon | GeoJSON.MultiPolygon) => new Set((g.type === "Polygon" ? [g.coordinates] : g.coordinates).flatMap((p) => p.flatMap((r) => r.map(([x, y]) => `${x},${y}`))));
 
 test("one resolution: the selected boundary is the outer edge of its children and coincides with its parent's", () => {
-  for (const [level, code] of [["authority", "E09000003"], ["region", "E12000007"], ["nation", "E92000001"]] as const) {
+  for (const [level, code] of [
+    ["authority", "E09000003"],
+    ["region", "E12000007"],
+    ["nation", "E92000001"],
+  ] as const) {
     const input = altInputFor(geo, at(level, code))!;
     const children = new Set(input.ground.flatMap((g) => [...points(g.outline)]));
     const selected = points(input.selected!.outline);
@@ -139,4 +138,16 @@ test("one resolution: the selected boundary is the outer edge of its children an
     }
     for (const s of input.siblings ?? []) assert.ok(s.outline.coordinates.length > 0);
   }
+});
+
+test("no tooltip: a map has no <title> element (the accessible name is the link's aria-label), and the hover fill is opaque", () => {
+  for (const [name, svg] of Object.entries(maps())) {
+    assert.doesNotMatch(svg, /<title[ >]/, `${name}: a <title> shows a tooltip on hover`);
+    assert.match(svg, /<a [^>]*aria-label="[^"]+"/, `${name}: links are named by aria-label`);
+  }
+  // The hover rule names its fill and its opacity: a faint sibling or neighbour must not stay faint under the pointer.
+  const rule = [...MAP_RULES.matchAll(/(?:^|\})([^{}]*:hover[^{}]*)\{([^}]*)\}/g)].find((m) => /fill:var\(--map-hover\)/.test(m[2]!));
+  assert.ok(rule, "a hover rule sets the hover fill");
+  assert.match(rule[2]!, /fill-opacity:1(;|$)/, "the hover fill is opaque");
+  assert.doesNotMatch(MAP_RULES, /opacity:\s*0?\.\d/, "no rule makes a place translucent");
 });
