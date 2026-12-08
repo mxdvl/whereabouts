@@ -109,13 +109,112 @@ export function dissolve(full: Topology, members: readonly Stored[]): { type: "M
   return { type: "MultiPolygon", arcs: polygons.map(({ outer, holes }) => [outer.arcs, ...holes.map((h) => h.arcs)]) as unknown as number[][][][] };
 }
 
+type Collection = { geometries: { arcs?: unknown }[] };
+
+/**
+ * The topology without the arcs no geometry uses (the edges inside a dissolved shape), renumbered in
+ * the same order. Arc indexes in a geometry are `i` forward or `~i` reversed, and keep their direction.
+ */
+export function pruneArcs(topology: Topology): Topology {
+  const used = new Set<number>();
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(visit);
+    else used.add((value as number) < 0 ? ~(value as number) : (value as number));
+  };
+  const collections = Object.values(topology.objects) as unknown as Collection[];
+  for (const { geometries } of collections) for (const { arcs } of geometries) visit(arcs);
+  const renumber = new Map<number, number>();
+  const arcs = (topology.arcs as unknown as number[][][]).filter((_, i) => used.has(i) && renumber.set(i, renumber.size) !== undefined);
+  const remap = (value: unknown): unknown => (Array.isArray(value) ? value.map(remap) : (value as number) < 0 ? ~renumber.get(~(value as number))! : renumber.get(value as number)!);
+  const objects = Object.fromEntries(Object.entries(topology.objects).map(([name, object]) => [name, { ...object, geometries: (object as unknown as Collection).geometries.map((g) => ({ ...g, arcs: remap(g.arcs) })) }]));
+  return { ...topology, objects, arcs } as unknown as Topology;
+}
+
+/** Replace every ring (an array of arc indexes) in a geometry's nested `arcs` with `change(ring)`. */
+const mapRings = (arcs: unknown, change: (ring: number[]) => number[]): unknown =>
+  (arcs as unknown[]).length > 0 && typeof (arcs as unknown[])[0] === "number" ? change(arcs as number[]) : (arcs as unknown[]).map((inner) => mapRings(inner, change));
+const eachRing = (arcs: unknown, visit: (ring: number[]) => void): void => void mapRings(arcs, (ring) => (visit(ring), ring));
+
+/**
+ * Join arcs end to end wherever the point between them is no junction: where every ring that runs an
+ * arc goes on to the same next one. Pruning leaves the arcs cut at the junctions of the Output Areas
+ * that were dissolved; an edge between two sectors then has a point at every one of them, which no
+ * coarse map should keep. Every ring is renumbered and keeps its shape; arcs keep their points.
+ */
+export function joinArcs(topology: Topology): Topology {
+  const arcs = topology.arcs as unknown as number[][][];
+  const collections = Object.values(topology.objects) as unknown as Collection[];
+  const rings: number[][] = [];
+  for (const { geometries } of collections) for (const { arcs: nested } of geometries) eachRing(nested, (ring) => rings.push(ring));
+  // For each signed arc, what follows it and what precedes it in any ring (a ring is a cycle), and the same read backwards.
+  const next = new Map<number, Set<number>>();
+  const previous = new Map<number, Set<number>>();
+  const add = (map: Map<number, Set<number>>, key: number, value: number) => (map.get(key) ?? map.set(key, new Set()).get(key)!).add(value);
+  for (const ring of rings) {
+    ring.forEach((arc, i) => {
+      const following = ring[(i + 1) % ring.length]!;
+      add(next, arc, following);
+      add(previous, following, arc);
+      add(next, ~following, ~arc);
+      add(previous, ~arc, ~following);
+    });
+  }
+  const norm = (arc: number) => (arc < 0 ? ~arc : arc);
+  const link = (arc: number): number | undefined => {
+    const [only, ...rest] = next.get(arc) ?? [];
+    if (only === undefined || rest.length > 0 || norm(only) === norm(arc)) return undefined;
+    const before = previous.get(only)!;
+    return before.size === 1 && before.has(arc) ? only : undefined;
+  };
+  const back = (arc: number): number | undefined => {
+    const [only, ...rest] = previous.get(arc) ?? [];
+    return only === undefined || rest.length > 0 || link(only) !== arc ? undefined : only;
+  };
+  const joined: number[][][] = [];
+  const to = new Map<number, number>(); // signed old arc -> new arc, forward (`~n` reversed)
+  for (let k = 0; k < arcs.length; k++) {
+    if (to.has(k)) continue;
+    // Walk back to the head of the chain this arc is in (a closed chain has no head: start at the arc itself).
+    let head = k;
+    for (let at = back(head); at !== undefined && at !== k; at = back(head)) head = at;
+    const chain = [head];
+    for (let at = link(head); at !== undefined && at !== head && !chain.some((c) => norm(c) === norm(at!)); at = link(at)) chain.push(at);
+    const points: number[][] = [];
+    for (const arc of chain) {
+      const part = arc < 0 ? arcs[~arc]!.toReversed() : arcs[arc]!;
+      points.push(...(points.length === 0 ? part : part.slice(1)));
+    }
+    for (const arc of chain) {
+      to.set(arc, joined.length);
+      to.set(~arc, ~joined.length);
+    }
+    joined.push(points);
+  }
+  // A run of arcs that became one is written once, also where it wraps round the start of the ring.
+  const renumber = (ring: number[]) => {
+    const mapped = ring.map((arc) => to.get(arc)!).filter((arc, i, all) => arc !== all[i - 1]);
+    while (mapped.length > 1 && mapped.at(-1) === mapped[0]) mapped.pop();
+    return mapped;
+  };
+  const objects = Object.fromEntries(Object.entries(topology.objects).map(([name, object]) => [name, { ...object, geometries: (object as unknown as Collection).geometries.map((g) => ({ ...g, arcs: mapRings(g.arcs, renumber) })) }]));
+  return { ...topology, objects, arcs: joined } as unknown as Topology;
+}
+
 /**
  * Add `levels` to a full-detail topology (unsimplified, unquantised, with the finest geometries
  * in `finest`), then simplify, quantise and tag every point once. Deterministic.
+ *
+ * With `keepFinest: false` the finest geometries are left out of the result, and so are the arcs
+ * only they use (the edges between two members of the same shape): the levels are all that is kept,
+ * and arcs are joined where no ring branches (`joinArcs`).
+ *
+ * With `keepBends: true` every arc keeps its most significant point at every tier (two for an arc
+ * that closes on itself), so a small shape never collapses to a line or a point on a coarse map.
+ * Left off for the administrative topology, whose shapes are all large.
  */
-export function tieredTopology(full: Topology, finest: string, levels: readonly Level[], params: TierParams): Topology {
+export function tieredTopology(full: Topology, finest: string, levels: readonly Level[], params: TierParams, { keepFinest = true, keepBends = false }: Readonly<{ keepFinest?: boolean; keepBends?: boolean }> = {}): Topology {
   const geometries = (full.objects[finest] as unknown as { geometries: Stored[] }).geometries;
-  const objects: Topology["objects"] = { [finest]: full.objects[finest]! };
+  const objects: Topology["objects"] = keepFinest ? { [finest]: full.objects[finest]! } : {};
   const solids = geometries.map((geometry) => solid(full, geometry));
   for (const level of levels) {
     const groups = new Map<string, Stored[]>();
@@ -130,7 +229,16 @@ export function tieredTopology(full: Topology, finest: string, levels: readonly 
     });
     objects[level.name] = { type: "GeometryCollection", geometries: shapes } as never;
   }
-  const weighted = presimplify({ ...full, objects } as never, planarTriangleArea) as unknown as Topology;
+  const shared = { ...full, objects } as Topology;
+  const weighted = presimplify((keepFinest ? shared : joinArcs(pruneArcs(shared))) as never, planarTriangleArea) as unknown as Topology;
+  if (keepBends) {
+    for (const arc of weighted.arcs as unknown as number[][][]) {
+      if (arc.length < 3) continue;
+      const closed = arc[0]![0] === arc.at(-1)![0] && arc[0]![1] === arc.at(-1)![1];
+      const interior = Array.from({ length: arc.length - 2 }, (_, i) => i + 1).toSorted((a, b) => arc[b]![2]! - arc[a]![2]!);
+      for (const i of interior.slice(0, closed ? 2 : 1)) arc[i]![2] = Infinity;
+    }
+  }
   const floor = params.tiers.at(-1)!;
   const kept = { ...weighted, arcs: (weighted.arcs as unknown as number[][][]).map((arc) => arc.filter((p) => (p[2] ?? Infinity) >= floor)) };
   const built = quantize(kept as never, params.quantization) as unknown as Topology;
