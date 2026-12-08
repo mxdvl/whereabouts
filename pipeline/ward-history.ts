@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { WardCode } from "../src/codes.ts";
+import { ADMINISTRATIVE, filesOf } from "../src/data-files.ts";
 import { formatVintage, GeographyVintage } from "../src/vintage.ts";
 import { compactRanges, expandRanges, type WardHistory, wardHistoryFrom, WardHistoryFile } from "../src/ward-history.ts";
 import { describeLayer, getJSON, layerURL, type Retry } from "./arcgis.ts";
@@ -294,7 +295,7 @@ export function summarise(history: RawWardHistory) {
 // -------------------------------------------------------------- the step
 
 /** Codes in the built `data/england-wales.topo.json`. */
-export async function topologyWardCodes(path = join(DATA_DIR, "england-wales.topo.json")): Promise<readonly string[]> {
+export async function topologyWardCodes(path = join(DATA_DIR, filesOf(ADMINISTRATIVE).topology)): Promise<readonly string[]> {
   const topology = z
     .object({
       objects: z.object({

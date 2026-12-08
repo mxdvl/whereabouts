@@ -58,14 +58,15 @@ description = "Everything CI runs"
 depends = ["check", "build"]
 
 [tasks.start]
-description = "Run the stdio MCP server from source"
+description = "Run the stdio MCP server from source (its links point at http://127.0.0.1:${PORT:-8799}; run `node src/index.ts` directly for production links)"
 depends = ["install"]
-run = "node src/index.ts"
+run = "WHEREABOUTS_BASE_URL=http://127.0.0.1:${PORT:-8799} node src/index.ts"
 
 [tasks.dev]
 description = "Run the Worker and the pre-built site (dist/site, from `mise run site`) locally (http://127.0.0.1:${PORT:-8799})"
 depends = ["worker:prepare"]
-run = "pnpm exec wrangler dev --local --port ${PORT:-8799}"
+# The Worker links to the origin of each request (src/base-url.ts); the variable is for anything started beside it.
+run = "WHEREABOUTS_BASE_URL=http://127.0.0.1:${PORT:-8799} pnpm exec wrangler dev --local --port ${PORT:-8799}"
 
 [tasks.data]
 description = "Pipeline steps: mise run data -- <step> [--fetch|--refetch]"

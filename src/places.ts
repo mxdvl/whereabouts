@@ -514,5 +514,3 @@ export const linksOut = (base: string, { parents, contains, neighbours }: Links)
   contains: mapValues(contains, (list: readonly Link[]) => list.map((l) => linkOut(base, l))),
   neighbours: mapValues(neighbours, (list: readonly Link[]) => list.map((l) => linkOut(base, l))),
 });
-
-export const BASE_URL = "https://whereabouts.mxdvl.com";

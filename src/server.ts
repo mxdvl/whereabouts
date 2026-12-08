@@ -1,7 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import packageJson from "../package.json" with { type: "json" };
-import { BASE_URL, findTyped, linksFor, linksOut, parseTyped, pathFor, placeAt, postcodesIn, urlFor } from "./places.ts";
+import { baseUrl as resolveBaseUrl } from "./base-url.ts";
+import { findTyped, linksFor, linksOut, parseTyped, pathFor, placeAt, postcodesIn, urlFor } from "./places.ts";
 import { searchPlaces, onlyMatch } from "./search.ts";
 import type { PostcodeLookup } from "./postcode.ts";
 import { findWard, lookupPostcode, neighbouringWards, postcodeProvenance, type WardOut, type WardResult } from "./queries.ts";
@@ -63,10 +64,10 @@ const mapLine = (url: string) => `Map: ${url}`;
 /** `1 ward`, `2 wards`: the singular for one. */
 const count = (n: number, word: string, plural = `${word}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? word : plural}`;
 
-export function createServer({ wards: index, postcodes, baseUrl = BASE_URL }: ServerOptions): McpServer {
+export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl() }: ServerOptions): McpServer {
   const geo = { wards: index, postcodes };
-  const wardUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}${pathFor("ward", code)}`;
-  const authorityUrl = (code: string) => `${baseUrl.replace(/\/+$/, "")}${pathFor("authority", code)}`;
+  const wardUrl = (code: string) => urlFor(baseUrl, { path: pathFor("ward", code) });
+  const authorityUrl = (code: string) => urlFor(baseUrl, { path: pathFor("authority", code) });
   const withUrls = (ward: WardOut): WardOut & { url: string; authorityUrl: string } => ({ ...ward, url: wardUrl(ward.code), authorityUrl: authorityUrl(ward.authorityCode) });
   /** Add page URLs to every ward a ward result mentions. */
   const linked = (result: WardResult): WardResult & { url?: string } =>

@@ -4,12 +4,13 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { feature } from "topojson-client";
 import type { Topology } from "topojson-specification";
+import { dataFilesOf } from "./data-files.ts";
 import { decodeGeometry, packedFromJson } from "./arcs.ts";
 import { atTier } from "./tiers.ts";
 
 /** topojson-client keeps a tier tag as a third coordinate; the packed decoder does not. */
 const flat = (geometry: unknown): unknown => JSON.parse(JSON.stringify(geometry), (_, value: unknown) => (Array.isArray(value) && typeof value[0] === "number" ? value.slice(0, 2) : value));
-const read = (name: string) => JSON.parse(readFileSync(new URL(`../data/${name}.topo.json`, import.meta.url), "utf8")) as Topology;
+const read = (name: string) => JSON.parse(readFileSync(new URL(`../${dataFilesOf(name).topology}`, import.meta.url), "utf8")) as Topology;
 
 test("the ward topology decodes like topojson-client, at every tier", () => {
   const topology = read("england-wales");

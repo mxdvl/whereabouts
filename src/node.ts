@@ -3,6 +3,7 @@
  * runtime-agnostic; Workers bundle the data instead (see worker/index.ts).
  */
 import { readFileSync } from "node:fs";
+import { dataFilesOf, ADMINISTRATIVE } from "./data-files.ts";
 import { openPacked, type Packed } from "./arcs.ts";
 import type { PostcodeLookup } from "./postcode.ts";
 import { decodePostal, type PostalShapes } from "./postal-map.ts";
@@ -12,9 +13,12 @@ import { parseWards, type WardShapes } from "./ward-shapes.ts";
 
 /** Files sit beside the ward data, one level above both `src/` and `dist/`. */
 const postcodesDir = () => new URL("../data/postcodes/", import.meta.url);
-/** Read `<base>.head.txt` and `<base>.arcs.bin` (`src/arcs.ts`), written by `pipeline/pack.ts`. */
-const readPacked = (base: string): Packed => openPacked(readFileSync(new URL(`${base}.head.txt`, import.meta.url), "utf8"), readFileSync(new URL(`${base}.arcs.bin`, import.meta.url)));
-const wardsPacked = () => readPacked("../data/england-wales");
+/** Read the head and the arcs of a topology (`src/data-files.ts`, `src/arcs.ts`), written by `pipeline/pack.ts`. */
+const readPacked = (base: string): Packed => {
+  const { head, arcs } = dataFilesOf(base);
+  return openPacked(readFileSync(new URL(`../${head}`, import.meta.url), "utf8"), readFileSync(new URL(`../${arcs}`, import.meta.url)));
+};
+const wardsPacked = () => readPacked(ADMINISTRATIVE);
 
 /** Open the postcode files on disk (Node). */
 export function openPostcodes(dir: URL = postcodesDir()): PostcodeLookup {
@@ -49,7 +53,7 @@ let postal: PostalShapes | undefined;
 export function loadPostal(): PostalShapes | undefined {
   if (postal !== undefined) return postal;
   try {
-    const read = (name: string): Packed => readPacked(`../data/postal/${name}`);
+    const read = (name: string): Packed => readPacked(`postal/${name}`);
     return (postal = decodePostal({ sectors: read("sectors"), districts: read("districts"), areas: read("areas") }));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;

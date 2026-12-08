@@ -9,6 +9,7 @@ import { topology } from "topojson-server";
 import type { Geometry } from "./geo.ts";
 import { type Cached, OFFLINE } from "./cache.ts";
 import { boundaryAttribution } from "./attribution.ts";
+import { ADMINISTRATIVE, filesOf } from "../src/data-files.ts";
 import { DATA_DIR } from "./paths.ts";
 import { type Level, type TierParams, tieredTopology } from "./tiered-topology.ts";
 import { fetchWards } from "./wards.ts";
@@ -40,7 +41,7 @@ type StoredGeometry = { type: string; properties: Ward };
 const geometriesOf = (built: Topology): StoredGeometry[] =>
   (built.objects["wards"] as unknown as { geometries: StoredGeometry[] }).geometries;
 
-export const TOPOLOGY_FILE = join(DATA_DIR, "england-wales.topo.json");
+export const TOPOLOGY_FILE = join(DATA_DIR, filesOf(ADMINISTRATIVE).topology);
 
 /**
  * Read the cached ward features. Geometry was validated when it was fetched, so

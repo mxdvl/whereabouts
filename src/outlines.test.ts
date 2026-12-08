@@ -2,12 +2,13 @@
 import { equal, ok } from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
+import { ADMINISTRATIVE, dataFilesOf } from "./data-files.ts";
 import { loadOutlines, loadWards, openPostcodes } from "./node.ts";
 
 const outlines = loadOutlines();
 const wards = loadWards();
 const { hierarchy } = openPostcodes();
-const FILE = new URL("../data/england-wales.topo.json", import.meta.url);
+const FILE = new URL(`../${dataFilesOf(ADMINISTRATIVE).topology}`, import.meta.url);
 
 /** Shoelace area of a polygon's rings (holes subtract), in m². */
 function area(geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon): number {

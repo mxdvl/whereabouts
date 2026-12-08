@@ -2,6 +2,7 @@ import { deepEqual as assertEquals, ok } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { WardCode } from "./codes.ts";
+import { ADMINISTRATIVE, dataFilesOf } from "./data-files.ts";
 import { externalLinksFor, omittedLinks, Place } from "./external-links.ts";
 import { GeographyVintage, WARD_VINTAGES } from "./vintage.ts";
 import { classOf, parseWardHistory, wardHistoryFrom } from "./ward-history.ts";
@@ -24,8 +25,8 @@ test("shape: nine ascending vintages, attribution, and a size budget", () => {
   ok(Buffer.byteLength(text) < 300_000, `ward-history.json is ${Buffer.byteLength(text)} bytes`);
 });
 
-test("every ward in data/england-wales.topo.json is in the latest vintage", () => {
-  const topology = JSON.parse(readFileSync(new URL("../data/england-wales.topo.json", import.meta.url), "utf8")) as {
+test("every ward in the administrative topology is in the latest vintage", () => {
+  const topology = JSON.parse(readFileSync(new URL(`../${dataFilesOf(ADMINISTRATIVE).topology}`, import.meta.url), "utf8")) as {
     objects: { wards: { geometries: { properties: { code: string } }[] } };
   };
   const codes = topology.objects.wards.geometries.map((g) => g.properties.code);

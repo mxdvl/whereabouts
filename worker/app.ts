@@ -7,6 +7,7 @@
  * postcode pages, search, the landing page, fonts and /mcp, all from names, neighbours and the postcode files.
  */
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { baseUrl } from "../src/base-url.ts";
 import { handle, type Deps } from "../src/http.ts";
 import type { PostcodeLookup } from "../src/postcode.ts";
 import { postcodesFrom, type ReadArea } from "../src/postcodes.ts";
@@ -44,7 +45,7 @@ export function createApp(files: AppFiles): Readonly<{ fetch: (request: Request)
   async function mcp(request: Request): Promise<Response> {
     const { wards, postcodes } = load();
     // Stateless (no sessionIdGenerator): a fresh server per request, JSON responses, no sessions.
-    const server = createServer({ wards, postcodes, baseUrl: new URL(request.url).origin });
+    const server = createServer({ wards, postcodes, baseUrl: baseUrl({ origin: new URL(request.url).origin }) });
     const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
     await server.connect(transport);
     return transport.handleRequest(request);

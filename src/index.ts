@@ -6,7 +6,8 @@ if (typeof Temporal === "undefined") {
 }
 
 const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
+const { baseUrl } = await import("./base-url.ts");
 const { createServer } = await import("./server.ts");
 const { loadWards, openPostcodes } = await import("./node.ts");
 
-await createServer({ wards: loadWards(), postcodes: openPostcodes(), ...(process.env['WHEREABOUTS_BASE_URL'] === undefined ? {} : { baseUrl: process.env['WHEREABOUTS_BASE_URL'] }) }).connect(new StdioServerTransport());
+await createServer({ wards: loadWards(), postcodes: openPostcodes(), baseUrl: baseUrl({ env: process.env }) }).connect(new StdioServerTransport());
