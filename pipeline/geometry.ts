@@ -8,7 +8,7 @@ import { feature, neighbors } from "topojson-client";
 import { topology as buildTopology } from "topojson-server";
 import type { Topology } from "topojson-specification";
 import { z } from "zod";
-import { type ArcGeometry, areaGeometry, collection } from "../src/topology-schema.ts";
+import { type ArcGeometry, type areaGeometry, collection } from "../src/topology-schema.ts";
 import type { Feature } from "./geo.ts";
 
 /**

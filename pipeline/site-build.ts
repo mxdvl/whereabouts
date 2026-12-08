@@ -35,6 +35,6 @@ export async function buildSite({ root, workers = defaultWorkers(), only, sector
   })));
   // Last: `mise run site` skips the build when this exists, so a build that stopped half way is run again.
   writeFileSync(join(root, "_headers"), HEADERS);
-  const files = [...perWorker.flatMap((done) => done.files), { kind: "headers", path: "_headers", bytes: Buffer.byteLength(HEADERS) }].sort((a, b) => (a.path < b.path ? -1 : 1));
+  const files = [...perWorker.flatMap((done) => done.files), { kind: "headers", path: "_headers", bytes: Buffer.byteLength(HEADERS) }].toSorted((a, b) => (a.path < b.path ? -1 : 1));
   return { files, perWorker };
 }

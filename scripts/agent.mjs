@@ -244,7 +244,7 @@ if (import.meta.url !== `file://${process.argv[1]}`) {
     if (job.state.startsWith("failed")) console.log("\n--- stderr:\n" + read(join(dir, "err.log")).slice(-1500));
   }
 } else {
-  const jobs = allJobs().sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const jobs = allJobs().toSorted((a, b) => b.startedAt.localeCompare(a.startedAt));
   const limit = activeLimit();
   if (limit) {
     console.log(`!! USAGE LIMIT HIT ${clock(limit.detectedAt)}: ${limit.message}`);

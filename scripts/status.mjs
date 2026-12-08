@@ -27,7 +27,7 @@ console.log(`  mcp:   ${tools ? `${tools.length} tools: ${tools.join(", ")}` : "
 title("Pull requests");
 const prs = json("gh pr list --json number,title,url,headRefName,baseRefName,isDraft,mergeable,statusCheckRollup") ?? [];
 if (prs.length === 0) console.log("  none open");
-for (const pr of prs.sort((a, b) => a.number - b.number)) {
+for (const pr of prs.toSorted((a, b) => a.number - b.number)) {
   const checks = (pr.statusCheckRollup ?? []).map((c) => `${(c.name ?? c.context ?? "?").replace(/^Workers Builds: .*/, "Cloudflare build")} ${mark(c.conclusion ?? c.state)}`);
   console.log(`  ${pr.url}`);
   console.log(`      ${pr.isDraft ? "[draft] " : ""}${pr.title.slice(0, 70)}`);

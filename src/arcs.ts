@@ -113,7 +113,7 @@ function arcPoints(arcs: PackedArcs, head: PackedHead, k: number, tier: number |
     first = false;
     if (kept) points.push(point);
   }
-  return reversed ? points.reverse() : points;
+  return reversed ? points.toReversed() : points;
 }
 
 type Ring = GeoJSON.Position[];
@@ -188,11 +188,14 @@ export function geometryBounds(packed: Packed, geometry: Pick<ArcGeometry, "arcs
   return { minE, minN, maxE, maxN };
 }
 
+/** A geometry without its properties. */
+const bare = (g: ArcGeometry): ArcGeometry => (g.type === "Polygon" ? { type: g.type, arcs: g.arcs } : { type: g.type, arcs: g.arcs });
+
 /**
  * A packed topology holding only the named objects, each geometry reduced to its type and arcs (no
  * properties), so what a runtime keeps is the arcs' structure and not the whole parsed head.
  */
 export function slim({ head, arcs }: Packed, names: readonly string[]): Packed {
-  const objects = Object.fromEntries(names.map((name) => [name, { type: "GeometryCollection" as const, geometries: head.objects[name]!.geometries.map(({ properties: _, ...geometry }) => geometry) }]));
+  const objects = Object.fromEntries(names.map((name) => [name, { type: "GeometryCollection" as const, geometries: head.objects[name]!.geometries.map(bare) }]));
   return { arcs, head: { transform: head.transform, ...(head.params === undefined ? {} : { params: head.params }), objects } };
 }

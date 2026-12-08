@@ -1,5 +1,5 @@
-import { WardCode } from "./codes.ts";
-import { Ward } from "./ward.ts";
+import type { WardCode } from "./codes.ts";
+import type { Ward } from "./ward.ts";
 
 /** The wards without their shapes: names, neighbours and search. All the Worker holds (shapes are `ward-shapes.ts`, build-time only). */
 export type WardIndex = Readonly<{

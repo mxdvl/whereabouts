@@ -288,7 +288,7 @@ export async function writeCensus(input: CensusInput): Promise<CensusStats> {
     (t) => Registry.parse(JSON.parse(t)).datasets,
     () => [],
   );
-  const datasets = [...existing.filter((d) => d.id !== record.id), record].sort((a, b) => a.id.localeCompare(b.id));
+  const datasets = [...existing.filter((d) => d.id !== record.id), record].toSorted((a, b) => a.id.localeCompare(b.id));
 
   await writeAtomic(join(input.dataDir, file), text);
   await writeAtomic(registryPath, `${JSON.stringify({ datasets: datasets.map(encodeDataset) }, null, 2)}\n`);

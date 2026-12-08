@@ -117,7 +117,7 @@ test("batches are sorted, bounded and cover every OA once", () => {
   const oas = Array.from({ length: 2001 }, (_, i) => `E00${String(2000 - i).padStart(6, "0")}`);
   const plan = batches(oas);
   assertEquals(plan.map((b) => b.oas.length), [800, 800, 401]);
-  assertEquals(plan.flatMap((b) => b.oas), [...oas].sort());
+  assertEquals(plan.flatMap((b) => b.oas), [...oas].toSorted());
 });
 
 test("Nomis request: dimension, cells and OAs are in the URL, and responses are checked", () => {

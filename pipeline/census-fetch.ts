@@ -51,7 +51,7 @@ export type Batch = Readonly<{ index: number; oas: readonly string[] }>;
 
 /** Split sorted OA codes into batches of at most `size`. */
 export function batches(oas: readonly string[], size = OAS_PER_REQUEST): readonly Batch[] {
-  const sorted = [...oas].sort();
+  const sorted = [...oas].toSorted();
   return Array.from({ length: Math.ceil(sorted.length / size) }, (_, index) => ({
     index,
     oas: sorted.slice(index * size, (index + 1) * size),
