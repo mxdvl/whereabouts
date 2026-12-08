@@ -45,7 +45,8 @@ export function renderPlaceMap(input: AltInput, options: Options = {}): string {
   };
 
   const others = input.others(view.visible).map((o) => ({ ...o, polys: project(o.outline, view) }));
-  const land = (input.land ?? []).map((outline) => project(outline, view));
+  // With sprites the land is one shared shape: its points are never projected on a page.
+  const land = sprites === undefined ? (input.land ?? []).map((outline) => project(outline, view)) : [];
   const siblings = (input.siblings ?? []).map((s) => ({ ...s, polys: project(s.outline, view) }));
   const children = input.ground.map((g) => ({ ...g, polys: project(g.outline, view) }));
   const own = selected === undefined ? undefined : { ...selected, polys: project(selected.outline, view) };

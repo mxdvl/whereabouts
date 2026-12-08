@@ -40,6 +40,7 @@ export function decodePostal(file: Packed | (() => Packed)): PostalShapes {
   const source = typeof file === "function" ? file() : file;
   const properties = Object.fromEntries(OBJECTS.map((name) => [name, source.head.objects[name]!.geometries.map((g) => g.properties as { code: string; parent?: string })]));
   const packed = slim(source, OBJECTS); // the rest of the head can go: it is held by no one
+  const lands = new Map<number, Outline>();
   const decoded = new Map<string, Readonly<{ shapes: readonly PostalShape[]; byCode: ReadonlyMap<string, PostalShape>; byParent: ReadonlyMap<string, readonly PostalShape[]> }>>();
   const level = (name: PostalLevelName, tier: number) => {
     const key = `${name}:${tier}`;
@@ -57,7 +58,8 @@ export function decodePostal(file: Packed | (() => Packed)): PostalShapes {
     all: (name, tier) => level(name, tier).shapes,
     get: (name, code, tier) => level(name, tier).byCode.get(code),
     within: (name, parent, tier) => level(name, tier).byParent.get(parent) ?? [],
-    land: (tier) => decodeGeometry(packed, packed.head.objects["land"]!.geometries[0]!, tier),
+    // The land is the same for every map of a tier, and large: decoded once.
+    land: (tier) => lands.get(tier) ?? lands.set(tier, decodeGeometry(packed, packed.head.objects["land"]!.geometries[0]!, tier)).get(tier)!,
   };
 }
 
