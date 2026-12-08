@@ -9,7 +9,8 @@ import { Topology } from "./topology-schema.ts";
 import { atTier } from "./tiers.ts";
 
 /** topojson-client keeps a tier tag as a third coordinate; the packed decoder does not. */
-const flat = (geometry: GeoJSON.Geometry): GeoJSON.Geometry => JSON.parse(JSON.stringify(geometry), (_, value: unknown) => (Array.isArray(value) && typeof value[0] === "number" ? value.slice(0, 2) : value));
+const flat = (geometry: GeoJSON.Geometry): GeoJSON.Geometry =>
+  JSON.parse(JSON.stringify(geometry), (_, value: unknown) => (Array.isArray(value) && typeof value[0] === "number" ? value.slice(0, 2) : value));
 /** Parsed once with the schema: the types of everything below follow from it. */
 const read = (name: string): Topology => Topology.parse(JSON.parse(readFileSync(new URL(`../${dataFilesOf(name).topology}`, import.meta.url), "utf8")));
 
@@ -18,7 +19,12 @@ test("the ward topology decodes like topojson-client, at every tier", () => {
   const packed = packedFromJson(topology);
   for (const tier of [undefined, 0, 1, 2, 3]) {
     const at = tier === undefined ? topology : atTier(topology, tier, 3);
-    for (const [name, step] of [["wards", 41], ["authorities", 1], ["regions", 1], ["nations", 1]] as const) {
+    for (const [name, step] of [
+      ["wards", 41],
+      ["authorities", 1],
+      ["regions", 1],
+      ["nations", 1],
+    ] as const) {
       const geometries = topology.objects[name]!.geometries;
       const decoded = at.objects[name]!.geometries;
       for (let i = 0; i < geometries.length; i += step) {
@@ -61,7 +67,11 @@ test("the packed arcs hold every point of every arc of the administrative topolo
       back.push([unzig(Math.floor(lead / 4)), unzig(read()), ...(tag === 0 ? [] : [tag - 1])]);
       tiers.add(tag === 0 ? undefined : tag - 1);
     }
-    assert.deepEqual(back, arc.map((point) => [...point]), `arc ${k}`);
+    assert.deepEqual(
+      back,
+      arc.map((point) => [...point]),
+      `arc ${k}`,
+    );
   });
   assert.deepEqual([...tiers].filter((t) => t !== undefined).toSorted(), [0, 1, 2], "every tier tag occurs: nation, region and authority detail; wards keep the rest");
 });

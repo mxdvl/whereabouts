@@ -84,7 +84,8 @@ export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl
     "find_ward",
     {
       title: "Find a ward",
-      description: "Look up electoral wards in England and Wales by name (English or Welsh) or code, optionally narrowed to a local authority. Returns the matching wards with their codes. Wards only: find_place searches every level (postcodes, sectors, districts, areas, wards, local authorities, regions, nations).",
+      description:
+        "Look up electoral wards in England and Wales by name (English or Welsh) or code, optionally narrowed to a local authority. Returns the matching wards with their codes. Wards only: find_place searches every level (postcodes, sectors, districts, areas, wards, local authorities, regions, nations).",
       inputSchema: {
         name: z.string().min(1).describe("Ward name or part of it, e.g. 'Hackney Wick', or a ward code"),
         authority: z.string().optional().describe("Local authority name to narrow the search, e.g. 'Hackney'"),
@@ -103,7 +104,8 @@ export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl
     "neighbouring_wards",
     {
       title: "Neighbouring wards",
-      description: "List the wards that border a given ward in England and Wales, with the URL of its page, which draws the map (no image is returned). Accepts a ward name or code; if the name is ambiguous, returns candidates to choose from.",
+      description:
+        "List the wards that border a given ward in England and Wales, with the URL of its page, which draws the map (no image is returned). Accepts a ward name or code; if the name is ambiguous, returns candidates to choose from.",
       inputSchema: {
         ward: z.string().min(1).describe("Ward name, e.g. 'Hackney Wick', or ward code, e.g. 'E05009374'"),
         authority: z.string().optional().describe("Local authority name, to disambiguate, e.g. 'Hackney'"),
@@ -118,13 +120,12 @@ export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl
       }
       const structured = linked(plain) as typeof plain & { url: string };
       const { ward, neighbours = [], attribution } = structured;
-      const list = neighbours.length === 0
-        ? `${describe(ward)} has no neighbouring wards in the boundary data (for example an island).`
-        : `${describe(ward)} has ${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"}:\n${neighbours.map((w) => `- ${describe(w)} ${wardUrl(w.code)}`).join("\n")}`;
+      const list =
+        neighbours.length === 0
+          ? `${describe(ward)} has no neighbouring wards in the boundary data (for example an island).`
+          : `${describe(ward)} has ${neighbours.length} neighbouring ${neighbours.length === 1 ? "ward" : "wards"}:\n${neighbours.map((w) => `- ${describe(w)} ${wardUrl(w.code)}`).join("\n")}`;
       return {
-        content: [
-          { type: "text", text: `${structured.url}\n${mapLine(structured.url)}\n${list}\n\n${attribution.join("\n")}` },
-        ],
+        content: [{ type: "text", text: `${structured.url}\n${mapLine(structured.url)}\n${list}\n\n${attribution.join("\n")}` }],
         structuredContent: structured,
       };
     },
@@ -139,7 +140,10 @@ export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl
     ward: WardShape.optional(),
     wardCode: z.string().optional().describe("Ward code, when the ward has no boundary in our data"),
     location: z.object({ latitude: z.number(), longitude: z.number() }).optional().describe("WGS84, 5 decimal places (about 1 m)"),
-    pages: z.record(z.string(), z.string()).optional().describe("Page URLs: postcode, sector, district, area, ward, authority; or for a bare area/district/sector typed by mistake, the postcode_area page"),
+    pages: z
+      .record(z.string(), z.string())
+      .optional()
+      .describe("Page URLs: postcode, sector, district, area, ward, authority; or for a bare area/district/sector typed by mistake, the postcode_area page"),
     links: z.object({ findThatPostcode: z.string(), openStreetMap: z.string() }).optional(),
     vintage: z.object({ wards: z.string(), postcodes: z.string() }).describe("Boundary and postcode lookup vintages, YYYY-MM"),
     attribution: z.array(z.string()),
@@ -149,7 +153,8 @@ export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl
     "find_postcode",
     {
       title: "Find a postcode",
-      description: "Where is this postcode? Returns the ward and local authority it is in, its sector and district, its location, links to findthatpostcode and OpenStreetMap, and the page of its ward, which draws the ward and its neighbours. England and Wales only.",
+      description:
+        "Where is this postcode? Returns the ward and local authority it is in, its sector and district, its location, links to findthatpostcode and OpenStreetMap, and the page of its ward, which draws the ward and its neighbours. England and Wales only.",
       inputSchema: { postcode: z.string().min(1).describe("A UK postcode in any case or spacing, e.g. 'E9 5QT' or 'e95qt'") },
       outputSchema: postcodeOutput,
       annotations,
@@ -200,12 +205,22 @@ export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl
     "find_place",
     {
       title: "Find a place",
-      description: "Search every level at once: a postcode, a postcode sector, district or area (E9 5, BN1, BN), a ward, a local authority, a region or a nation, by name (English or Welsh) or code. Returns every match grouped by level, each with a page URL. Names match exactly, at the start of a word, or inside a word (listed last). Places inside another match are not listed separately.",
+      description:
+        "Search every level at once: a postcode, a postcode sector, district or area (E9 5, BN1, BN), a ward, a local authority, a region or a nation, by name (English or Welsh) or code. Returns every match grouped by level, each with a page URL. Names match exactly, at the start of a word, or inside a word (listed last). Places inside another match are not listed separately.",
       inputSchema: { query: z.string().min(1).max(100).describe("e.g. 'BN', 'E9 5', 'Cardiff', 'Hackney Wick' or a GSS code") },
       outputSchema: {
         status: z.enum(["found", "notFound"]),
         query: z.string(),
-        groups: z.array(z.object({ level: z.string(), label: z.string(), total: z.number(), shown: z.number(), showAllPath: z.string().optional().describe("Page that lists every item of the group, when shown is less than total"), items: z.array(PlaceShape).describe("At most 25; total is the full count") })),
+        groups: z.array(
+          z.object({
+            level: z.string(),
+            label: z.string(),
+            total: z.number(),
+            shown: z.number(),
+            showAllPath: z.string().optional().describe("Page that lists every item of the group, when shown is less than total"),
+            items: z.array(PlaceShape).describe("At most 25; total is the full count"),
+          }),
+        ),
         vintage: z.object({ wards: z.string(), postcodes: z.string() }),
         attribution: z.array(z.string()),
       },
@@ -214,16 +229,33 @@ export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl
     async ({ query }) => {
       const result = searchPlaces(geo, query);
       const groups = result.groups.map((g) => ({
-        level: g.level, label: g.label, total: g.total, shown: g.shown, ...(g.showAllPath === undefined ? {} : { showAllPath: g.showAllPath }),
+        level: g.level,
+        label: g.label,
+        total: g.total,
+        shown: g.shown,
+        ...(g.showAllPath === undefined ? {} : { showAllPath: g.showAllPath }),
         items: g.items.map((i) => ({ level: i.level, code: i.code, name: i.name, path: i.path, url: urlFor(baseUrl, i), ...(i.context === undefined ? {} : { context: i.context }) })),
       }));
       const provenance = postcodeProvenance(index, postcodes);
-      const text = result.total === 0
-        ? `Nothing matches "${query}". Try a postcode, a postcode area like BN, a ward or a local authority in England or Wales.`
-        : [`${result.total} matches for "${query}":`, ...groups.map((g) => `${g.label}${g.total > g.shown ? `, first ${g.shown} of ${g.total}` : ""}:\n${g.items.slice(0, 5).map((i) => `- ${i.name} ${i.url}`).join("\n")}`)].join("\n");
+      const text =
+        result.total === 0
+          ? `Nothing matches "${query}". Try a postcode, a postcode area like BN, a ward or a local authority in England or Wales.`
+          : [
+              `${result.total} matches for "${query}":`,
+              ...groups.map(
+                (g) =>
+                  `${g.label}${g.total > g.shown ? `, first ${g.shown} of ${g.total}` : ""}:\n${g.items
+                    .slice(0, 5)
+                    .map((i) => `- ${i.name} ${i.url}`)
+                    .join("\n")}`,
+              ),
+            ].join("\n");
       const only = onlyMatch(result);
       const found = only === undefined ? undefined : placeAt(geo, only.level, only.code);
-      return { content: [{ type: "text", text: found === undefined || found.level === "postcode" ? text : `${text}\n${mapLine(urlFor(baseUrl, found))}` }], structuredContent: { status: result.total === 0 ? "notFound" : "found", query, groups, ...provenance } };
+      return {
+        content: [{ type: "text", text: found === undefined || found.level === "postcode" ? text : `${text}\n${mapLine(urlFor(baseUrl, found))}` }],
+        structuredContent: { status: result.total === 0 ? "notFound" : "found", query, groups, ...provenance },
+      };
     },
   );
 
@@ -232,7 +264,8 @@ export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl
     "postcode_area",
     {
       title: "Postcode area, district or sector",
-      description: "Describe a postcode area (E), district (E9) or sector (E9 5), in any case or spacing: how many postcodes, districts or sectors it holds, which wards and local authorities it covers, and links (page URLs) to its parent, children and related places. England and Wales only.",
+      description:
+        "Describe a postcode area (E), district (E9) or sector (E9 5), in any case or spacing: how many postcodes, districts or sectors it holds, which wards and local authorities it covers, and links (page URLs) to its parent, children and related places. England and Wales only.",
       inputSchema: { code: z.string().min(1).describe("An area, district or sector, e.g. 'E', 'e9' or 'E9 5'") },
       outputSchema: {
         status: z.enum(["found", "notFound", "invalid"]),
@@ -242,7 +275,10 @@ export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl
         counts: z.object({ postcodes: z.number(), children: z.number(), wards: z.number().optional(), authorities: z.number() }).optional(),
         wards: z.array(LinkShape).optional().describe(`Wards its postcodes fall in with postcode counts (first ${MAX_LISTED})`),
         authorities: z.array(LinkShape).optional(),
-        links: z.object({ parents: z.record(z.string(), LinkShape), contains: z.record(z.string(), z.array(LinkShape)), neighbours: z.record(z.string(), z.array(LinkShape)) }).optional().describe(`parents by level, contains by plural level (each list capped at ${MAX_LISTED}; counts.children is the total), neighbours by plural level`),
+        links: z
+          .object({ parents: z.record(z.string(), LinkShape), contains: z.record(z.string(), z.array(LinkShape)), neighbours: z.record(z.string(), z.array(LinkShape)) })
+          .optional()
+          .describe(`parents by level, contains by plural level (each list capped at ${MAX_LISTED}; counts.children is the total), neighbours by plural level`),
         vintage: z.object({ wards: z.string(), postcodes: z.string() }),
         attribution: z.array(z.string()),
       },
@@ -275,7 +311,14 @@ export function createServer({ wards: index, postcodes, baseUrl = resolveBaseUrl
       const text = [
         `${here.level[0]!.toUpperCase()}${here.level.slice(1)} ${here.code}: ${count(counts.postcodes, "postcode")}${here.level === "sector" ? "" : `, ${count(counts.children, childKey.replace(/s$/, ""))}`}${counts.wards === undefined ? "" : `, ${count(counts.wards, "ward")}`}, ${count(counts.authorities, "local authority", "local authorities")}.`,
         `Page: ${urlFor(baseUrl, here)}`,
-        ...(authoritiesIn.length === 0 ? [] : [`Authorities: ${authoritiesIn.slice(0, 10).map((a) => `${a.name} ${a.url}`).join("; ")}`]),
+        ...(authoritiesIn.length === 0
+          ? []
+          : [
+              `Authorities: ${authoritiesIn
+                .slice(0, 10)
+                .map((a) => `${a.name} ${a.url}`)
+                .join("; ")}`,
+            ]),
         mapLine(urlFor(baseUrl, here)),
         "",
         ...provenance.attribution,

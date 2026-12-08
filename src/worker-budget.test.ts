@@ -47,9 +47,15 @@ function reachable(entry: URL): Readonly<{ files: ReadonlySet<string>; packages:
 test("the Worker bundle holds no geometry: no topology, arcs, outlines, map drawing or rasteriser is reachable from it", () => {
   const { files, packages } = reachable(WORKER);
   const list = [...files].map((f) => f.slice(new URL("../", import.meta.url).pathname.length));
-  const forbidden = list.filter((f) => /(^|\/)(arcs|outlines|ward-shapes|postal-map|place-maps|node|render|geometry)\.ts$|^src\/place-map\/|^pipeline\/|\.(arcs\.bin|topo\.json)$|\.head\.txt$|^data\/postal\//.test(f));
+  const forbidden = list.filter((f) =>
+    /(^|\/)(arcs|outlines|ward-shapes|postal-map|place-maps|node|render|geometry)\.ts$|^src\/place-map\/|^pipeline\/|\.(arcs\.bin|topo\.json)$|\.head\.txt$|^data\/postal\//.test(f),
+  );
   assert.deepEqual(forbidden, [], "geometry (or the code that decodes or draws it) is in the Worker's import graph");
-  assert.deepEqual([...packages].filter((p) => /resvg|topojson/.test(p)), [], "no rasteriser or topology library");
+  assert.deepEqual(
+    [...packages].filter((p) => /resvg|topojson/.test(p)),
+    [],
+    "no rasteriser or topology library",
+  );
   assert.ok(list.includes("worker/wards-index.txt") && list.includes("src/wards.ts"), `the cheap ward index is what it loads: ${list.join(", ")}`);
 });
 
@@ -63,7 +69,10 @@ test("the ward index the Worker loads has names, parents and neighbours and not 
   assert.deepEqual(JSON.parse(JSON.stringify(index.wards)), JSON.parse(JSON.stringify(loadWards().wards)), "it round-trips to exactly the wards of the topology");
   assert.equal(index.vintage.toString(), loadWards().vintage.toString());
   assert.deepEqual(index.attribution, loadWards().attribution);
-  assert.deepEqual(index.search("hackney wick").map((w) => w.code), ["E05009374"]);
+  assert.deepEqual(
+    index.search("hackney wick").map((w) => w.code),
+    ["E05009374"],
+  );
   assert.equal("outline" in index, false);
 });
 

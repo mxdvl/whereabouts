@@ -23,7 +23,10 @@ test("a rate limit is transient, not a limit, even though it says 429 and limit"
 });
 
 test("network drops and 5xx are transient; ordinary failures are not", () => {
-  deepEqual(["terminated: read ECONNRESET", "HTTP 503 upstream", "fetch failed", "overloaded_error"].map((t) => classifyError(t).kind), ["transient", "transient", "transient", "transient"]);
+  deepEqual(
+    ["terminated: read ECONNRESET", "HTTP 503 upstream", "fetch failed", "overloaded_error"].map((t) => classifyError(t).kind),
+    ["transient", "transient", "transient", "transient"],
+  );
   equal(classifyError("tests failed on line 503: assertion").kind, "other");
   equal(classifyError("ENOENT: no such file").kind, "other");
   ok(isRetryable("socket hang up"));

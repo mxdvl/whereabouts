@@ -49,8 +49,13 @@ test("the output is the same tree, byte for byte, for 1 and for 3 workers", asyn
     const one = await buildSite({ root: join(dir, "one"), workers: 1, only });
     const three = await buildSite({ root: join(dir, "three"), workers: 3, only });
     ok(three.perWorker.filter((w) => w.files.some((f) => f.kind !== "sprite")).length > 1, "the pages were shared out");
-    const tree = (root: string) => (readdirSync(root, { recursive: true, withFileTypes: true }) as Dirent[]).filter((e) => e.isFile()).map((e) => relative(root, join(e.parentPath, e.name))).toSorted();
-    const a = tree(join(dir, "one")), b = tree(join(dir, "three"));
+    const tree = (root: string) =>
+      (readdirSync(root, { recursive: true, withFileTypes: true }) as Dirent[])
+        .filter((e) => e.isFile())
+        .map((e) => relative(root, join(e.parentPath, e.name)))
+        .toSorted();
+    const a = tree(join(dir, "one")),
+      b = tree(join(dir, "three"));
     deepEqual(a, b);
     ok(a.some((f) => f.endsWith("index.html")) && a.includes("_headers"));
     for (const f of a) ok(readFileSync(join(dir, "one", f)).equals(readFileSync(join(dir, "three", f))), f);

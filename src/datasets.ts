@@ -8,15 +8,24 @@ import { z } from "zod";
 import { InstantCodec, YearMonthCodec } from "./temporal.ts";
 
 /** `census-2021`: lower case letters, digits and hyphens, stable for ever once published. */
-export const DatasetId = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/).brand<"DatasetId">();
+export const DatasetId = z
+  .string()
+  .regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/)
+  .brand<"DatasetId">();
 export type DatasetId = z.infer<typeof DatasetId>;
 
 /** `noCar`: an indicator, camelCase like every key in our JSON. */
-export const IndicatorKey = z.string().regex(/^[a-z][A-Za-z0-9]*$/).brand<"IndicatorKey">();
+export const IndicatorKey = z
+  .string()
+  .regex(/^[a-z][A-Za-z0-9]*$/)
+  .brand<"IndicatorKey">();
 export type IndicatorKey = z.infer<typeof IndicatorKey>;
 
 /** `ethnicity.white`: a topic and a field inside it, both camelCase. The path to one stored count. */
-export const FieldPath = z.string().regex(/^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/).brand<"FieldPath">();
+export const FieldPath = z
+  .string()
+  .regex(/^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/)
+  .brand<"FieldPath">();
 export type FieldPath = z.infer<typeof FieldPath>;
 
 /**
@@ -27,7 +36,10 @@ export const GeographyId = z.string().regex(/^[A-Z]{2,5}\d{2}$/);
 export type GeographyId = z.infer<typeof GeographyId>;
 
 /** Any GSS code, of any kind of area: `E05009374`, `K04000001`. */
-export const AreaCode = z.string().regex(/^[EWSNK]\d{8}$/).brand<"AreaCode">();
+export const AreaCode = z
+  .string()
+  .regex(/^[EWSNK]\d{8}$/)
+  .brand<"AreaCode">();
 export type AreaCode = z.infer<typeof AreaCode>;
 
 /** `2021-03-21` on disk, `Temporal.PlainDate` in memory. */
@@ -45,7 +57,10 @@ export const Indicator = z
     /** Counts are all we store. Percentages are derived at run time. */
     unit: z.literal("count"),
     /** The stored fields that make up this indicator, in display order. */
-    components: z.array(z.object({ field: FieldPath, label: z.string().min(1) }).readonly()).min(1).readonly(),
+    components: z
+      .array(z.object({ field: FieldPath, label: z.string().min(1) }).readonly())
+      .min(1)
+      .readonly(),
     /** The field the components are divided by, or null when the indicator is a plain count. */
     denominator: FieldPath.nullable(),
     /** Always neutral: a rank is not a quality ranking. */
@@ -64,7 +79,10 @@ export const Dataset = z
     source: z
       .object({
         url: Url,
-        tables: z.array(z.object({ table: z.string(), id: z.string(), title: z.string() }).readonly()).min(1).readonly(),
+        tables: z
+          .array(z.object({ table: z.string(), id: z.string(), title: z.string() }).readonly())
+          .min(1)
+          .readonly(),
       })
       .readonly(),
     /** The geography the numbers were published at. */
@@ -166,8 +184,7 @@ export const IndicatorStore = z
 export type IndicatorStore = z.infer<typeof IndicatorStore>;
 
 /** The counts of one area, or `undefined` when the dataset has no data for it (say "no Census data", never zero). */
-export const areaCounts = (store: IndicatorStore, code: string): AreaCounts | undefined =>
-  (store.areas as Readonly<Record<string, AreaCounts | undefined>>)[code];
+export const areaCounts = (store: IndicatorStore, code: string): AreaCounts | undefined => (store.areas as Readonly<Record<string, AreaCounts | undefined>>)[code];
 
 /** The count at a field path such as `ethnicity.white`, or `undefined` when the area has no data. */
 export function fieldValue(store: IndicatorStore, code: string, field: FieldPath): number | undefined {

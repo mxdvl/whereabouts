@@ -155,17 +155,26 @@ function arcBox({ arcs, head }: Packed, k: number, out: Float64Array, at: number
     }
     return value;
   };
-  let x = 0, y = 0, minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let x = 0,
+    y = 0,
+    minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
   while (i < end) {
     const dx = read() >> 2;
     const dy = read();
     x += dx % 2 === 0 ? dx / 2 : -(dx + 1) / 2;
     y += dy % 2 === 0 ? dy / 2 : -(dy + 1) / 2;
-    if (x < minX) minX = x; if (x > maxX) maxX = x;
-    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
   }
-  out[at] = minX * kx + tx; out[at + 1] = minY * ky + ty;
-  out[at + 2] = maxX * kx + tx; out[at + 3] = maxY * ky + ty;
+  out[at] = minX * kx + tx;
+  out[at + 1] = minY * ky + ty;
+  out[at + 2] = maxX * kx + tx;
+  out[at + 3] = maxY * ky + ty;
 }
 
 /** The bounding box of every arc, in BNG metres: `minE, minN, maxE, maxN` for arc `k` at `4 * k`. One pass over the bytes, no objects. */
@@ -178,11 +187,17 @@ export function arcBoxes(packed: Packed): Float64Array {
 /** The bounding box of a geometry's arcs (all their points, so a little more than at a coarse tier), without decoding it. */
 export function geometryBounds(packed: Packed, geometry: Pick<ArcGeometry, "arcs">): Readonly<{ minE: number; minN: number; maxE: number; maxN: number }> {
   const box = new Float64Array(4);
-  let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
+  let minE = Infinity,
+    minN = Infinity,
+    maxE = -Infinity,
+    maxN = -Infinity;
   const visit = (value: unknown): void => {
     if (Array.isArray(value)) return value.forEach(visit);
     arcBox(packed, (value as number) < 0 ? ~(value as number) : (value as number), box, 0);
-    minE = Math.min(minE, box[0]!); minN = Math.min(minN, box[1]!); maxE = Math.max(maxE, box[2]!); maxN = Math.max(maxN, box[3]!);
+    minE = Math.min(minE, box[0]!);
+    minN = Math.min(minN, box[1]!);
+    maxE = Math.max(maxE, box[2]!);
+    maxN = Math.max(maxN, box[3]!);
   };
   visit(geometry.arcs);
   return { minE, minN, maxE, maxN };

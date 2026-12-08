@@ -18,7 +18,6 @@ const LABEL = {
 /** Singularise a displayed unit; retained for shared UI-rule checks. */
 export const noun = (n: number, unit: string): string => (n === 1 ? unit.replace(/ies$/, "y").replace(/s$/, "") : unit);
 
-
 /** A row of the details table: a label and a value. */
 export type Row = Readonly<{ label: string; value: Html }>;
 /** An external service, shown together in the "Elsewhere" row. More services append here. */
@@ -43,7 +42,9 @@ export function details(geo: Geography, target: Place, { first = [], rows = [], 
   const total = postcodeTotal(set);
   const all: Row[] = [
     ...first,
-    ...LEVELS.flatMap((level) => (set.links.parents[level] === undefined ? [] : [{ label: LABEL[level], value: html`<a href="${set.links.parents[level].path}">${set.links.parents[level].name}</a>` }])),
+    ...LEVELS.flatMap((level) =>
+      set.links.parents[level] === undefined ? [] : [{ label: LABEL[level], value: html`<a href="${set.links.parents[level].path}">${set.links.parents[level].name}</a>` }],
+    ),
     ...(total === undefined ? [] : [{ label: "Postcodes", value: html`${total.toLocaleString("en-GB")}` }]),
     ...rows,
     ...(elsewhere.length === 0 ? [] : [{ label: "Elsewhere", value: html`${elsewhere.map((e, i) => html`${i === 0 ? "" : " · "}<a href="${e.url}">${e.name}</a>`)}` }]),

@@ -24,10 +24,7 @@ type Tweak = (table: string, oa: string, category: string, value: number) => num
 async function setup(tweak: Tweak = (_t, _o, _c, value) => value) {
   const dir = await mkdtemp(join(tmpdir(), "whereabouts-census-"));
   const lookupCsv = join(dir, "lookup.csv");
-  await writeFile(
-    lookupCsv,
-    ["OA21CD,WD26CD,WD26NM,LAD26CD,LAD26NM,ObjectId", ...fixture.oas.map((oa, i) => `${oa},${fixture.ward},Hackney Wick,${fixture.lad},Hackney,${i + 1}`)].join("\n"),
-  );
+  await writeFile(lookupCsv, ["OA21CD,WD26CD,WD26NM,LAD26CD,LAD26NM,ObjectId", ...fixture.oas.map((oa, i) => `${oa},${fixture.ward},Hackney Wick,${fixture.lad},Hackney,${i + 1}`)].join("\n"));
   const files = [];
   for (const table of CENSUS_TABLES) {
     const rows = fixture.oas.flatMap((oa) =>
@@ -78,14 +75,23 @@ test("the registry record is stamped with method, vintages, lookup and attributi
   assertEquals(dataset?.sourceGeography, "OA21");
   assertEquals(dataset?.outputGeography, "WD26");
   assertEquals(dataset?.aggregatedTo, ["LAD26", "CTRY", "EW"]);
-  ok(dataset?.caveats.some((c) => c.includes("small numbers") || c.includes("Small numbers")), "the small-number rule is in the caveats");
-  ok(dataset?.caveats.some((c) => c.includes("best fit")), "best-fit geography is in the caveats");
+  ok(
+    dataset?.caveats.some((c) => c.includes("small numbers") || c.includes("Small numbers")),
+    "the small-number rule is in the caveats",
+  );
+  ok(
+    dataset?.caveats.some((c) => c.includes("best fit")),
+    "best-fit geography is in the caveats",
+  );
   assertEquals(dataset?.vintage.toString(), "2021-03-21");
   assertEquals(dataset?.lookupVintage?.toString(), "2026-05");
   assertEquals(dataset?.attribution[0], "Source: Office for National Statistics licensed under the Open Government Licence v.3.0");
   assertEquals(dataset?.smallNumbers, { denominatorBelow: 100, percentDecimals: 0 });
   assertEquals(dataset?.data.noData, ["E05009289", "W92000004"]);
-  assertEquals(dataset?.indicators.map((i) => i.key), ["population", "health", "ethnicity", "tenure", "noCar"]);
+  assertEquals(
+    dataset?.indicators.map((i) => i.key),
+    ["population", "health", "ethnicity", "tenure", "noCar"],
+  );
   // Running again with the same inputs gives byte-identical files (small diffs).
   await writeCensus(input);
   assertEquals(await readFile(join(input.dataDir, "datasets.json"), "utf8"), text);
@@ -104,7 +110,9 @@ test("negative, missing and inconsistent counts are refused", async () => {
 });
 
 test("too many wards without OAs (a wrong lookup) is refused by default", async () => {
-  const { input: { maxNoDataWardShare: _, ...input } } = await setup();
+  const {
+    input: { maxNoDataWardShare: _, ...input },
+  } = await setup();
   await rejects(writeCensus(input), /1 of 2 wards have no OAs/);
 });
 
@@ -116,8 +124,14 @@ test("a ward in the lookup that is not in the boundaries is refused", async () =
 test("batches are sorted, bounded and cover every OA once", () => {
   const oas = Array.from({ length: 2001 }, (_, i) => `E00${String(2000 - i).padStart(6, "0")}`);
   const plan = batches(oas);
-  assertEquals(plan.map((b) => b.oas.length), [800, 800, 401]);
-  assertEquals(plan.flatMap((b) => b.oas), [...oas].toSorted());
+  assertEquals(
+    plan.map((b) => b.oas.length),
+    [800, 800, 401],
+  );
+  assertEquals(
+    plan.flatMap((b) => b.oas),
+    [...oas].toSorted(),
+  );
 });
 
 test("Nomis request: dimension, cells and OAs are in the URL, and responses are checked", () => {
@@ -148,7 +162,10 @@ test("Nomis request: dimension, cells and OAs are in the URL, and responses are 
 test("a full request fits the Nomis cap and URL length; the plan counts requests", () => {
   const widest = Math.max(...CENSUS_TABLES.map((t) => t.cells.length));
   ok(OAS_PER_REQUEST * widest <= 25_000);
-  const url = nomisUrl(CENSUS_TABLES[2], Array.from({ length: OAS_PER_REQUEST }, (_, i) => `E00${String(i).padStart(6, "0")}`));
+  const url = nomisUrl(
+    CENSUS_TABLES[2],
+    Array.from({ length: OAS_PER_REQUEST }, (_, i) => `E00${String(i).padStart(6, "0")}`),
+  );
   ok(url.length < 10_000, `URL is ${url.length} bytes`);
   assertEquals(plan(188_880), { batches: 237, requests: 1_185, rows: 3_022_080 });
 });

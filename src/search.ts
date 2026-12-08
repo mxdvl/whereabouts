@@ -55,7 +55,12 @@ export const GROUP_LABEL: Readonly<Record<Level, string>> = {
 const TIE_ORDER: readonly Level[] = ["area", "district", "sector", "postcode", "nation", "region", "authority", "ward"];
 
 const mk = (level: Level, code: string, name: string, rank: Rank, context?: string): Item => ({
-  level, code, name, path: pathFor(level, code), rank, ...(context === undefined ? {} : { context }),
+  level,
+  code,
+  name,
+  path: pathFor(level, code),
+  rank,
+  ...(context === undefined ? {} : { context }),
 });
 
 const postcodesOf = (n: number): string => `${n.toLocaleString("en-GB")} ${n === 1 ? "postcode" : "postcodes"}`;
@@ -114,7 +119,10 @@ function codesMatching(geo: Geography, text: string): readonly Item[] {
 }
 
 function postalMatching(geo: Geography, input: string): readonly Item[] {
-  const upper = input.toUpperCase().replace(/[^A-Z0-9 ]/g, " ").trim();
+  const upper = input
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, " ")
+    .trim();
   const tokens = upper.split(/\s+/);
   const compact = tokens.join("");
   const area = /^[A-Z]+/.exec(compact)?.[0];
@@ -178,7 +186,15 @@ function grouped(query: string, items: readonly Item[], show: Level | undefined)
     const limit = level === show ? SHOW_LIMIT : GROUP_LIMIT;
     const listed = own.slice(0, limit);
     const showAllPath = listed.length < own.length && level !== show ? `/search?q=${encodeURIComponent(query)}&show=${PLURAL_OF[level]}` : undefined;
-    return { level, label: GROUP_LABEL[level], total: own.length, shown: listed.length, ...(showAllPath === undefined ? {} : { showAllPath }), items: listed, best: own[0] === undefined ? 3 : RANK[own[0].rank] };
+    return {
+      level,
+      label: GROUP_LABEL[level],
+      total: own.length,
+      shown: listed.length,
+      ...(showAllPath === undefined ? {} : { showAllPath }),
+      items: listed,
+      best: own[0] === undefined ? 3 : RANK[own[0].rank],
+    };
   });
   return groups
     .filter((g) => g.total > 0)

@@ -35,8 +35,7 @@ const page = (body: Html, status = 200): Response =>
     headers: { "content-type": "text/html; charset=utf-8", ...SECURITY, ...(status === 200 ? CACHE : {}) },
   });
 
-const json = (body: unknown, status = 200): Response =>
-  Response.json(body, { status, headers: { "x-content-type-options": "nosniff", ...(status === 200 ? CACHE : {}) } });
+const json = (body: unknown, status = 200): Response => Response.json(body, { status, headers: { "x-content-type-options": "nosniff", ...(status === 200 ? CACHE : {}) } });
 
 /** Only search redirects (302, not cached): there is one URL per place and no alias for any other. */
 const redirect = (location: string, status: 302): Response =>
@@ -140,7 +139,15 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
         const title = section === "postal" ? "Postcode areas" : "Nations";
         return format === "html"
           ? page(indexPage(title, list, provenance))
-          : json({ status: "found", title, path: `/${section}`, url: `${url.origin}/${section}`, json: `${url.origin}/${section}.json`, links: linksOut(url.origin, { parents: {}, contains: { [PLURAL_OF[list[0]!.level]]: list }, neighbours: {} }), ...provenance });
+          : json({
+              status: "found",
+              title,
+              path: `/${section}`,
+              url: `${url.origin}/${section}`,
+              json: `${url.origin}/${section}.json`,
+              links: linksOut(url.origin, { parents: {}, contains: { [PLURAL_OF[list[0]!.level]]: list }, neighbours: {} }),
+              ...provenance,
+            });
       }
       const input = decode(param);
       const level = input === undefined ? undefined : levelOfPath(section, input);
@@ -172,7 +179,10 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
       }
 
       const here = placeAt(geo, level, input.replaceAll("-", " "));
-      if (here === undefined || here.path !== pathname) return notFound(`There is no ${level === "area" ? "postcode area" : level === "authority" ? "local authority" : level === "district" || level === "sector" ? `postcode ${level}` : level} with that code in England and Wales.`);
+      if (here === undefined || here.path !== pathname)
+        return notFound(
+          `There is no ${level === "area" ? "postcode area" : level === "authority" ? "local authority" : level === "district" || level === "sector" ? `postcode ${level}` : level} with that code in England and Wales.`,
+        );
       return format === "html" ? page(placePage(geo, here, provenance)) : json({ status: "found", ...placed(here), ...provenance });
     }
 
@@ -189,7 +199,14 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
       const body = {
         status: result.total === 0 ? "notFound" : "found",
         query,
-        groups: result.groups.map((g) => ({ level: g.level, label: g.label, total: g.total, shown: g.shown, ...(g.showAllPath === undefined ? {} : { showAllPath: g.showAllPath }), items: g.items.map((i) => ({ level: i.level, code: i.code, name: i.name, path: i.path, url: urlFor(url.origin, i), ...(i.context === undefined ? {} : { context: i.context }) })) })),
+        groups: result.groups.map((g) => ({
+          level: g.level,
+          label: g.label,
+          total: g.total,
+          shown: g.shown,
+          ...(g.showAllPath === undefined ? {} : { showAllPath: g.showAllPath }),
+          items: g.items.map((i) => ({ level: i.level, code: i.code, name: i.name, path: i.path, url: urlFor(url.origin, i), ...(i.context === undefined ? {} : { context: i.context }) })),
+        })),
         ...provenance,
       };
       if (format !== "html") return json(body, result.total === 0 ? 404 : 200);

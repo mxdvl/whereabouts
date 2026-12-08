@@ -75,8 +75,7 @@ export function nomisUrl(table: CensusTable, oas: readonly string[]): string {
 export const header = (table: CensusTable) => `"GEOGRAPHY_CODE","${table.dimension}","OBS_VALUE"`;
 
 /** Where a batch of one table is cached: `census/TS037/E00000001-E00000800.csv`. */
-export const batchPath = (table: CensusTable, batch: Batch) =>
-  join(CENSUS_CACHE, table.table, `${batch.oas[0]}-${batch.oas.at(-1)}.csv`);
+export const batchPath = (table: CensusTable, batch: Batch) => join(CENSUS_CACHE, table.table, `${batch.oas[0]}-${batch.oas.at(-1)}.csv`);
 
 /** Check a response before it is cached: right header, exactly one row per OA and category. */
 export function checkBatchCsv(table: CensusTable, batch: Batch, text: string): number {

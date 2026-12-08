@@ -18,7 +18,10 @@ const services = (code: string) => externalLinksFor(ward(code), history).map((l)
 
 test("shape: nine ascending vintages, attribution, and a size budget", () => {
   assertEquals(file.vintages.length, WARD_VINTAGES.length);
-  assertEquals(file.vintages.map((x) => GeographyVintage.encode(x)), WARD_VINTAGES.map((x) => GeographyVintage.encode(x)));
+  assertEquals(
+    file.vintages.map((x) => GeographyVintage.encode(x)),
+    WARD_VINTAGES.map((x) => GeographyVintage.encode(x)),
+  );
   ok(file.attribution.some((line) => line.includes("Office for National Statistics")));
   ok(file.nomis !== undefined);
   // Compact on purpose: it ships to the Worker. Raise this only knowingly.
@@ -31,7 +34,10 @@ test("every ward in the administrative topology is in the latest vintage", () =>
   };
   const codes = topology.objects.wards.geometries.map((g) => g.properties.code);
   ok(codes.length > 7000);
-  assertEquals(codes.filter((code) => history.existsIn(WardCode.parse(code), v("2026-12")) !== true), []);
+  assertEquals(
+    codes.filter((code) => history.existsIn(WardCode.parse(code), v("2026-12")) !== true),
+    [],
+  );
 });
 
 test("Hackney Wick is the same ward in every vintage", () => {

@@ -66,7 +66,12 @@ export function buildWardTopology(features: readonly WardFeature[], levels: read
     geometries: wards.map((geometry, i) => ({
       ...geometry,
       // A ward with an enclave shares an arc with itself; that is not a neighbour.
-      properties: { ...geometry.properties, neighbours: shared[i]!.filter((j) => j !== i).map((j) => codes[j]!).toSorted() },
+      properties: {
+        ...geometry.properties,
+        neighbours: shared[i]!.filter((j) => j !== i)
+          .map((j) => codes[j]!)
+          .toSorted(),
+      },
     })),
   };
 
@@ -117,16 +122,31 @@ export function administrativeLevels({ authorities, regions, nations }: Hierarch
   };
   return [
     { name: "authorities", groupOf: (ward) => authorityOf(String(ward["lad"])), parentOf: (code) => authorities[code] },
-    { name: "regions", groupOf: (ward) => { const region = authorities[authorityOf(String(ward["lad"]))]!; return region in regions ? region : undefined; }, parentOf: nationOf },
+    {
+      name: "regions",
+      groupOf: (ward) => {
+        const region = authorities[authorityOf(String(ward["lad"]))]!;
+        return region in regions ? region : undefined;
+      },
+      parentOf: nationOf,
+    },
     { name: "nations", groupOf: (ward) => nationOf(String(ward["lad"])) },
   ];
 }
 
 /** Every manifest authority, region and nation must have been built with a real shape. */
 export function checkLevels(built: AdministrativeTopology, { authorities, regions, nations }: Hierarchy): void {
-  const problems = ([["authorities", authorities], ["regions", regions], ["nations", nations]] as const).flatMap(([name, expected]) => {
+  const problems = (
+    [
+      ["authorities", authorities],
+      ["regions", regions],
+      ["nations", nations],
+    ] as const
+  ).flatMap(([name, expected]) => {
     const have = new Set((built.objects[name]?.geometries ?? []).map((g) => g.properties.code));
-    return Object.keys(expected).filter((code) => !have.has(code)).map((code) => `${name} ${code} is missing`);
+    return Object.keys(expected)
+      .filter((code) => !have.has(code))
+      .map((code) => `${name} ${code} is missing`);
   });
   if (problems.length > 0) throw new Error(`Levels failed checks:\n- ${problems.slice(0, 20).join("\n- ")}`);
 }

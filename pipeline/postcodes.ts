@@ -133,7 +133,7 @@ export async function writePostcodes(
     for (const { lad, parents: found } of parents) {
       const [parent, ...others] = found;
       if (parent === undefined || others.length > 0) failures.push(`${lad} is in ${found.length} regions`);
-      else if (!(parent in REGION_NAMES) && !(parent in NATION_NAMES) || parent === NO_REGION) failures.push(`${lad} has no known region (${parent})`);
+      else if ((!(parent in REGION_NAMES) && !(parent in NATION_NAMES)) || parent === NO_REGION) failures.push(`${lad} has no known region (${parent})`);
       else authorities[lad] = parent;
     }
     const orphans = [...new Set([...knownWards.values()].filter((lad) => !(lad in authorities)))];
@@ -142,7 +142,11 @@ export async function writePostcodes(
     const usedRegions = new Set(Object.values(authorities));
 
     // Ward -> postcode areas with counts, so a ward page loads only the area files it needs.
-    const wardAreaRows = await query(db, z.object({ ward: z.string(), area: z.string(), n: z.coerce.number() }), `select ward, area, count(*) as n from postcodes group by ward, area order by ward, area`);
+    const wardAreaRows = await query(
+      db,
+      z.object({ ward: z.string(), area: z.string(), n: z.coerce.number() }),
+      `select ward, area, count(*) as n from postcodes group by ward, area order by ward, area`,
+    );
     const wardAreas: Record<string, string> = {};
     for (const { ward, area, n } of wardAreaRows) wardAreas[ward] = `${wardAreas[ward] === undefined ? "" : `${wardAreas[ward]},`}${area}=${n}`;
 

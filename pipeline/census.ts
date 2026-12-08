@@ -314,9 +314,7 @@ export async function buildCensus(policy: FetchPolicy): Promise<Cached> {
   console.log(`census: ${oas.length} OAs, ${batches} batches per table, ${requests} Nomis requests, ${rows} rows`);
   const files = await fetchCensus(policy, oas);
 
-  const fetchedAt = [lookup, ...files.map((f) => f.cached)]
-    .map((c) => c.meta.fetchedAt)
-    .reduce((a, b) => (Temporal.Instant.compare(a, b) >= 0 ? a : b));
+  const fetchedAt = [lookup, ...files.map((f) => f.cached)].map((c) => c.meta.fetchedAt).reduce((a, b) => (Temporal.Instant.compare(a, b) >= 0 ? a : b));
   const stats = await writeCensus({
     lookupCsv: LOOKUP_CSV,
     files: files.map((f) => ({ table: f.table, path: f.cached.path })),

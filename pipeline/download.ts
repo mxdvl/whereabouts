@@ -15,11 +15,7 @@ export type HubOptions = Readonly<{ pollMs?: number; attempts?: number; retry?: 
  * (NSPL has 2.7M rows; paging it takes about 100 minutes, this takes seconds).
  * Hub prepares the export on request, so poll until it is ready.
  */
-export async function hubCsvUrl(
-  featureServer: string,
-  layer = 0,
-  { pollMs = 5_000, attempts = 60, retry }: HubOptions = {},
-): Promise<string> {
+export async function hubCsvUrl(featureServer: string, layer = 0, { pollMs = 5_000, attempts = 60, retry }: HubOptions = {}): Promise<string> {
   const { serviceItemId } = await getJSON(`${featureServer}?f=json`, Service, retry);
   const api = `https://hub.arcgis.com/api/download/v1/items/${serviceItemId}/csv?redirect=false&layers=${layer}`;
   for (let n = 0; n < attempts; n++) {

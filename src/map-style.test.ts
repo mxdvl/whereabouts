@@ -83,7 +83,8 @@ test("every map kind has the same roles: selected, solid parent, children, sibli
     assert.ok(!svg.includes("--map-bg:"), `${name} leaves the variables to the page`);
     assert.ok(!svg.includes("stroke-dasharray"), `${name}: nothing is dashed`);
     // One distinction among the places in view: siblings are filled with skies, everything else is the plain ground.
-    for (const cls of new Set([...svg.matchAll(/<path d="[^"]*" class="([a-z]+)"/g)].map((m) => m[1]!))) assert.ok(["sb", "ot", "sel", "ch", "par", "sl", "land", "coast"].includes(cls), `${name}: ${cls}`);
+    for (const cls of new Set([...svg.matchAll(/<path d="[^"]*" class="([a-z]+)"/g)].map((m) => m[1]!)))
+      assert.ok(["sb", "ot", "sel", "ch", "par", "sl", "land", "coast"].includes(cls), `${name}: ${cls}`);
   }
   for (const [name, svg] of Object.entries(maps())) if (name !== "nation") assert.match(svg, /class="par"[^>]*stroke-width="1"/, `${name} parent`);
   for (const [name, svg] of Object.entries(maps())) if (name !== "ward") assert.match(svg, /class="ch"/, `${name} children`);
@@ -112,14 +113,21 @@ test("siblings are every place in the same parent, not just the neighbours; plac
   assert.ok(!input.siblings!.some((s) => s.name === "Wales"));
   const authority = altInputFor(geo, at("authority", "E09000003"))!;
   assert.ok(authority.siblings!.some((s) => s.name === "Camden") && !authority.siblings!.some((s) => s.name === "Hertsmere"));
-  assert.ok(authority.others(makeView(extentOf(authority), layoutOf(true).frame).visible).some((o) => o.name === "Hertsmere"), "authorities of other regions in view are plain ground");
+  assert.ok(
+    authority.others(makeView(extentOf(authority), layoutOf(true).frame).visible).some((o) => o.name === "Hertsmere"),
+    "authorities of other regions in view are plain ground",
+  );
 });
 
 /** Every point of a geometry, as `x,y` text. */
 const points = (g: GeoJSON.Polygon | GeoJSON.MultiPolygon) => new Set((g.type === "Polygon" ? [g.coordinates] : g.coordinates).flatMap((p) => p.flatMap((r) => r.map(([x, y]) => `${x},${y}`))));
 
 test("one resolution: the selected boundary is the outer edge of its children and coincides with its parent's", () => {
-  for (const [level, code] of [["authority", "E09000003"], ["region", "E12000007"], ["nation", "E92000001"]] as const) {
+  for (const [level, code] of [
+    ["authority", "E09000003"],
+    ["region", "E12000007"],
+    ["nation", "E92000001"],
+  ] as const) {
     const input = altInputFor(geo, at(level, code))!;
     const children = new Set(input.ground.flatMap((g) => [...points(g.outline)]));
     const selected = points(input.selected!.outline);

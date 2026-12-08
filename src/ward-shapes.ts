@@ -15,27 +15,36 @@ const File = z.object({
   source: z.string(),
   transform: z.object({ scale: z.tuple([z.number(), z.number()]), translate: z.tuple([z.number(), z.number()]) }),
   attribution: z.array(z.string()).readonly(),
-  params: z.object({ tiers: z.array(z.number()) }).loose().optional(),
+  params: z
+    .object({ tiers: z.array(z.number()) })
+    .loose()
+    .optional(),
 });
 
-export type WardShapes = WardIndex & Readonly<{
-  /** The ward's outline as GeoJSON in BNG metres (EPSG:27700), with the points of map tier `tier` (default: all of them, the ward map's). */
-  outline: (code: WardCode, tier?: number) => GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
-  /** Wards whose bounding box overlaps the rectangle (BNG metres), in file order. A superset of those that truly intersect it. */
-  intersecting: (bounds: Bounds) => readonly Ward[];
-}>;
+export type WardShapes = WardIndex &
+  Readonly<{
+    /** The ward's outline as GeoJSON in BNG metres (EPSG:27700), with the points of map tier `tier` (default: all of them, the ward map's). */
+    outline: (code: WardCode, tier?: number) => GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
+    /** Wards whose bounding box overlaps the rectangle (BNG metres), in file order. A superset of those that truly intersect it. */
+    intersecting: (bounds: Bounds) => readonly Ward[];
+  }>;
 
 /** Each ward's bounding box: the union of the boxes of the arcs it uses (no geometry decoded). */
 function wardBoxes(packed: Packed, wardArcs: readonly (readonly (readonly number[])[] | readonly (readonly (readonly number[])[])[])[]): Float64Array {
   const arcs = arcBoxes(packed);
   const boxes = new Float64Array(4 * wardArcs.length);
   wardArcs.forEach((nested, i) => {
-    let minE = Infinity, minN = Infinity, maxE = -Infinity, maxN = -Infinity;
+    let minE = Infinity,
+      minN = Infinity,
+      maxE = -Infinity,
+      maxN = -Infinity;
     function visit(value: unknown): void {
       if (Array.isArray(value)) return value.forEach(visit);
       const k = (value as number) < 0 ? ~(value as number) : (value as number); // a negative index is the arc reversed
-      minE = Math.min(minE, arcs[4 * k]!); minN = Math.min(minN, arcs[4 * k + 1]!);
-      maxE = Math.max(maxE, arcs[4 * k + 2]!); maxN = Math.max(maxN, arcs[4 * k + 3]!);
+      minE = Math.min(minE, arcs[4 * k]!);
+      minN = Math.min(minN, arcs[4 * k + 1]!);
+      maxE = Math.max(maxE, arcs[4 * k + 2]!);
+      maxN = Math.max(maxN, arcs[4 * k + 3]!);
     }
     visit(nested);
     boxes.set([minE, minN, maxE, maxN], 4 * i);
@@ -61,10 +70,12 @@ export function parseWards(source: Packed): WardShapes {
       return { type: "Feature", properties: wards[i]!, geometry: decodeGeometry(packed, geometry, tier) };
     },
     intersecting: (bounds) => {
-      boxes ??= wardBoxes(packed, geometries.map((g) => g.arcs));
+      boxes ??= wardBoxes(
+        packed,
+        geometries.map((g) => g.arcs),
+      );
       const b = boxes;
       return wards.filter((_, i) => b[4 * i]! <= bounds.maxE && b[4 * i + 2]! >= bounds.minE && b[4 * i + 1]! <= bounds.maxN && b[4 * i + 3]! >= bounds.minN);
     },
   };
 }
-

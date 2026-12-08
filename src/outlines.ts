@@ -50,7 +50,14 @@ export function parseOutlines(source: Packed): Outlines {
     // The outline is decoded each time it is read, from the packed arcs: only codes and bounds are held.
     const shapes = packed.head.objects[name]!.geometries.map((g, i): Shape => {
       const { code, parent } = properties[name]![i]!;
-      return { code, parent, get outline() { return decodeGeometry(packed, g, tier); }, bounds: geometryBounds(packed, g) };
+      return {
+        code,
+        parent,
+        get outline() {
+          return decodeGeometry(packed, g, tier);
+        },
+        bounds: geometryBounds(packed, g),
+      };
     });
     decoded.set(key, shapes);
     byCode.set(key, new Map(shapes.map((s) => [s.code, s])));

@@ -4,49 +4,24 @@ import { WardCode } from "../src/codes.ts";
 import { GeographyVintage } from "../src/vintage.ts";
 import { compactRanges, expandRanges, wardHistoryFrom, WardHistoryFile } from "../src/ward-history.ts";
 import { toFile } from "./json.ts";
-import {
-  buildWardHistory,
-  fetchRows,
-  KNOWN_2022_TO_2026,
-  type Row,
-  summarise,
-  type VintageRows,
-  WARD_LAYERS,
-} from "./ward-history.ts";
+import { buildWardHistory, fetchRows, KNOWN_2022_TO_2026, type Row, summarise, type VintageRows, WARD_LAYERS } from "./ward-history.ts";
 
-const rows = (...pairs: readonly (readonly [string, string])[]): readonly Row[] =>
-  pairs.map(([code, name]) => ({ code: WardCode.parse(code), name }));
+const rows = (...pairs: readonly (readonly [string, string])[]): readonly Row[] => pairs.map(([code, name]) => ({ code: WardCode.parse(code), name }));
 const at = (vintage: string, list: readonly Row[]): VintageRows => ({ vintage: GeographyVintage.decode(vintage), rows: list });
 
 const FIXTURE = [
-  at(
-    "2022-12",
-    rows(
-      ["E05009374", "Hackney Wick"],
-      ["E05009317", "Bethnal Green"],
-      ["E05000935", "Cambridge"],
-      ["E05000001", "Abbey"],
-      ["E05000002", "Abbey"],
-      ["E05000009", "Gone"],
-    ),
-  ),
+  at("2022-12", rows(["E05009374", "Hackney Wick"], ["E05009317", "Bethnal Green"], ["E05000935", "Cambridge"], ["E05000001", "Abbey"], ["E05000002", "Abbey"], ["E05000009", "Gone"])),
   at("2023-05", rows(["E05009317", "Bethnal Green"], ["E05000935", "Cambridge"], ["E05099999", "Passing"], ["E05000001", "Abbey"], ["E05000002", "Abbey"], ["E05000009", "Gone"])),
-  at(
-    "2026-12",
-    rows(
-      ["E05009374", "Hackney Wick"],
-      ["E05009317", "Bethnal Green East"],
-      ["E05016331", "Cambridge"],
-      ["E05015000", "Ince"],
-      ["E05100001", "Abbey"],
-    ),
-  ),
+  at("2026-12", rows(["E05009374", "Hackney Wick"], ["E05009317", "Bethnal Green East"], ["E05016331", "Cambridge"], ["E05015000", "Ince"], ["E05100001", "Abbey"])),
 ];
 const LATEST = ["E05009374", "E05009317", "E05016331", "E05015000", "E05100001"];
 
 test("the layers cover every vintage we know, oldest first", () => {
   assertEquals(WARD_LAYERS.length, 9);
-  assertEquals(WARD_LAYERS.map((l) => l.vintage), WARD_LAYERS.map((l) => l.vintage).toSorted());
+  assertEquals(
+    WARD_LAYERS.map((l) => l.vintage),
+    WARD_LAYERS.map((l) => l.vintage).toSorted(),
+  );
 });
 
 const NOMIS = { vintage: "2022-12", source: "test", checked: "2026-12-06", notServed: [WardCode.parse("E05009317")] } as const;
@@ -79,11 +54,7 @@ test("a ward in every vintage under one name is stable, as a range", () => {
 });
 
 test("recodes compare the name at each end, not an intermediate name", () => {
-  const inputs = [
-    at("2022-12", rows(["E05000001", "Old"])),
-    at("2023-05", rows(["E05000050", "Interim"])),
-    at("2026-12", rows(["E05000050", "Old"])),
-  ];
+  const inputs = [at("2022-12", rows(["E05000001", "Old"])), at("2023-05", rows(["E05000050", "Interim"])), at("2026-12", rows(["E05000050", "Old"]))];
   const history = buildWardHistory(inputs, ["E05000050"]);
   assertEquals(history.wards["E05000001"], { names: "Old", last: 0, class: "recoded", successor: "E05000050" });
 });

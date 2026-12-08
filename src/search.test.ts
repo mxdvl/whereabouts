@@ -12,8 +12,14 @@ const JSON_ = "json";
 const get = (path: string, mode: "html" | "json" = "html") => handle(new Request(`https://example.test${mode === "json" ? path.replace(/^([^?]*)/, "$1.json") : path}`), geo);
 
 const levels = (q: string) => searchPlaces(geo, q).groups.map((g) => g.level);
-const codes = (q: string, level: string) => searchPlaces(geo, q).groups.find((g) => g.level === level)?.items.map((i) => i.code) ?? [];
-const names = (q: string, level: string) => searchPlaces(geo, q).groups.find((g) => g.level === level)?.items.map((i) => i.name) ?? [];
+const codes = (q: string, level: string) =>
+  searchPlaces(geo, q)
+    .groups.find((g) => g.level === level)
+    ?.items.map((i) => i.code) ?? [];
+const names = (q: string, level: string) =>
+  searchPlaces(geo, q)
+    .groups.find((g) => g.level === level)
+    ?.items.map((i) => i.name) ?? [];
 
 /** Every listed result as `level:code`, in order. */
 const listed = (q: string) => searchPlaces(geo, q).groups.flatMap((g) => g.items.map((i) => `${i.level}:${i.name}`));
@@ -66,22 +72,39 @@ test("Abbey lists the wards, exact before word-start before contains, alphabetic
   const items = r.groups[0]!.items;
   ok(items.length > 10 && items[0]!.name === "Abbey");
   const tiers = items.map((i) => i.rank);
-  deepEqual(tiers, tiers.toSorted((a, b) => ["exact", "prefix", "substring"].indexOf(a) - ["exact", "prefix", "substring"].indexOf(b)));
+  deepEqual(
+    tiers,
+    tiers.toSorted((a, b) => ["exact", "prefix", "substring"].indexOf(a) - ["exact", "prefix", "substring"].indexOf(b)),
+  );
   ok(tiers.includes("exact") && tiers.includes("prefix"));
   // `heath` has all three tiers (a ward named Heath, words starting Heath, words containing it).
   const wick = searchPlaces(geo, "heath", "ward").groups.find((g) => g.level === "ward")!.items;
-  for (const tier of ["exact", "prefix", "substring"]) ok(wick.some((i) => i.rank === tier), tier);
-  deepEqual(wick.map((i) => i.rank), wick.map((i) => i.rank).toSorted((a, b) => ["exact", "prefix", "substring"].indexOf(a) - ["exact", "prefix", "substring"].indexOf(b)));
+  for (const tier of ["exact", "prefix", "substring"])
+    ok(
+      wick.some((i) => i.rank === tier),
+      tier,
+    );
+  deepEqual(
+    wick.map((i) => i.rank),
+    wick.map((i) => i.rank).toSorted((a, b) => ["exact", "prefix", "substring"].indexOf(a) - ["exact", "prefix", "substring"].indexOf(b)),
+  );
   for (const tier of ["exact", "prefix", "substring"]) {
     const n = wick.filter((i) => i.rank === tier).map((i) => i.name);
-    deepEqual(n, n.toSorted((a, b) => a.localeCompare(b, "en")), tier);
+    deepEqual(
+      n,
+      n.toSorted((a, b) => a.localeCompare(b, "en")),
+      tier,
+    );
   }
 });
 
 test("a mid-word match is weak, not absent: Shobnall is listed for bn, last", () => {
   const r = searchPlaces(geo, "bn");
   const wards = r.groups.find((g) => g.level === "ward")!;
-  deepEqual(wards.items.map((i) => [i.name, i.rank]), [["Shobnall", "substring"]]);
+  deepEqual(
+    wards.items.map((i) => [i.name, i.rank]),
+    [["Shobnall", "substring"]],
+  );
   equal(r.groups.at(-1)!.level, "ward");
   ok(names("obnal", "ward").includes("Shobnall"));
 });
@@ -126,7 +149,10 @@ test("/search redirects when one result remains; JSON carries total, shown and s
   equal(json.status, "found");
   equal(json.query, "Wales");
   ok(!("substring" in json));
-  deepEqual(json.groups.map((g: any) => g.level), ["nation", "ward"]);
+  deepEqual(
+    json.groups.map((g: any) => g.level),
+    ["nation", "ward"],
+  );
   deepEqual(Object.keys(json.groups[0]).toSorted(), ["items", "label", "level", "shown", "total"]);
   const item = json.groups[0].items[0];
   equal(item.url, "https://example.test/administrative/W92000004");

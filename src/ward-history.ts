@@ -32,7 +32,15 @@ const Entry = z
      * Every name the code has had, in order of first appearance; one name is a plain string.
      * Omitted for a ward in `to` that never changed name: its name is in `data/england-wales.topo.json`.
      */
-    names: z.union([z.string().min(1).transform((name) => [name]), z.array(z.string().min(1)).min(1)]).optional(),
+    names: z
+      .union([
+        z
+          .string()
+          .min(1)
+          .transform((name) => [name]),
+        z.array(z.string().min(1)).min(1),
+      ])
+      .optional(),
     /** Index of the first vintage the code is in. Omitted when 0. */
     first: Index.optional(),
     /** Index of the last vintage the code is in. Omitted when it is the last vintage. */
@@ -95,7 +103,10 @@ export const WardHistoryFile = z
     from: GeographyVintage,
     to: GeographyVintage,
     /** Codes in every vintage under one name, not in `wards`: ranges of consecutive codes. */
-    stable: z.array(CodeRange).readonly().transform((ranges) => new Set(expandRanges(ranges))),
+    stable: z
+      .array(CodeRange)
+      .readonly()
+      .transform((ranges) => new Set(expandRanges(ranges))),
     /** Where Nomis's list came from: see `data/geography/nomis-wards-2022.json`. */
     nomis: z.object({ vintage: GeographyVintage, source: z.string(), checked: z.string() }).readonly().optional(),
     wards: z.record(WardCode, Entry).readonly(),

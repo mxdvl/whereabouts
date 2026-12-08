@@ -1,5 +1,4 @@
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * JSON for committing: the first `expand` levels of objects get one key per
@@ -12,9 +11,7 @@ export function stringify(value: unknown, expand = 2, indent = ""): string {
     const entries = Object.entries(value);
     if (entries.length === 0) return "{}";
     const inner = `${indent}  `;
-    const lines = entries.map(
-      ([key, child]) => `${inner}${JSON.stringify(key)}: ${stringify(child, expand - 1, inner)}`,
-    );
+    const lines = entries.map(([key, child]) => `${inner}${JSON.stringify(key)}: ${stringify(child, expand - 1, inner)}`);
     return `{\n${lines.join(",\n")}\n${indent}}`;
   }
   return JSON.stringify(value);

@@ -29,7 +29,8 @@ test("the pole of a triangle is its incentre, the centre of the biggest circle",
 
 test("a pull towards the centroid keeps the label nearer the middle than the pole is, at some cost in room", () => {
   const ring = poly([0, 0], [4000, 0], [4000, 1000], [1000, 1000], [1000, 3000], [0, 3000]).coordinates;
-  const centroidX = 1500, centroidY = 1000; // an L of two rectangles: 4000x1000 and 1000x2000
+  const centroidX = 1500,
+    centroidY = 1000; // an L of two rectangles: 4000x1000 and 1000x2000
   const pole = bestPlace(ring, 0, 1);
   const pulled = bestPlace(ring, 0.6, 1);
   const distance = (p: { x: number; y: number }) => Math.hypot(p.x - centroidX, p.y - centroidY);
@@ -63,8 +64,20 @@ test("holes are not part of a span", () => {
   const outline: GeoJSON.Polygon = {
     type: "Polygon",
     coordinates: [
-      [[0, 0], [1000, 0], [1000, 1000], [0, 1000], [0, 0]],
-      [[400, 400], [600, 400], [600, 600], [400, 600], [400, 400]],
+      [
+        [0, 0],
+        [1000, 0],
+        [1000, 1000],
+        [0, 1000],
+        [0, 0],
+      ],
+      [
+        [400, 400],
+        [600, 400],
+        [600, 600],
+        [400, 600],
+        [400, 400],
+      ],
     ],
   };
   const [x, y] = labelPoint(outline);
@@ -73,8 +86,20 @@ test("holes are not part of a span", () => {
 
 const rect = (x0: number, y0: number, x1: number, y1: number) => poly([x0, y0], [x1, y0], [x1, y1], [x0, y1]);
 const input = (over: Partial<AltInput> = {}): AltInput => ({
-  level: "ward", title: "The Title", context: "The Context", vintage: "The Vintage", attribution: ["The Attribution"], itemUnit: "wards", items: [], unit: undefined, ground: [],
-  selected: { name: "Focus", outline: rect(0, 0, 1000, 1000) }, others: () => [], name: "Map", description: "A map", ...over,
+  level: "ward",
+  title: "The Title",
+  context: "The Context",
+  vintage: "The Vintage",
+  attribution: ["The Attribution"],
+  itemUnit: "wards",
+  items: [],
+  unit: undefined,
+  ground: [],
+  selected: { name: "Focus", outline: rect(0, 0, 1000, 1000) },
+  others: () => [],
+  name: "Map",
+  description: "A map",
+  ...over,
 });
 
 test("places are links around their shape", () => {
@@ -84,10 +109,14 @@ test("places are links around their shape", () => {
 });
 
 test("other places in view are plain ground with the siblings' edge, links, and named where they fit", () => {
-  const svg = renderPlaceMap(input({ others: () => [
-    { name: "Near", href: "/near", outline: rect(1000, 0, 1600, 1000) },
-    { name: "Far away", href: "/far", outline: rect(100_000, 0, 101_000, 1000) },
-  ] }));
+  const svg = renderPlaceMap(
+    input({
+      others: () => [
+        { name: "Near", href: "/near", outline: rect(1000, 0, 1600, 1000) },
+        { name: "Far away", href: "/far", outline: rect(100_000, 0, 101_000, 1000) },
+      ],
+    }),
+  );
   assert.match(svg, /<a id="p\d+" href="\/near" aria-label="Near"><path d="[^"]*" class="ot"/);
   assert.match(svg, />Near</);
   assert.match(svg, /class="t"[^>]*>(<tspan[^>]*>)?Near/);
@@ -123,9 +152,12 @@ test("embedded maps leave out the title, context and attribution, and use the ro
 test("full bleed: geometry is cut at the canvas edge, not at an inner frame", () => {
   const svg = renderPlaceMap(input({ siblings: [{ name: "Wide", href: "/w", outline: rect(-50_000, 0, 0, 1000) }] }), { embedded: true });
   assert.match(svg, /<clipPath id="mc"><rect x="0" y="0" width="800" /, "the whole width is drawn, bleeding off both edges");
-  const sibling = /class="sb"/.exec(svg) === null ? "" : svg.split('class="sb"')[0]!.split("d=\"").at(-1)!;
+  const sibling = /class="sb"/.exec(svg) === null ? "" : svg.split('class="sb"')[0]!.split('d="').at(-1)!;
   const xs = [...sibling.matchAll(/M?L?(-?[\d.]+) /g)].map((m) => Number(m[1]));
-  assert.ok(xs.some((x) => x < 24), `the sibling fill reaches past the 24 px margin: ${Math.min(...xs)}`);
+  assert.ok(
+    xs.some((x) => x < 24),
+    `the sibling fill reaches past the 24 px margin: ${Math.min(...xs)}`,
+  );
 });
 
 test("no plates: text sits straight on the map, and the map runs under the title and the scale bar", () => {

@@ -36,7 +36,11 @@ test("wards partition into authorities, authorities into regions, regions and Wa
     equal(shape.parent, hierarchy.authorities.get(shape.code), `parent of ${shape.code}`);
     ok(outlines.get("region", shape.parent!) ?? outlines.get("nation", shape.parent!), `${shape.code} has no region or nation`);
   }
-  for (const shape of outlines.all("region")) equal(shape.parent, [...hierarchy.nations.keys()].find((n) => n[0] === shape.code[0]));
+  for (const shape of outlines.all("region"))
+    equal(
+      shape.parent,
+      [...hierarchy.nations.keys()].find((n) => n[0] === shape.code[0]),
+    );
   // Coarser maps keep fewer points, so the levels agree on area only to within the detail kept.
   const near = (a: number, b: number) => Math.abs(a - b) / b < 0.01;
   const wales = outlines.all("authority").filter((s) => s.parent![0] === "W");

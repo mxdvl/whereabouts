@@ -22,7 +22,13 @@ test("tools are listed, read-only, with output schemas", async () => {
   const client = await connect();
   equal(client.getServerVersion()?.version, packageJson.version);
   const { tools } = await client.listTools();
-  equal(tools.map((t) => t.name).toSorted().join(), "find_place,find_postcode,find_ward,neighbouring_wards,postcode_area");
+  equal(
+    tools
+      .map((t) => t.name)
+      .toSorted()
+      .join(),
+    "find_place,find_postcode,find_ward,neighbouring_wards,postcode_area",
+  );
   for (const tool of tools) {
     equal(tool.annotations?.readOnlyHint, true);
     ok(tool.outputSchema);
@@ -41,14 +47,26 @@ test("neighbouring_wards: Hackney Wick gives text, structured data and the page 
   ok(text.includes("Open Government Licence"));
   ok(text.includes("Map: https://whereabouts.mxdvl.com/administrative/E05009374"), "the page URL carries the map");
   equal(result.content.length, 1, "text only: no PNG, no SVG");
-  equal(result.content.some((block) => block.type === "image"), false);
+  equal(
+    result.content.some((block) => block.type === "image"),
+    false,
+  );
 });
 
 test("no tool returns an image: the Worker holds no geometry and runs no resvg", async () => {
   const client = await connect();
-  for (const [name, args] of [["find_postcode", { postcode: "E15 2GW" }], ["postcode_area", { code: "E9 5" }], ["find_place", { query: "Cardiff" }], ["find_place", { query: "E9 5" }]] as const) {
+  for (const [name, args] of [
+    ["find_postcode", { postcode: "E15 2GW" }],
+    ["postcode_area", { code: "E9 5" }],
+    ["find_place", { query: "Cardiff" }],
+    ["find_place", { query: "E9 5" }],
+  ] as const) {
     const result = await call(client, name, args);
-    equal(result.content.some((block) => block.type !== "text"), false, `${name} ${JSON.stringify(args)}`);
+    equal(
+      result.content.some((block) => block.type !== "text"),
+      false,
+      `${name} ${JSON.stringify(args)}`,
+    );
   }
   const area = await call(client, "postcode_area", { code: "E9 5" });
   ok(area.content[0]?.text?.includes("Map: https://whereabouts.mxdvl.com/postal/e9-5"));

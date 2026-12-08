@@ -12,7 +12,9 @@ import { LIMITS } from "../src/limits.ts";
 import type { Done, Job } from "./site-worker.ts";
 
 /** Workers Static Assets `_headers`: the page headers of the Worker's own pages, for every asset. */
-export const HEADERS = `/*\n${Object.entries(SECURITY).map(([name, value]) => `  ${name}: ${value}`).join("\n")}\n`;
+export const HEADERS = `/*\n${Object.entries(SECURITY)
+  .map(([name, value]) => `  ${name}: ${value}`)
+  .join("\n")}\n`;
 
 export type Written = Readonly<{ kind: string; path: string; bytes: number }>;
 export type BuildOptions = Readonly<{ root: string; workers?: number; only?: readonly string[]; sectors?: boolean }>;
@@ -26,13 +28,19 @@ export async function buildSite({ root, workers = defaultWorkers(), only, sector
   rmSync(root, { recursive: true, force: true });
   mkdirSync(root, { recursive: true });
   const url = new URL("./site-worker.ts", import.meta.url);
-  const perWorker = await Promise.all(Array.from({ length: workers }, (_, index) => new Promise<Done>((resolve, reject) => {
-    const job: Job = { index, workers, root, sectors, ...(only === undefined ? {} : { only }) };
-    const worker = new Worker(url, { workerData: job, resourceLimits: { maxOldGenerationSizeMb: LIMITS.siteWorkerHeapMb } });
-    worker.once("message", resolve);
-    worker.once("error", reject);
-    worker.once("exit", (code) => code !== 0 && reject(new Error(`site worker ${index} exited with ${code}`)));
-  })));
+  const perWorker = await Promise.all(
+    Array.from(
+      { length: workers },
+      (_, index) =>
+        new Promise<Done>((resolve, reject) => {
+          const job: Job = { index, workers, root, sectors, ...(only === undefined ? {} : { only }) };
+          const worker = new Worker(url, { workerData: job, resourceLimits: { maxOldGenerationSizeMb: LIMITS.siteWorkerHeapMb } });
+          worker.once("message", resolve);
+          worker.once("error", reject);
+          worker.once("exit", (code) => code !== 0 && reject(new Error(`site worker ${index} exited with ${code}`)));
+        }),
+    ),
+  );
   // Last: `mise run site` skips the build when this exists, so a build that stopped half way is run again.
   writeFileSync(join(root, "_headers"), HEADERS);
   const files = [...perWorker.flatMap((done) => done.files), { kind: "headers", path: "_headers", bytes: Buffer.byteLength(HEADERS) }].toSorted((a, b) => (a.path < b.path ? -1 : 1));

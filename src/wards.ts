@@ -66,8 +66,12 @@ export function parseWardIndex(text: string): WardIndex {
     const [lad, ladName] = file.lads[file.lad[i]!]!;
     const nameCy = file.cy[i]!;
     return {
-      code: code as Ward["code"], name: file.names[i]!, nameCy: nameCy === "" ? undefined : nameCy,
-      lad: lad as Ward["lad"], ladName, neighbours: file.neighbours[i]!.map((n) => file.codes[n]! as Ward["code"]),
+      code: code as Ward["code"],
+      name: file.names[i]!,
+      nameCy: nameCy === "" ? undefined : nameCy,
+      lad: lad as Ward["lad"],
+      ladName,
+      neighbours: file.neighbours[i]!.map((n) => file.codes[n]! as Ward["code"]),
     };
   });
   return indexOf(Temporal.PlainYearMonth.from(file.vintage), file.attribution, wards);
@@ -78,10 +82,11 @@ export function indexOf(vintage: Temporal.PlainYearMonth, attribution: readonly 
   const byCode = new Map(wards.map((ward, i) => [ward.code, i]));
   // Normalised on the first search, not on load: most requests never search.
   let keys: readonly Readonly<{ names: readonly string[]; authority: string }>[] | undefined;
-  const keysOf = () => (keys ??= wards.map((ward) => ({
-    names: [ward.name, ward.nameCy].filter((n) => n !== undefined).map(normalise),
-    authority: normalise(ward.ladName),
-  })));
+  const keysOf = () =>
+    (keys ??= wards.map((ward) => ({
+      names: [ward.name, ward.nameCy].filter((n) => n !== undefined).map(normalise),
+      authority: normalise(ward.ladName),
+    })));
   return {
     vintage,
     attribution,
@@ -93,8 +98,7 @@ export function indexOf(vintage: Temporal.PlainYearMonth, attribution: readonly 
       const a = authority === undefined ? undefined : normalise(authority);
       const k = keysOf();
       const inAuthority = (i: number) => a === undefined || k[i]!.authority.includes(a);
-      const hits = (matches: (name: string) => boolean) =>
-        wards.filter((_, i) => inAuthority(i) && k[i]!.names.some(matches));
+      const hits = (matches: (name: string) => boolean) => wards.filter((_, i) => inAuthority(i) && k[i]!.names.some(matches));
       const exact = hits((name) => name === q);
       return exact.length > 0 ? exact : hits((name) => name.includes(q));
     },

@@ -25,10 +25,14 @@ test("mapOrdered keeps input order, with bounded concurrency", async () => {
 test("mapOrdered surfaces errors", async () => {
   await rejects(
     Array.fromAsync(
-      mapOrdered([1, 2], async (n) => {
-        if (n === 2) throw new Error("boom");
-        return n;
-      }, 2),
+      mapOrdered(
+        [1, 2],
+        async (n) => {
+          if (n === 2) throw new Error("boom");
+          return n;
+        },
+        2,
+      ),
     ),
     /boom/,
   );

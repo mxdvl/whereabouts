@@ -28,7 +28,8 @@ export function spritePath(outline: Outline): string {
       d += `M${num(points[0]![0])} ${num(points[0]![1])}l`;
       let previous = "";
       for (let i = 1; i < points.length; i++) {
-        const dx = points[i]![0] - points[i - 1]![0], dy = points[i]![1] - points[i - 1]![1];
+        const dx = points[i]![0] - points[i - 1]![0],
+          dy = points[i]![1] - points[i - 1]![1];
         for (const value of [dx, dy]) {
           const text = String(value);
           d += previous !== "" && value >= 0 ? ` ${text}` : text;

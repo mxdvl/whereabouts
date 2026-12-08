@@ -18,7 +18,11 @@ const geo: ShapedGeography = { wards: loadWards(), postcodes: openPostcodes(), o
 const OUT = "/tmp/whereabouts-design/ladder/index.html";
 
 const abbey = geo.wards.wards.find((w) => w.name === "Abbey" && w.ladName === "Buckinghamshire")!;
-const PAGES: readonly (readonly [string, Level, string])[] = [["ward", "ward", abbey.code], ["district", "district", "HP11"], ["authority", "authority", "E06000043"]];
+const PAGES: readonly (readonly [string, Level, string])[] = [
+  ["ward", "ward", abbey.code],
+  ["district", "district", "HP11"],
+  ["authority", "authority", "E06000043"],
+];
 
 const themes = {
   light: `--background:${PALETTE.clouds.hex};--surface:${PALETTE.skies.hex};--text:${PALETTE.earth.hex};--muted:${PALETTE.muted.hex};--link:#007a82;--accent:${PALETTE.glint.hex};--border:${PALETTE.skies.hex};--focus:${PALETTE.glint.hex}`,
@@ -28,7 +32,8 @@ const themes = {
 const pair = (render: (scheme: "light" | "dark") => Html): Html =>
   html`<div class="pair">${(["light", "dark"] as const).map((s) => html`<div class="box ${s}" style="${themes[s]}">${render(s)}</div>`)}</div>`;
 
-const option = (id: string, title: string, caption: string, body: Html): Html => html`<section class="opt" id="${id}-${current}"><h4><span class="id">${id}</span> ${title}</h4><p class="cap">${caption}</p>${body}</section>`;
+const option = (id: string, title: string, caption: string, body: Html): Html =>
+  html`<section class="opt" id="${id}-${current}"><h4><span class="id">${id}</span> ${title}</h4><p class="cap">${caption}</p>${body}</section>`;
 let current = "";
 
 const CAPTIONS: Readonly<Record<string, string>> = {
@@ -48,19 +53,50 @@ for (const [kind, level, code] of PAGES) {
   current = kind;
   const ladder = ladderOf(geo, place);
   const head = html`<h3>${place.name} <span class="muted">— ${kind === "ward" ? "ward, in Buckinghamshire" : kind === "district" ? "postcode district" : "local authority"}</span></h3>`;
-  const ladders = LADDERS.map((l) => option(l.id, l.name, CAPTIONS[l.id]!, pair(() => html`<style>${raw(l.css)}</style><h1>${place.name}</h1>${l.render(ladder)}`)));
+  const ladders = LADDERS.map((l) =>
+    option(
+      l.id,
+      l.name,
+      CAPTIONS[l.id]!,
+      pair(() => html`<style>${raw(l.css)}</style><h1>${place.name}</h1>${l.render(ladder)}`),
+    ),
+  );
   const maps: Html[] = [];
   const input = altInputFor(geo, place);
   if (kind === "authority" && input !== undefined) {
-    for (const [id, title, names] of [["M1", "Names with collision handling", "all"], ["M2", "Names on the larger areas, a short list for the rest", "inside"]] as const) {
-      maps.push(option(id, title, CAPTIONS[id]!, pair((s) => {
-        const { svg, rest } = renderPlaceMapWithKey(input, { scheme: s, embedded: true, names });
-        return html`<div class="map">${raw(svg)}${rest.length === 0 ? "" : html`<ol class="key">${rest.map((r) => html`<li><a href="${r.href}">${r.name}</a></li>`)}</ol>`}</div>`;
-      })));
+    for (const [id, title, names] of [
+      ["M1", "Names with collision handling", "all"],
+      ["M2", "Names on the larger areas, a short list for the rest", "inside"],
+    ] as const) {
+      maps.push(
+        option(
+          id,
+          title,
+          CAPTIONS[id]!,
+          pair((s) => {
+            const { svg, rest } = renderPlaceMapWithKey(input, { scheme: s, embedded: true, names });
+            return html`<div class="map">${raw(svg)}${rest.length === 0 ? "" : html`<ol class="key">${rest.map((r) => html`<li><a href="${r.href}">${r.name}</a></li>`)}</ol>`}</div>`;
+          }),
+        ),
+      );
     }
   } else if (kind === "district" && input !== undefined) {
-    maps.push(option("P0", "Markers (today)", CAPTIONS.P0!, pair((s) => html`<div class="map">${raw(renderPlaceMapWithKey(input, { scheme: s, embedded: true }).svg)}</div>`)));
-    maps.push(option("P1", "Plain codes", CAPTIONS.P1!, pair((s) => html`<div class="map">${raw(renderPlaceMapWithKey(input, { scheme: s, embedded: true, codes: "text" }).svg)}</div>`)));
+    maps.push(
+      option(
+        "P0",
+        "Markers (today)",
+        CAPTIONS.P0!,
+        pair((s) => html`<div class="map">${raw(renderPlaceMapWithKey(input, { scheme: s, embedded: true }).svg)}</div>`),
+      ),
+    );
+    maps.push(
+      option(
+        "P1",
+        "Plain codes",
+        CAPTIONS.P1!,
+        pair((s) => html`<div class="map">${raw(renderPlaceMapWithKey(input, { scheme: s, embedded: true, codes: "text" }).svg)}</div>`),
+      ),
+    );
   } else if (kind === "ward") {
     const svg = wardMapFor(geo, abbey.code as WardCode)?.svg;
     if (svg !== undefined) maps.push(option("W", "Ward map", CAPTIONS.W!, html`<div class="map">${raw(svg)}</div>`));

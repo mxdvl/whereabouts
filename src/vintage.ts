@@ -33,5 +33,4 @@ export const MAPIT_VINTAGE: GeographyVintage = vintage("2026-05");
 
 export const formatVintage = (value: GeographyVintage): string => GeographyVintage.encode(value);
 
-export const sameVintage = (a: GeographyVintage, b: GeographyVintage): boolean =>
-  Temporal.PlainYearMonth.compare(a, b) === 0;
+export const sameVintage = (a: GeographyVintage, b: GeographyVintage): boolean => Temporal.PlainYearMonth.compare(a, b) === 0;

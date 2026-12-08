@@ -38,10 +38,7 @@ export const wardProvenance = (index: WardIndex): WardProvenance => ({
   attribution: [...index.attribution],
 });
 
-type Resolution =
-  | Readonly<{ status: "found"; ward: Ward }>
-  | Readonly<{ status: "ambiguous"; matches: readonly Ward[] }>
-  | Readonly<{ status: "notFound" }>;
+type Resolution = Readonly<{ status: "found"; ward: Ward }> | Readonly<{ status: "ambiguous"; matches: readonly Ward[] }> | Readonly<{ status: "notFound" }>;
 
 /** A ward code, or a name optionally narrowed by authority. */
 function resolve(index: WardIndex, query: string, authority?: string): Resolution {
@@ -79,7 +76,10 @@ export function neighbouringWards(index: WardIndex, query: string, authority?: s
 
   const { ward } = resolution;
   const provenance = wardProvenance(index);
-  const neighbours = ward.neighbours.map((code) => index.get(code)).filter((w) => w !== undefined).map(toWardOut);
+  const neighbours = ward.neighbours
+    .map((code) => index.get(code))
+    .filter((w) => w !== undefined)
+    .map(toWardOut);
   const focus = toWardOut(ward);
   return { structured: { status: "found", ward: focus, neighbours, ...provenance } };
 }
@@ -100,8 +100,7 @@ export type PostcodeResult =
     }>;
 
 export type PostcodeAnswer = Readonly<{
-  structured: PostcodeResult &
-    Readonly<{ vintage: Readonly<{ wards: string; postcodes: string }>; attribution: readonly string[] }>;
+  structured: PostcodeResult & Readonly<{ vintage: Readonly<{ wards: string; postcodes: string }>; attribution: readonly string[] }>;
 }>;
 
 export const postcodeProvenance = (wards: WardIndex, postcodes: PostcodeLookup) => ({

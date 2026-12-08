@@ -8,7 +8,17 @@ import { textWidth } from "./render.ts";
 import type { Polygon, Rect } from "./place-map/draw.ts";
 
 const frame: Rect = { left: 0, top: 0, right: 800, bottom: 800 };
-const box = (x0: number, y0: number, x1: number, y1: number): readonly Polygon[] => [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]];
+const box = (x0: number, y0: number, x1: number, y1: number): readonly Polygon[] => [
+  [
+    [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+      [x0, y0],
+    ],
+  ],
+];
 const candidate = (name: string, polys: readonly Polygon[], spot: readonly [number, number]): Candidate => ({ name, polys, spot, tone: "t" });
 const centre = (r: Rect) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2] as const;
 

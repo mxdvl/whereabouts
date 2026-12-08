@@ -124,7 +124,10 @@ test("/mcp: JSON-RPC over POST answers with the CORS headers and the tools", asy
 });
 
 test("fonts are served by the Worker, immutable and open to any origin", async () => {
-  for (const [name, source] of [["Regular", "fonts/IBMPlexSans-Regular.ttf"], ["Bold", "fonts/IBMPlexSans-Bold.ttf"]] as const) {
+  for (const [name, source] of [
+    ["Regular", "fonts/IBMPlexSans-Regular.ttf"],
+    ["Bold", "fonts/IBMPlexSans-Bold.ttf"],
+  ] as const) {
     const response = await get(`/fonts/IBMPlexSans-${name}.ttf`);
     equal(response.status, 200);
     equal(response.headers.get("content-type"), "font/ttf");

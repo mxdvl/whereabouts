@@ -261,10 +261,7 @@ export function buildWardHistory(inputs: readonly VintageRows[], latestCodes: It
     else wards[code] = entry;
   }
 
-  const attribution = [
-    ...boundaryAttribution(inputs.at(-1)!.vintage.year),
-    "Ward codes and names: ONS Names and Codes listings, one per vintage.",
-  ];
+  const attribution = [...boundaryAttribution(inputs.at(-1)!.vintage.year), "Ward codes and names: ONS Names and Codes listings, one per vintage."];
   return {
     attribution,
     vintages: keys,

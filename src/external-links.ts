@@ -4,15 +4,20 @@ import { formatVintage, MAPIT_VINTAGE, NOMIS_WARD_VINTAGE } from "./vintage.ts";
 import type { WardHistory } from "./ward-history.ts";
 
 /** `E92` England, `W92` Wales. See GLOSSARY.md "GSS code". */
-export const NationCode = z.string().regex(/^[EW]92\d{6}$/).brand<"NationCode">();
+export const NationCode = z
+  .string()
+  .regex(/^[EW]92\d{6}$/)
+  .brand<"NationCode">();
 export type NationCode = z.infer<typeof NationCode>;
 
 /** The area a link is for. Postcodes keep their existing findthatpostcode and OSM links. */
-export const Place = z.discriminatedUnion("level", [
-  z.object({ level: z.literal("ward"), code: WardCode, name: z.string().optional() }),
-  z.object({ level: z.literal("authority"), code: LadCode, name: z.string().optional() }),
-  z.object({ level: z.literal("nation"), code: NationCode, name: z.string().optional() }),
-]).readonly();
+export const Place = z
+  .discriminatedUnion("level", [
+    z.object({ level: z.literal("ward"), code: WardCode, name: z.string().optional() }),
+    z.object({ level: z.literal("authority"), code: LadCode, name: z.string().optional() }),
+    z.object({ level: z.literal("nation"), code: NationCode, name: z.string().optional() }),
+  ])
+  .readonly();
 export type Place = z.infer<typeof Place>;
 export type PlaceLevel = Place["level"];
 
@@ -38,15 +43,7 @@ export type ExternalLink = z.infer<typeof ExternalLink>;
 /** Day of the research behind the catalogue (issue 33). */
 const VERIFIED = Temporal.PlainDate.from("2026-12-05");
 
-const SERVICES = [
-  "ons-explore",
-  "findthatpostcode",
-  "findthatpostcode-json",
-  "wikidata",
-  "wikidata-search",
-  "mapit",
-  "nomis-data",
-] as const;
+const SERVICES = ["ons-explore", "findthatpostcode", "findthatpostcode-json", "wikidata", "wikidata-search", "mapit", "nomis-data"] as const;
 export type ServiceId = (typeof SERVICES)[number];
 
 type Draft = Omit<ExternalLink, "verifiedAt" | "service"> & { service: ServiceId };
@@ -68,19 +65,23 @@ const pathCode = (code: string) => encodeURIComponent(code);
 const NOMIS_FIELDS = "GEOGRAPHY_CODE,GEOGRAPHY_NAME,OBS_VALUE";
 
 /** Why a Nomis ward link is or is not offered. */
-type NomisWard =
-  | { readonly offered: true }
-  | { readonly offered: false; readonly reason: string };
+type NomisWard = { readonly offered: true } | { readonly offered: false; readonly reason: string };
 
 function nomisWard(code: WardCode, history: WardHistory | undefined): NomisWard {
   const vintage = formatVintage(NOMIS_WARD_VINTAGE);
   if (history === undefined) {
-    return { offered: false, reason: `No Nomis Census 2021 link: without ward history we cannot tell whether ${code} is in the ${vintage} wards Nomis uses (it answers 200 with an empty body when it is not).` };
+    return {
+      offered: false,
+      reason: `No Nomis Census 2021 link: without ward history we cannot tell whether ${code} is in the ${vintage} wards Nomis uses (it answers 200 with an empty body when it is not).`,
+    };
   }
   const known = history.existsIn(code, NOMIS_WARD_VINTAGE);
   if (known === true) {
     if (history.inNomis(code) === false) {
-      return { offered: false, reason: `No Nomis Census 2021 link: ${code} is in the ${vintage} wards but Nomis does not serve it as a ward (it uses other codes for the City of London, the Isles of Scilly and one split ward).` };
+      return {
+        offered: false,
+        reason: `No Nomis Census 2021 link: ${code} is in the ${vintage} wards but Nomis does not serve it as a ward (it uses other codes for the City of London, the Isles of Scilly and one split ward).`,
+      };
     }
     return { offered: true };
   }
@@ -162,7 +163,8 @@ export function externalLinksFor(place: Place, history?: WardHistory): readonly 
         kind: "data",
         vintage: MAPIT_VINTAGE,
         validate: "status",
-        caveat: "Unofficial. Redirects to a numeric id and answers JSON; reports the generations a code exists in. Anonymous quota and terms apply; generation 60 is not proven equal to the ONS wards.",
+        caveat:
+          "Unofficial. Redirects to a numeric id and answers JSON; reports the generations a code exists in. Anonymous quota and terms apply; generation 60 is not proven equal to the ONS wards.",
       }),
     );
   }
