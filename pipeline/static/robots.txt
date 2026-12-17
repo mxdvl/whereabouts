@@ -1,0 +1,7 @@
+# Cloudflare's managed robots.txt (content signals and AI crawler rules) is prepended to this file at the edge.
+# Individual postcode pages are rendered on demand from the dataset: 1.6 million of them, nothing a crawler cannot get
+# faster from the data itself (https://whereabouts.mxdvl.com/llms.txt). Everything else is pre-built and welcome.
+User-agent: *
+Disallow: /postcode/
+
+Sitemap: https://whereabouts.mxdvl.com/sitemap.xml
