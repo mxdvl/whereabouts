@@ -21,7 +21,7 @@ test("typed codes are told apart whatever the case or spacing", () => {
 test("paths use plural nouns and hyphenated codes", () => {
   equal(pathFor("sector", "E9 5"), "/postal/e9-5");
   equal(placeAt(geo, "sector", "e9-5")?.path, "/postal/e9-5");
-  equal(placeAt(geo, "postcode", "e15-2gw")?.path, "/postal/e15-2gw");
+  equal(placeAt(geo, "postcode", "e15-2gw")?.path, "/postcode/e15-2gw");
   equal(placeAt(geo, "district", "ZZ99"), undefined);
 });
 
@@ -82,21 +82,23 @@ test("a sector lists its postcodes, capped", () => {
   ok(set.links.contains.postcodes!.length <= set.postcodesTotal!);
 });
 
-test("paths: /administrative/<GSS code> and /postal/<lowercase code>, the code shape telling the level", () => {
+test("paths: /administrative/<GSS code> /postal/<lowercase code> and /postcode/<lowercase code>, the code shape telling the level", () => {
   equal(pathFor("ward", "E05009374"), "/administrative/E05009374");
   equal(pathFor("authority", "E09000012"), "/administrative/E09000012");
   equal(pathFor("nation", "W92000004"), "/administrative/W92000004");
   equal(pathFor("area", "HP"), "/postal/hp");
   equal(pathFor("district", "HP11"), "/postal/hp11");
   equal(pathFor("sector", "HP11 1"), "/postal/hp11-1");
-  equal(pathFor("postcode", "HP11 1AA"), "/postal/hp11-1aa");
+  equal(pathFor("postcode", "HP11 1AA"), "/postcode/hp11-1aa");
   for (const [code, level] of [["E05009374", "ward"], ["E06000060", "authority"], ["E07000096", "authority"], ["E08000001", "authority"], ["E09000012", "authority"], ["W06000015", "authority"], ["E12000007", "region"], ["E92000001", "nation"], ["W92000004", "nation"]] as const) {
     equal(levelOfPath("administrative", code), level, code);
   }
-  for (const [code, level] of [["hp", "area"], ["e", "area"], ["hp11", "district"], ["ec1a", "district"], ["hp11-1", "sector"], ["ec1a-1", "sector"], ["hp11-1aa", "postcode"]] as const) {
+  for (const [code, level] of [["hp", "area"], ["e", "area"], ["hp11", "district"], ["ec1a", "district"], ["hp11-1", "sector"], ["ec1a-1", "sector"]] as const) {
     equal(levelOfPath("postal", code), level, code);
   }
-  for (const bad of ["HP11", "hp 11", "hp11-1a", "hp11-", "hp111-1", "e05009374"]) equal(levelOfPath("postal", bad), undefined, bad);
+  for (const bad of ["HP11", "hp 11", "hp11-1a", "hp11-", "hp111-1", "e05009374", "hp11-1aa"]) equal(levelOfPath("postal", bad), undefined, bad);
+  equal(levelOfPath("postcode", "hp11-1aa"), "postcode");
+  for (const bad of ["hp11-1", "hp11", "HP11-1AA", "hp11-1a"]) equal(levelOfPath("postcode", bad), undefined, bad);
   for (const bad of ["e05009374", "E05009374 ", "E1", "hp", "S12000033"]) equal(levelOfPath("administrative", bad), undefined, bad);
   equal(levelOfPath("wards", "E05009374"), undefined);
 });

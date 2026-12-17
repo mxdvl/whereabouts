@@ -14,7 +14,10 @@ scope for now (see [Nation](#nation)).
 ### Postcode unit
 ([ONS: postal geography](https://www.ons.gov.uk/methodology/geography/ukgeographies/postalgeography))
 A full postcode, e.g. `E9 5QT`. Always one unit per row in the postcode
-lookup. Written with a single space before the final three characters.
+lookup. Written with a single space before the final three characters. In URLs: `/postcode/e9-5qt`
+(lower case, `-` for the space). The other postal levels live under `/postal/` (`/postal/e9-5`),
+where the code shape tells the level; postcode units have their own prefix so robots.txt can
+say "not these" (a rule cannot match "a path ending in two letters").
 
 ### Postcode sector
 A postcode unit without its last two characters, e.g. `E9 5`. Sectors are

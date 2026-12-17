@@ -20,8 +20,8 @@ const SEEDS = [
   "/administrative/E09000012", // Hackney
   "/postal/e9",
   "/postal/e9-5",
-  "/postal/e15-2gw",
-  "/postal/cf10-3ae", // Wales
+  "/postcode/e15-2gw",
+  "/postcode/cf10-3ae", // Wales
   "/administrative/E05011090", // Bryher: an island, no neighbours
   "/administrative/E05011091", // St Agnes: an island with no postcodes
   "/administrative/E12000007",

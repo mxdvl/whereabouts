@@ -89,10 +89,19 @@ function wardFacts(result: WardResult): readonly Row[] {
   return [{ label: "Code", value: html`${result.ward.code}` }, ...(result.ward.nameCy === undefined ? [] : [{ label: "Welsh name", value: html`${result.ward.nameCy}` }])];
 }
 
-/** Strip the body for HEAD, keeping status and headers. */
+/** Every response points at the machine-readable description of the service and the dataset. */
+export const DISCOVERY = { link: '</llms.txt>; rel="describedby"' } as const;
+
+/** Postcode pages are thin and derived from the dataset: search engines should not index them. */
+const NOINDEX = { "x-robots-tag": "noindex" } as const;
+
+/** Strip the body for HEAD, keeping status and headers; add the discovery `Link` and, for postcode pages, `X-Robots-Tag`. */
 export async function handle(request: Request, deps: Deps): Promise<Response> {
   const response = await route(request, deps);
-  return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(DISCOVERY)) headers.set(name, value);
+  if (new URL(request.url).pathname.startsWith("/postcode/")) for (const [name, value] of Object.entries(NOINDEX)) headers.set(name, value);
+  return new Response(request.method === "HEAD" ? null : response.body, { status: response.status, headers });
 }
 
 async function route(request: Request, { wards, postcodes }: Deps): Promise<Response> {
@@ -133,6 +142,20 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
       if (param !== undefined) break;
       return page(landingPage(url.origin, provenance));
 
+    case "postcode": {
+      if (param === undefined) return notFound("There is nothing at this address. Postcodes look like /postcode/e9-5qt.");
+      const input = decode(param);
+      if (input === undefined || levelOfPath("postcode", input) !== "postcode") return notFound("That is not a postcode. It looks like /postcode/e9-5qt.", { status: "invalid", ...provenance });
+      const postcode = parsePostcode(input.replaceAll("-", " "));
+      if (postcode === undefined) return notFound("That is not a valid UK postcode. It looks like /postcode/e9-5qt.", { status: "invalid", ...provenance });
+      const answer = lookupPostcode(wards, postcodes, postcode);
+      if (answer.structured.status !== "found") return notFound(`${postcode} is not a live postcode in England or Wales.`, answer.structured);
+      const here = placeAt(geo, "postcode", postcode)!;
+      return format === "html"
+        ? page(postcodePage(answer, provenance, { details: postcodeDetails(geo, here, answer.structured), sections: sections(geo, here) }))
+        : json({ ...answer.structured, ...placed(here) });
+    }
+
     case "administrative":
     case "postal": {
       if (param === undefined) {
@@ -146,19 +169,8 @@ async function route(request: Request, { wards, postcodes }: Deps): Promise<Resp
       const level = input === undefined ? undefined : levelOfPath(section, input);
       if (input === undefined || level === undefined) {
         return section === "postal"
-          ? notFound("That is not a postcode area, district, sector or postcode. They look like /postal/hp, /postal/hp11, /postal/hp11-1 and /postal/hp11-1aa.", { status: "invalid", ...provenance })
+          ? notFound("That is not a postcode area, district or sector. They look like /postal/hp, /postal/hp11 and /postal/hp11-1.", { status: "invalid", ...provenance })
           : notFound("That is not a place code. Administrative codes look like E05009374 (a ward) or E09000012 (a local authority).");
-      }
-
-      if (level === "postcode") {
-        const postcode = parsePostcode(input.replaceAll("-", " "));
-        if (postcode === undefined) return notFound("That is not a valid UK postcode. It looks like /postal/e9-5qt.", { status: "invalid", ...provenance });
-        const answer = lookupPostcode(wards, postcodes, postcode);
-        if (answer.structured.status !== "found") return notFound(`${postcode} is not a live postcode in England or Wales.`, answer.structured);
-        const here = placeAt(geo, "postcode", postcode)!;
-        return format === "html"
-          ? page(postcodePage(answer, provenance, { details: postcodeDetails(geo, here, answer.structured), sections: sections(geo, here) }))
-          : json({ ...answer.structured, ...placed(here) });
       }
 
       if (level === "ward") {

@@ -21,10 +21,10 @@ test("place lists remain ordered and every named ladder item is linked", async (
 });
 
 test("routes: every place has one URL; old flat paths and other spellings are 404, never redirects", async () => {
-  for (const path of ["/administrative/E05013964", "/administrative/E09000012", "/administrative/E12000007", "/administrative/E92000001", "/postal/hp", "/postal/hp11", "/postal/hp11-1", "/postal/hp11-1aa"]) {
+  for (const path of ["/administrative/E05013964", "/administrative/E09000012", "/administrative/E12000007", "/administrative/E92000001", "/postal/hp", "/postal/hp11", "/postal/hp11-1", "/postcode/hp11-1aa"]) {
     assert.equal((await get(path)).status, 200, path);
   }
-  for (const path of ["/wards/E05013964", "/authorities/E09000012", "/regions/E12000007", "/nations/E92000001", "/nations", "/areas", "/areas/HP", "/districts/HP11", "/sectors/HP11-1", "/postcodes/HP11-1AA", "/postal/HP", "/postal/HP11-1AA", "/administrative/e05013964", "/postal/hp11-1aa/"]) {
+  for (const path of ["/wards/E05013964", "/authorities/E09000012", "/regions/E12000007", "/nations/E92000001", "/nations", "/areas", "/areas/HP", "/districts/HP11", "/sectors/HP11-1", "/postcodes/HP11-1AA", "/postal/HP", "/postcode/HP11-1AA", "/administrative/e05013964", "/postcode/hp11-1aa/"]) {
     const response = await get(path);
     assert.equal(response.status, 404, path);
     assert.equal(response.headers.get("location"), null, path);
