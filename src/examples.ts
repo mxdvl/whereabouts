@@ -5,9 +5,9 @@
 export type Example = Readonly<{ path: string; label: string; note: string }>;
 
 export const EXAMPLES: readonly Example[] = [
-  { path: "/postal/e15-2gw", label: "E15 2GW", note: "a postcode: its ward, location, links and a map" },
-  { path: "/postal/sw1a-1aa", label: "SW1A 1AA", note: "another postcode, in central London" },
-  { path: "/postal/cf10-3ae", label: "CF10 3AE", note: "a Welsh postcode, in Cardiff" },
+  { path: "/postcode/e15-2gw", label: "E15 2GW", note: "a postcode: its ward, location, links and a map" },
+  { path: "/postcode/sw1a-1aa", label: "SW1A 1AA", note: "another postcode, in central London" },
+  { path: "/postcode/cf10-3ae", label: "CF10 3AE", note: "a Welsh postcode, in Cardiff" },
   { path: "/administrative/E05009374", label: "Hackney Wick", note: "a ward page: map and neighbouring wards, each a link" },
   { path: "/administrative", label: "Nations", note: "browse down from England or Wales: regions, authorities, wards" },
   { path: "/postal", label: "Postcode areas", note: "browse down from E, EC, SW...: districts, sectors, postcodes" },

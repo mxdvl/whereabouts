@@ -45,9 +45,11 @@ The deployed site also serves people. **Pages and maps are pre-built** (`mise ru
 | URL | Shows |
 | --- | --- |
 | `/` | What this is, a search box, how to connect an MCP client (`/index.txt`: plain text) |
-| `/postal/e15-2gw` | A postcode: ward, map, location, links. The code shape tells the level: `/postal/hp` area, `/postal/hp11` district, `/postal/hp11-1` sector, `/postal/hp11-1aa` postcode. Lower case, `-` for the space; no other spelling resolves |
+| `/postcode/e15-2gw` | A postcode: ward, location, links. Postcodes have their own prefix so robots.txt can disallow them (`Disallow: /postcode/`); `X-Robots-Tag: noindex`. Lower case, `-` for the space; no other spelling resolves |
+| `/postal/hp`, `/postal/hp11`, `/postal/hp11-1` | Area, district, sector: the code shape tells the level |
 | `/administrative/E05009374` | Ward details, map, neighbouring wards. The GSS code tells the level: `E05` ward, `E06`-`E09` authority, `E12` region, `E92` nation |
 | `/administrative` | The nations: England and Wales, then regions, authorities and wards |
+| `/data`, `/llms.txt`, `/robots.txt`, `/sitemap.xml` | The dataset (every file with its size, jsDelivr links), a plain-text summary for agents, crawl rules (`Disallow: /postcode/`), every pre-built page. See [docs/RUNBOOK.md](docs/RUNBOOK.md) |
 | `/postal` | The postcode areas: then districts, sectors and postcodes |
 | `/search?q=` | A postcode, a name or a code (`/search.json?q=` for JSON): redirects to the page when one result remains, or lists results by level. `&show=wards` lists every ward of a capped group |
 | `/mcp` | The MCP endpoint (streamable HTTP) |

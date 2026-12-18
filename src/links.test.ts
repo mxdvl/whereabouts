@@ -20,8 +20,8 @@ const SEEDS = [
   "/administrative/E09000012", // Hackney
   "/postal/e9",
   "/postal/e9-5",
-  "/postal/e15-2gw",
-  "/postal/cf10-3ae", // Wales
+  "/postcode/e15-2gw",
+  "/postcode/cf10-3ae", // Wales
   "/administrative/E05011090", // Bryher: an island, no neighbours
   "/administrative/E05011091", // St Agnes: an island with no postcodes
   "/administrative/E12000007",
@@ -56,7 +56,8 @@ const seed = (path: string): Place => {
   return placeAt(geo, levelOfPath(section!, param!)!, param!.replaceAll("-", " "))!;
 };
 
-const hrefs = (body: string): string[] => [...body.matchAll(/ href="([^"]*)"/g)].map((m) => m[1]!.replaceAll("&amp;", "&")).filter((h) => h.startsWith("/") && !h.startsWith("/search") && !h.startsWith("/fonts"));
+/** /data and /llms.txt are static assets of the site build (`pipeline/discovery.ts`), not pages the Worker answers. */
+const hrefs = (body: string): string[] => [...body.matchAll(/ href="([^"]*)"/g)].map((m) => m[1]!.replaceAll("&amp;", "&")).filter((h) => h.startsWith("/") && !h.startsWith("/search") && !h.startsWith("/fonts") && h !== "/data" && h !== "/llms.txt");
 
 /** The page's `<dl>` as label/value rows; values keep their markup. */
 const rows = (body: string): { label: string; value: string }[] => {

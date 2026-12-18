@@ -61,17 +61,21 @@ export const allLinks = ({ parents, contains, neighbours }: Links): readonly Lin
 export const MAX_POSTCODES = 300;
 
 /** The two slices of the geography: the first path segment of every place page. */
-export const SLICES = ["administrative", "postal"] as const;
+export const SLICES = ["administrative", "postal", "postcode"] as const;
 export type SliceName = (typeof SLICES)[number];
 
-const POSTAL_LEVELS: readonly Level[] = ["area", "district", "sector", "postcode"];
+const POSTAL_LEVELS: readonly Level[] = ["area", "district", "sector"];
 
 /** `E9 5` -> `e9-5`: the form postal codes take in URLs. */
 export const toSegment = (code: string): string => code.toLowerCase().replaceAll(" ", "-");
 
-/** `/administrative/E05009374` (the GSS code is the identity) or `/postal/e9-5qt` (lowercase, `-` for the space). */
+/**
+ * `/administrative/E05009374` (the GSS code is the identity), `/postal/e9-5` (area, district, sector: lowercase, `-` for
+ * the space) or `/postcode/e9-5qt`. Postcode units have their own prefix so that robots.txt can ask crawlers to stay out
+ * of the 1.6 million Worker-rendered pages: a rule cannot say "a path ending in two letters".
+ */
 export const pathFor = (level: Level, code: string): string =>
-  POSTAL_LEVELS.includes(level) ? `/postal/${toSegment(code)}` : `/administrative/${code}`;
+  level === "postcode" ? `/postcode/${toSegment(code)}` : POSTAL_LEVELS.includes(level) ? `/postal/${toSegment(code)}` : `/administrative/${code}`;
 
 /** The administrative level a GSS code belongs to, from its three-character prefix. */
 export function administrativeLevel(code: string): Level | undefined {
@@ -83,18 +87,20 @@ export function administrativeLevel(code: string): Level | undefined {
   return ["06", "07", "08", "09"].includes(kind) ? "authority" : undefined;
 }
 
-/** The postal level a lowercase path segment spells (`hp`, `hp11`, `hp11-1`, `hp11-1aa`), by its shape alone. */
+/** The postal level a lowercase path segment under `/postal/` spells (`hp`, `hp11`, `hp11-1`), by its shape alone. */
 export function postalLevel(segment: string): Level | undefined {
   if (/^[a-z]{1,2}$/.test(segment)) return "area";
   if (/^[a-z]{1,2}\d[a-z\d]?$/.test(segment)) return "district";
   if (/^[a-z]{1,2}\d[a-z\d]?-\d$/.test(segment)) return "sector";
-  if (/^[a-z]{1,2}\d[a-z\d]?-\d[a-z]{2}$/.test(segment)) return "postcode";
   return undefined;
 }
 
+/** A postcode unit segment under `/postcode/` (`hp11-1aa`). */
+export const isPostcodeSegment = (segment: string): boolean => /^[a-z]{1,2}\d[a-z\d]?-\d[a-z]{2}$/.test(segment);
+
 /** The level a place path names, or `undefined` for a segment that spells none. Strict: no case folding, so one URL per place. */
 export const levelOfPath = (slice: string, segment: string): Level | undefined =>
-  slice === "administrative" ? administrativeLevel(segment) : slice === "postal" ? postalLevel(segment) : undefined;
+  slice === "administrative" ? administrativeLevel(segment) : slice === "postal" ? postalLevel(segment) : slice === "postcode" ? (isPostcodeSegment(segment) ? "postcode" : undefined) : undefined;
 
 const place = (level: Level, code: string, name: string = code): Place => ({ level, code, name, path: pathFor(level, code) });
 const link = (target: Place, count?: number, unit?: Unit): Link => (count === undefined ? target : { ...target, count, ...(unit === undefined ? {} : { unit }) });

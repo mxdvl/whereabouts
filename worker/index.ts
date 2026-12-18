@@ -7,7 +7,7 @@ import bold from "../fonts/IBMPlexSans-Bold.ttf";
 // The ward index without a single shape (worker/generate.ts writes it): names, parents, neighbours, search.
 import wardsIndex from "./wards-index.txt";
 import manifest from "../data/postcodes/manifest.json" with { type: "json" };
-import { handle, type Deps } from "../src/http.ts";
+import { DISCOVERY, handle, type Deps } from "../src/http.ts";
 import type { PostcodeLookup } from "../src/postcode.ts";
 import { postcodesFrom } from "../src/postcodes.ts";
 import { createServer } from "../src/server.ts";
@@ -54,13 +54,14 @@ export default {
     if (pathname === "/mcp") {
       const response = await mcp(request);
       const headers = new Headers(response.headers);
+      headers.set("link", DISCOVERY.link);
       for (const [key, value] of Object.entries(CORS)) headers.set(key, value);
       return new Response(response.body, { status: response.status, headers });
     }
     const font = pathname.match(/^\/fonts\/IBMPlexSans-(Regular|Bold)\.ttf$/)?.[1];
     if (font) {
       return new Response(font === "Bold" ? bold : regular, {
-        headers: { "content-type": "font/ttf", "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*" },
+        headers: { "content-type": "font/ttf", "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*", ...DISCOVERY },
       });
     }
     return handle(request, load());

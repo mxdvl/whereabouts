@@ -29,6 +29,7 @@ test("a page draws its map from shared sprites: a <use> per place, no path of it
   ok(!nation.includes("/maps/wards-") && !nation.includes("/maps/authorities-"));
   const headers = files.get("_headers")!;
   ok(headers.startsWith("/*\n") && headers.includes("img-src 'self' data:") && headers.includes("frame-ancestors 'none'"), "the assets carry the page's security headers");
+  ok(headers.includes('link: </llms.txt>; rel="describedby"'), "and point at /llms.txt");
   const sprites = [...files.keys()].filter((f) => f.startsWith("maps/"));
   ok(sprites.length > 20 && sprites.length < 400, `${sprites.length} sprite files`);
   for (const f of sprites) ok(!/fill:|stroke:|style=/.test(files.get(f)!), `${f} carries no style of its own`);
@@ -50,6 +51,7 @@ test("the output is the same tree, byte for byte, for 1 and for 3 workers", asyn
     const a = tree(join(dir, "one")), b = tree(join(dir, "three"));
     deepEqual(a, b);
     ok(a.some((f) => f.endsWith("index.html")) && a.includes("_headers"));
+    for (const f of ["robots.txt", "llms.txt", "data/index.html", "sitemap.xml", "sitemap-1.xml"]) ok(a.includes(f), f);
     for (const f of a) ok(readFileSync(join(dir, "one", f)).equals(readFileSync(join(dir, "three", f))), f);
     deepEqual(one.files, three.files);
   } finally {

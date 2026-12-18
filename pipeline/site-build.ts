@@ -5,13 +5,14 @@
  */
 import { availableParallelism, totalmem } from "node:os";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Worker } from "node:worker_threads";
-import { SECURITY } from "../src/http.ts";
+import { DISCOVERY, SECURITY } from "../src/http.ts";
+import { checkFileLimit, extras } from "./discovery.ts";
 import type { Done, Job } from "./site-worker.ts";
 
 /** Workers Static Assets `_headers`: the page headers of the Worker's own pages, for every asset. */
-export const HEADERS = `/*\n${Object.entries(SECURITY).map(([name, value]) => `  ${name}: ${value}`).join("\n")}\n`;
+export const HEADERS = `/*\n${Object.entries({ ...SECURITY, ...DISCOVERY }).map(([name, value]) => `  ${name}: ${value}`).join("\n")}\n`;
 
 export type Written = Readonly<{ kind: string; path: string; bytes: number }>;
 export type BuildOptions = Readonly<{ root: string; workers?: number; only?: readonly string[]; sectors?: boolean }>;
@@ -32,8 +33,17 @@ export async function buildSite({ root, workers = defaultWorkers(), only, sector
     worker.once("error", reject);
     worker.once("exit", (code) => code !== 0 && reject(new Error(`site worker ${index} exited with ${code}`)));
   })));
+  const pages = perWorker.flatMap((done) => done.files);
+  // robots.txt, llms.txt, /data and the sitemaps: a handful of files, listing the pages the workers wrote.
+  const added = extras(pages.map((f) => f.path));
+  for (const { file, text } of added) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+  const written = [...pages, ...added.map(({ file, text, kind }) => ({ kind, path: file, bytes: Buffer.byteLength(text) }))];
+  if (only === undefined) checkFileLimit(written.length + 1); // + _headers
   // Last: `mise run site` skips the build when this exists, so a build that stopped half way is run again.
   writeFileSync(join(root, "_headers"), HEADERS);
-  const files = [...perWorker.flatMap((done) => done.files), { kind: "headers", path: "_headers", bytes: Buffer.byteLength(HEADERS) }].sort((a, b) => (a.path < b.path ? -1 : 1));
+  const files = [...written, { kind: "headers", path: "_headers", bytes: Buffer.byteLength(HEADERS) }].sort((a, b) => (a.path < b.path ? -1 : 1));
   return { files, perWorker };
 }

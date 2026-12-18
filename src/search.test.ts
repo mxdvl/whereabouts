@@ -46,7 +46,7 @@ test("BN11 is both the district and the sector BN1 1: neither descends from the 
 });
 
 test("a full postcode and a GSS code are one match; unknown postcodes match nothing", () => {
-  equal(onlyMatch(searchPlaces(geo, "e15 2gw"))?.path, "/postal/e15-2gw");
+  equal(onlyMatch(searchPlaces(geo, "e15 2gw"))?.path, "/postcode/e15-2gw");
   equal(onlyMatch(searchPlaces(geo, "E05009374"))?.path, "/administrative/E05009374");
   equal(onlyMatch(searchPlaces(geo, "E09000012"))?.path, "/administrative/E09000012");
   equal(searchPlaces(geo, "E1 9ZZ").total, 0);

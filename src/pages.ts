@@ -4,6 +4,7 @@ import { PALETTE } from "./theme.ts";
 import { MAP_RULES, SPRITE_RULES, mapVariables } from "./map-style.ts";
 import { LADDER_CSS } from "./ladder/l3-details.ts";
 import { html, raw, type Html } from "./html.ts";
+import { datasetJsonLd, jsdelivrUrl, jsonLdScript, GITHUB, NPM_PAGE, OGL, POSTCODE_SHARD, type DataFile } from "./dataset.ts";
 import type { NeighbourResult, PostcodeAnswer } from "./queries.ts";
 import type { SearchResult } from "./search.ts";
 
@@ -85,7 +86,7 @@ footer { color: var(--muted); font-size: .875rem; border-top: 1px solid var(--bo
 footer p { margin: .25rem 0; }
 `;
 
-export function layout(title: string, description: string, body: Html, provenance: Provenance): Html {
+export function layout(title: string, description: string, body: Html, provenance: Provenance, head?: Html): Html {
   return html`<!doctype html>
 <html lang="en-GB">
 <head>
@@ -94,7 +95,7 @@ export function layout(title: string, description: string, body: Html, provenanc
 <title>${title}</title>
 <meta name="description" content="${description}">
 <style>${raw(STYLE)}</style>
-</head>
+${head}</head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header>
@@ -143,13 +144,45 @@ export function landingPage(origin: string, provenance: Provenance): Html {
 <ol>${EXAMPLES.map((e) => html`<li><a href="${e.path}">${e.label}</a>: ${e.note}</li>`)}</ol>
 <p>Every page also answers scripts: add <code>.json</code> to its path.</p>
 <pre tabindex="0"><code>${jsonExample(origin)}</code></pre>
+<h2>Get the data</h2>
+<p>The whole dataset is public: take it rather than crawling it. <a href="/data">Every file, with its size</a>; a plain-text summary for machines at <a href="/llms.txt">/llms.txt</a>.</p>
 <h2>Connect an MCP client</h2>
 <p>Streamable HTTP endpoint: <code>${origin}/mcp</code>. Tools: <code>find_postcode</code>, <code>postcode_area</code>, <code>find_place</code>, <code>find_ward</code>, <code>neighbouring_wards</code>.</p>
 <pre tabindex="0"><code>${config}</code></pre>
 `,
     provenance,
+    ldHead(provenance),
   );
 }
+
+/** `Dataset` JSON-LD (an inert data block: the page still runs no script). */
+const ldHead = (provenance: Provenance): Html => raw(`${jsonLdScript(datasetJsonLd({ vintages: provenance.vintage, attribution: provenance.attribution }))}\n`);
+
+/** `/data`: every file of the dataset with its size, each a link to jsDelivr, pre-built by the site build. */
+export function dataPage(files: readonly (DataFile & Readonly<{ bytes: number }>)[], provenance: Provenance): Html {
+  return layout(
+    "The dataset · whereabouts",
+    "Where the whole dataset is, and every file in it.",
+    html`<h1>The dataset</h1>
+<p>Everything this site shows comes from files you can take whole. Please do not crawl the postcode pages one by one: each is derived from the postcode files below (<code>${POSTCODE_SHARD}</code>), and a plain-text summary for machines is at <a href="/llms.txt">/llms.txt</a>.</p>
+<h2>Where</h2>
+<ul>
+<li><a href="${NPM_PAGE}">npm: @mxdvl/whereabouts</a>, data included</li>
+<li><a href="${GITHUB}">GitHub: mxdvl/whereabouts</a>, the data is in <code>data/</code></li>
+<li><a href="${jsdelivrUrl("")}">jsDelivr</a>, any file of the package</li>
+</ul>
+<h2>Files</h2>
+<ol>${files.map((f) => html`<li><a href="${jsdelivrUrl(f.path)}">${f.path}</a> <span class="muted">— ${size(f.bytes)}</span></li>`)}</ol>
+<h2>Licence</h2>
+<p><a href="${OGL}">Open Government Licence v3.0</a>. Keep the attribution lines at the foot of this page with any use of the data. To rebuild it from the official sources, run <code>mise run data</code> in a checkout of the repository.</p>
+`,
+    provenance,
+    ldHead(provenance),
+  );
+}
+
+/** `1.4 MB`, `812 kB`, `61 B`. */
+export const size = (bytes: number): string => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : bytes >= 1e3 ? `${Math.round(bytes / 1e3)} kB` : `${bytes} B`);
 
 export function notFoundPage(message: string, provenance: Provenance, heading = "Not found"): Html {
   return layout(`${heading} · whereabouts`, message, html`<h1>${heading}</h1><p>${message}</p><p><a href="/">Back to the start</a></p>`, provenance);
